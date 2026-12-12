@@ -1,0 +1,7 @@
+node_modules/
+dist/
+.orchestration/
+.vercel/
+originals/
+*.log
+.DS_Store

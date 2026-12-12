@@ -1,0 +1,81 @@
+@import "tailwindcss";
+
+/* Source: DESIGN.md "OKLCH Token Contract". Hex is canonical; OKLCH is computed from it. */
+
+/* Light: Cotton Rag & Espresso Ink (default) */
+:root {
+  color-scheme: light;
+  --ds-surface: #F4EFE6; /* oklch(0.954 0.013 82.4) */
+  --ds-surface-raised: #FAF7F1; /* oklch(0.977 0.009 84.6) */
+  --ds-text: #161412; /* oklch(0.193 0.005 67.5) */
+  --ds-text-muted: #59524A; /* oklch(0.443 0.016 71.1) */
+  --ds-border: #D8CFC0; /* oklch(0.858 0.023 80.7), decorative only */
+  --ds-accent: #B33619; /* oklch(0.516 0.166 34.1) */
+  --ds-on-accent: #FFFDF9; /* oklch(0.994 0.006 84.6) */
+  --ds-focus: #B33619; /* oklch(0.516 0.166 34.1) */
+}
+
+/* Dark: Ink-Room (Overlook, Colophon) */
+[data-theme="dark"] {
+  color-scheme: dark;
+  --ds-surface: #141210; /* oklch(0.184 0.005 67.5) */
+  --ds-surface-raised: #1E1B18; /* oklch(0.224 0.007 67.4) */
+  --ds-text: #F4EFE6; /* oklch(0.954 0.013 82.4) */
+  --ds-text-muted: #B9B0A2; /* oklch(0.761 0.022 79.1) */
+  --ds-border: #332E29; /* oklch(0.305 0.011 67.4), decorative only */
+  --ds-accent: #F06443; /* oklch(0.674 0.180 34.6) */
+  --ds-on-accent: #141210; /* oklch(0.184 0.005 67.5) */
+  --ds-focus: #F06443; /* oklch(0.674 0.180 34.6) */
+}
+
+@theme inline {
+  --color-surface: var(--ds-surface);
+  --color-surface-raised: var(--ds-surface-raised);
+  --color-text: var(--ds-text);
+  --color-text-muted: var(--ds-text-muted);
+  --color-border: var(--ds-border);
+  --color-accent: var(--ds-accent);
+  --color-on-accent: var(--ds-on-accent);
+  --color-focus: var(--ds-focus);
+
+  --font-display: "Fraunces", Georgia, serif;
+  --font-body: "Instrument Sans", system-ui, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, monospace;
+
+  --text-display: clamp(2.75rem, 7.4vw, 7.25rem);
+  --text-display--line-height: 0.94;
+  --text-display--letter-spacing: -0.03em;
+  --text-body: 1.0625rem;
+  --text-body--line-height: 1.62;
+  --text-data: 0.78rem;
+  --text-data--line-height: 1.4;
+  --text-data--letter-spacing: 0.02em;
+
+  --spacing: 0.25rem;
+  --container-measure: 62ch;
+  --radius-sheet: 0;
+  --radius-control: 2px;
+  --ease-press: cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+@layer base {
+  * {
+    scrollbar-color: var(--ds-text-muted) var(--ds-surface);
+  }
+
+  ::selection {
+    background-color: var(--ds-accent);
+    color: var(--ds-on-accent);
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--ds-focus);
+    outline-offset: 2px;
+  }
+}
+
+@layer utilities {
+  .tabular-nums {
+    font-variant-numeric: tabular-nums;
+  }
+}
