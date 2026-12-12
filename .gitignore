@@ -5,3 +5,4 @@ dist/
 originals/
 *.log
 .DS_Store
+.claude/

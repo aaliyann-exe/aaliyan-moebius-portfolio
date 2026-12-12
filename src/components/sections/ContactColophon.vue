@@ -124,4 +124,10 @@ onUnmounted(() => off?.())
     transform: rotate(-4deg) scale(1.35);
   }
 }
+
+@media (prefers-reduced-motion: reduce) {
+  .stamp {
+    animation: none;
+  }
+}
 </style>

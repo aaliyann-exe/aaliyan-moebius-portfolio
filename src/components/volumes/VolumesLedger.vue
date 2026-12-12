@@ -1,7 +1,8 @@
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue'
+import { computed, nextTick, ref, useTemplateRef, watch } from 'vue'
 import { CollapsibleContent, CollapsibleRoot, CollapsibleTrigger } from 'reka-ui'
 import { motion, MotionConfig } from 'motion-v'
+import { useMasterTicker } from '../../composables/useMasterTicker'
 import { volumes } from '../../data/portfolio'
 import VolumeSpecimenLens from './VolumeSpecimenLens.vue'
 
@@ -22,8 +23,19 @@ function select(index: number): void {
   emit('focus-volume', index)
 }
 
-function onPointerEnter(event: PointerEvent, index: number): void {
-  if (event.pointerType === 'mouse') select(index)
+// No hover selection: volumes differ in height, so selecting under a resting pointer makes the sticky index oscillate.
+function onFocus(event: FocusEvent, index: number): void {
+  // Pointer focus is left to click, so the layout cannot move between mousedown and mouseup.
+  if ((event.target as HTMLElement).matches(':focus-visible')) select(index)
+}
+
+const grid = useTemplateRef<HTMLElement>('grid')
+
+async function choose(index: number): Promise<void> {
+  select(index)
+  await nextTick()
+  // A shorter volume can leave the reader past its start; bring the new one back into view.
+  if (grid.value && grid.value.getBoundingClientRect().top < 0) useMasterTicker().scrollTo(grid.value, { offset: -72, immediate: true })
 }
 
 function onFocusOut(event: FocusEvent): void {
@@ -43,7 +55,7 @@ function onFocusOut(event: FocusEvent): void {
     >
       <h2 id="volumes-title" class="heading">Volumes 01–06</h2>
 
-      <div class="grid">
+      <div ref="grid" class="grid">
         <nav class="index" aria-labelledby="volumes-selector">
           <p id="volumes-selector" class="index-label">Select a volume</p>
           <ol>
@@ -53,9 +65,8 @@ function onFocusOut(event: FocusEvent): void {
                 class="entry"
                 :aria-pressed="current === i"
                 :aria-controls="`volume-${v.slug}`"
-                @click="select(i)"
-                @focus="select(i)"
-                @pointerenter="onPointerEnter($event, i)"
+                @click="choose(i)"
+                @focus="onFocus($event, i)"
               >
                 <span class="mono">VOL. {{ v.number }}</span>
                 <span class="entry-title">{{ v.title }}</span>
@@ -128,7 +139,7 @@ function onFocusOut(event: FocusEvent): void {
 </template>
 
 <style scoped>
-.ledger { position: relative; padding: clamp(3rem, 7vw, 6rem) clamp(1rem, 3vw, 3rem); background: var(--ds-surface); color: var(--ds-text); }
+.ledger { position: relative; padding: clamp(4.5rem, 7vw, 6rem) clamp(1rem, 3vw, 3rem) clamp(3rem, 7vw, 6rem); background: var(--ds-surface); color: var(--ds-text); }
 .heading { font-family: var(--font-display); font-size: clamp(2rem, 4.5vw, 4rem); line-height: 1; letter-spacing: -0.02em; margin-bottom: 2rem; }
 .grid { display: grid; grid-template-areas: "index" "specimen" "metrics"; grid-template-columns: minmax(0, 1fr); gap: 1.5rem; }
 .index { grid-area: index; min-width: 0; }
@@ -156,7 +167,7 @@ function onFocusOut(event: FocusEvent): void {
 
 @media (min-width: 48rem) {
   .grid { grid-template-areas: "index specimen" "index metrics"; grid-template-columns: 13rem minmax(0, 1fr); grid-template-rows: auto 1fr; column-gap: 2rem; }
-  .index { position: sticky; top: 1rem; align-self: start; max-height: calc(100dvh - 2rem); overflow-y: auto; padding: 4px; }
+  .index { position: sticky; top: 4.5rem; align-self: start; max-height: calc(100dvh - 5.5rem); overflow-y: auto; padding: 4px; }
   .index ol { grid-template-columns: minmax(0, 1fr); }
 }
 @media (min-width: 87.5rem) {

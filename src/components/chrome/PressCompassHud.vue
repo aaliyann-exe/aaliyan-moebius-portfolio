@@ -52,11 +52,11 @@ function jump(id: ChapterId): void {
         <circle cx="40" cy="40" r="31" fill="none" stroke="currentColor" stroke-width="5" stroke-dasharray="1 7.115" />
         <path d="M40 1 L45 12 L35 12 Z" class="needle" />
       </svg>
-      <span class="label">Menu / Compass</span>
+      <span class="label">Menu<span class="sr-only"> / Compass</span></span>
       <span class="degrees data-type">{{ degrees }}°</span>
     </PopoverTrigger>
     <PopoverPortal>
-      <PopoverContent class="sheet" side="top" align="end" :side-offset="8" :collision-padding="16" :data-theme="theme">
+      <PopoverContent class="compass-sheet" side="top" align="end" :side-offset="8" :collision-padding="16" :data-theme="theme">
         <nav aria-label="Compass chapters">
           <button
             v-for="chapter in links"
@@ -74,6 +74,18 @@ function jump(id: ChapterId): void {
   </PopoverRoot>
 </template>
 
+<style>
+/* Unscoped: the popover is portalled outside this component, and Reka copies its z-index to the wrapper. */
+.compass-sheet {
+  z-index: 50;
+  min-width: 13rem;
+  padding: 0.25rem;
+  border: 1px solid var(--ds-text-muted);
+  background: var(--ds-surface-raised);
+  color: var(--ds-text);
+}
+</style>
+
 <style scoped>
 .rail {
   position: fixed;
@@ -84,7 +96,8 @@ function jump(id: ChapterId): void {
   justify-content: space-between;
   gap: 1rem;
   height: 3.5rem;
-  padding: 0 1rem;
+  /* The right slot below 64rem belongs to the docked compass. */
+  padding: 0 8rem 0 0.75rem;
   border-bottom: 1px solid var(--ds-border);
 }
 
@@ -141,17 +154,19 @@ function jump(id: ChapterId): void {
   transform: scale(0.97);
 }
 
+/* Below 64rem the trigger docks in the rail, so it never floats over page copy. */
 .compass {
   position: fixed;
-  right: 1rem;
-  bottom: 1rem;
+  top: 0.375rem;
+  right: 0.75rem;
+  width: 6.5rem;
   z-index: 40;
   display: flex;
   align-items: center;
   justify-content: center;
-  gap: 0.5rem;
+  gap: 0.375rem;
   min-height: 2.75rem;
-  padding: 0 0.875rem;
+  padding: 0 0.5rem;
   border: 1px solid var(--ds-text-muted);
   border-radius: var(--radius-control);
   background: var(--ds-surface-raised);
@@ -171,15 +186,6 @@ function jump(id: ChapterId): void {
 .degrees {
   min-width: 4ch;
   text-align: right;
-}
-
-.sheet {
-  z-index: 50;
-  min-width: 13rem;
-  padding: 0.25rem;
-  border: 1px solid var(--ds-text-muted);
-  background: var(--ds-surface-raised);
-  color: var(--ds-text);
 }
 
 .row {
@@ -203,6 +209,24 @@ function jump(id: ChapterId): void {
   color: var(--ds-on-accent);
 }
 
+@media (max-width: 23.99rem) {
+  .rail {
+    padding-right: 4.75rem;
+  }
+
+  .wordmark {
+    font-size: 0.875rem;
+  }
+
+  .compass {
+    width: 3.5rem;
+  }
+
+  .degrees {
+    display: none;
+  }
+}
+
 @media (min-width: 64rem) {
   .rail {
     padding: 0 2rem;
@@ -213,6 +237,9 @@ function jump(id: ChapterId): void {
   }
 
   .compass {
+    top: auto;
+    right: 1rem;
+    bottom: 1rem;
     width: 5.5rem;
     height: 5.5rem;
     padding: 0;
