@@ -194,7 +194,7 @@ function resetField() {
         <div class="spotlight-surface cx-panel" @pointermove="spotlight">
           <h3 class="cx-sub">Particle field controller</h3>
           <p class="data-text m-0 mb-4 flex gap-6 tabular-nums">
-            <span>{{ Math.round(controls.fps) }} fps</span>
+            <span>{{ controls.fps >= 1 ? `${Math.round(controls.fps)} fps` : 'static pose' }}</span>
             <span>{{ controls.particleCount.toLocaleString('en-US') }} particles</span>
           </p>
           <p v-if="!controls.webglActive" class="text-sm text-gold">The particle field is not running on this device, so these settings have nothing to move.</p>

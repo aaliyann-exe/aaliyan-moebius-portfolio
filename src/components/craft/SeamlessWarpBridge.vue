@@ -10,8 +10,7 @@ const state = useContinuumState()
     <span class="spine spine--top" aria-hidden="true" />
     <div class="grid justify-items-center gap-4 px-4 py-8 text-center">
       <template v-if="state.isInfiniteEnabled">
-        <p class="data-text m-0 text-muted">SCROLL 0.96 -&gt; 0.00 · LOOP CONTINUUM</p>
-        <p class="m-0 max-w-[28ch] font-display text-2xl">Keep scrolling — the continuum loops seamlessly back to the opening stage.</p>
+        <p class="m-0 max-w-[28ch] font-display text-2xl">Keep scrolling to return to the opening.</p>
       </template>
       <button type="button" class="cx-btn" @click="state.scrollToTop()">Jump to opening ↑</button>
     </div>

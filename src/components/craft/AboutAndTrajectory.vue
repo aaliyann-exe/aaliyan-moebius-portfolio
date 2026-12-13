@@ -70,7 +70,7 @@ onUnmounted(() => {
       <div class="grid content-start gap-24">
         <div>
           <h2 id="about-title" class="cx-title mb-8">About</h2>
-          <p v-for="(paragraph, i) in BIO_PARAGRAPHS" :key="i" class="max-w-[62ch]">{{ paragraph }}</p>
+          <p v-for="(paragraph, i) in BIO_PARAGRAPHS" :key="i" class="mb-4 max-w-[62ch]">{{ paragraph }}</p>
         </div>
 
         <div>

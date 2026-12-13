@@ -176,7 +176,7 @@ onUnmounted(() => {
   font-size: clamp(1.25rem, 2.4vw, 2.25rem);
   line-height: 1.34;
 }
-.word { color: #4a4952; transition: color 320ms var(--ease-out-quint); }
+.word { color: #6f6d76; transition: color 320ms var(--ease-out-quint); }
 .word.is-lit { color: var(--ds-text); }
 .word.is-lit.is-accent { color: var(--ds-accent); }
 
@@ -186,7 +186,7 @@ onUnmounted(() => {
   gap: 0.75rem;
 }
 @media (min-width: 64rem) {
-  .metrics { grid-template-columns: 1fr 1.4fr 1.3fr 1.1fr; align-items: start; gap: 1.25rem; }
+  .metrics { grid-template-columns: 1fr 1.4fr 1.3fr 1.1fr; align-items: start; gap: 1.25rem; padding-right: 9rem; }
   .metric:nth-child(2) { margin-top: 1.5rem; }
   .metric:nth-child(4) { margin-top: 2.5rem; }
 }

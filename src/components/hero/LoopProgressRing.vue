@@ -20,7 +20,7 @@ function advance() {
 <template>
   <button
     type="button"
-    class="ring tactile fixed right-3 bottom-3 z-40 flex items-center gap-3 p-1.5 lg:right-6 lg:bottom-6"
+    class="ring tactile fixed right-3 bottom-3 z-40 flex max-sm:hidden items-center gap-3 p-1.5 lg:right-6 lg:bottom-6"
     :aria-label="label"
     @pointerenter="setCursor('pointer')"
     @pointerleave="setCursor('default')"

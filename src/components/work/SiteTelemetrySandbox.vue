@@ -10,7 +10,7 @@ const rows = computed(() => {
   return [
     ['scrollProgress', state.scrollProgress.toFixed(3)],
     ['particleCount', p.particleCount.toLocaleString('en-US')],
-    ['fps', p.webglActive ? String(Math.round(p.fps)) : 'n/a'],
+    ['fps', !p.webglActive ? 'n/a' : p.fps >= 1 ? String(Math.round(p.fps)) : 'static pose'],
     ['webglActive', String(p.webglActive)],
     ['isInfiniteEnabled', String(state.isInfiniteEnabled)],
   ]

@@ -158,4 +158,14 @@ onUnmounted(() => {
   color: var(--ds-text);
 }
 .row.is-active { color: var(--ds-accent); }
+
+/* keeps passing text from showing above the floating bar */
+header::before {
+  content: '';
+  position: absolute;
+  inset: 0 0 -0.5rem;
+  z-index: -1;
+  pointer-events: none;
+  background: linear-gradient(var(--ds-surface) 60%, transparent);
+}
 </style>

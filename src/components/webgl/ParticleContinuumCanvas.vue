@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { markRaw, onMounted, onUnmounted, shallowRef } from 'vue'
+import { computed, markRaw, onMounted, onUnmounted, shallowRef } from 'vue'
 import { registerTickerCallback, useContinuumState } from '@/composables/useMasterTicker'
 import { ParticleContinuumEngine } from '@/webgl/ParticleContinuumEngine'
 
@@ -10,6 +10,12 @@ const visible = shallowRef(false)
 let surface: HTMLCanvasElement | null = null
 let untick: (() => void) | undefined
 let observer: ResizeObserver | undefined
+
+// full strength around the loop seam, dimmed behind the reading acts so text stays legible
+const strength = computed(() => {
+  const edge = Math.min(state.scrollProgress, 1 - state.scrollProgress)
+  return (1 - 0.6 * Math.min(1, Math.max(0, (edge - 0.01) / 0.03))).toFixed(2)
+})
 
 function setAvailable(active: boolean) {
   visible.value = state.particleControls.webglActive = active
@@ -87,7 +93,7 @@ onUnmounted(() => {
 </script>
 
 <template>
-  <div class="fixed inset-0 z-0 pointer-events-none" aria-hidden="true">
+  <div class="fixed inset-0 z-0 pointer-events-none" aria-hidden="true" :style="{ opacity: strength }">
     <div v-if="!visible" class="nebula-fallback"></div>
     <canvas ref="canvas" class="continuum-surface" :class="{ ready: visible }"></canvas>
   </div>
