@@ -6,6 +6,7 @@ import EmployerContactPortal from '@/components/craft/EmployerContactPortal.vue'
 import PersonalWorlds from '@/components/craft/PersonalWorlds.vue'
 import TechStackGrid from '@/components/craft/TechStackGrid.vue'
 import HeroStage from '@/components/hero/HeroStage.vue'
+import IntroPreloader from '@/components/hero/IntroPreloader.vue'
 import LoopProgressRing from '@/components/hero/LoopProgressRing.vue'
 import MagneticCursor from '@/components/hero/MagneticCursor.vue'
 import NavigationBar from '@/components/hero/NavigationBar.vue'
@@ -37,6 +38,7 @@ onUnmounted(() => {
 
 <template>
   <ParticleContinuumCanvas />
+  <IntroPreloader />
   <SignalSpine />
   <a href="#main-content" class="skip-link" @click.prevent="skipToContent">Skip to content</a>
   <NavigationBar />
