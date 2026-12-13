@@ -192,3 +192,73 @@ html.has-custom-cursor * { cursor: none !important; }
   .masked-line > * { transform: none; }
   .draw-rule { transform: none; }
 }
+
+/*
+ * Section boundaries, driven by useSectionTransitions. Only children are transformed,
+ * and only while data-fx is present. philosophy -> work keeps WorkCarousel's own depth reveal.
+ */
+@media (prefers-reduced-motion: no-preference) {
+  /* scaled children must not widen the page; clip (unlike hidden) keeps sticky working */
+  [data-act] { overflow-x: clip; }
+
+  /* hero -> philosophy: the marquees rush in through an opening aperture */
+  [data-act='philosophy'][data-fx~='enter'] > :first-child {
+    transform: scale(calc(1 + (1 - var(--sec-enter)) * 0.22));
+    clip-path: ellipse(calc(12% + var(--sec-enter) * 100%) calc(var(--sec-enter) * 150%) at 50% 50%);
+    opacity: calc(0.2 + var(--sec-enter) * 0.8);
+  }
+  [data-act='philosophy'][data-fx~='exit'] > * { opacity: calc(1 - var(--sec-exit) * 0.55); }
+
+  /* work -> stack: crisp rise */
+  [data-act='stack'][data-fx~='enter'] > * {
+    transform: translate3d(0, calc((1 - var(--sec-enter)) * 4rem), 0);
+    opacity: calc(0.25 + var(--sec-enter) * 0.75);
+  }
+
+  /* stack -> worlds: inward compression, then a radial wave out of the centre */
+  [data-act='stack'][data-fx~='exit'] > * {
+    transform-origin: 50% calc(100% - 50dvh);
+    transform: scale(calc(1 - var(--sec-exit) * 0.1));
+    opacity: calc(1 - var(--sec-exit) * 0.65);
+  }
+  [data-act='worlds'][data-fx~='enter'] > * {
+    transform-origin: 50% 50dvh;
+    transform: scale(calc(0.86 + var(--sec-enter) * 0.14));
+    clip-path: circle(calc(var(--sec-enter) * 125vmax) at 50% 50dvh);
+    opacity: calc(0.3 + var(--sec-enter) * 0.7);
+  }
+
+  /* worlds -> about: drift away, then a split shutter parting from a hairline */
+  [data-act='worlds'][data-fx~='exit'] > * {
+    transform: translate3d(0, calc(var(--sec-exit) * -8dvh), 0);
+    opacity: calc(1 - var(--sec-exit) * 0.75);
+  }
+  [data-act='about'][data-fx~='enter'] > * {
+    clip-path: inset(0 calc((1 - var(--sec-enter)) * 50%));
+  }
+  [data-act='about'][data-fx~='enter']::before,
+  [data-act='about'][data-fx~='enter']::after {
+    content: '';
+    position: absolute;
+    top: 0;
+    height: 100dvh;
+    width: 1px;
+    background: var(--ds-accent);
+    opacity: calc(1 - var(--sec-enter));
+    pointer-events: none;
+  }
+  [data-act='about'][data-fx~='enter']::before { left: calc((1 - var(--sec-enter)) * 50%); }
+  [data-act='about'][data-fx~='enter']::after { right: calc((1 - var(--sec-enter)) * 50%); }
+
+  /* about -> contact: about recedes, contact converges */
+  [data-act='about'][data-fx~='exit'] > * {
+    transform-origin: 50% calc(100% - 50dvh);
+    transform: perspective(1200px) translate3d(0, 0, calc(var(--sec-exit) * -220px));
+    opacity: calc(1 - var(--sec-exit) * 0.7);
+  }
+  [data-act='contact'][data-fx~='enter'] > * {
+    transform-origin: 50% 40dvh;
+    transform: scale(calc(1 + (1 - var(--sec-enter)) * 0.14));
+    opacity: calc(0.15 + var(--sec-enter) * 0.85);
+  }
+}
