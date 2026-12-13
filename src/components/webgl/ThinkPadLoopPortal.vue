@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, markRaw, onMounted, onUnmounted, shallowRef, watch } from 'vue'
-import { registerTickerCallback, useContinuumState } from '@/composables/useMasterTicker'
+import { registerTickerCallback, setCursor, triggerShockwave, useContinuumState } from '@/composables/useMasterTicker'
 import type { ThinkPadT16Scene } from '@/webgl/ThinkPadT16Scene'
 
 const state = useContinuumState()
@@ -25,6 +25,79 @@ function clearHandoff() {
   clone.style.removeProperty('--loop-rise')
   clone.style.removeProperty('--loop-blend')
   clone = null
+}
+
+let hovered: number | null = null
+let audio: AudioContext | null = null
+
+function setHover(key: number | null) {
+  if (key === hovered && key === null) return
+  const label = scene.value?.hover(key) ?? ''
+  hovered = key
+  // keeps the particle field's hold gesture off the keycaps
+  portalRef.value?.toggleAttribute('data-no-blackhole', key !== null)
+  setCursor(key === null ? 'default' : 'pointer', label)
+}
+
+function keyUnder(event: PointerEvent): number | null {
+  const surface = canvas.value
+  if (!visible || still.value || !scene.value || !surface) return null
+  // the header and other overlays sit above the deck
+  if (!(event.target instanceof Node) || !portalRef.value?.contains(event.target)) return null
+  const box = surface.getBoundingClientRect()
+  return scene.value.pick(
+    ((event.clientX - box.left) / box.width) * 2 - 1,
+    1 - ((event.clientY - box.top) / box.height) * 2,
+  )
+}
+
+// Synthesised tactile click: a filtered noise snap with a short body underneath.
+function click() {
+  try {
+    audio ??= new AudioContext()
+    void audio.resume().catch(() => {})
+    const at = audio.currentTime
+    const samples = Math.ceil(audio.sampleRate * 0.018)
+    const buffer = audio.createBuffer(1, samples, audio.sampleRate)
+    const data = buffer.getChannelData(0)
+    for (let i = 0; i < samples; i++) data[i] = (Math.random() * 2 - 1) * (1 - i / samples) ** 3
+    const snap = audio.createBufferSource()
+    snap.buffer = buffer
+    const filter = audio.createBiquadFilter()
+    filter.type = 'bandpass'
+    filter.frequency.value = 2600 + Math.random() * 500
+    const gain = audio.createGain()
+    gain.gain.value = 0.16
+    snap.connect(filter).connect(gain).connect(audio.destination)
+    snap.start(at)
+    const body = audio.createOscillator()
+    const thock = audio.createGain()
+    body.frequency.setValueAtTime(190, at)
+    body.frequency.exponentialRampToValueAtTime(90, at + 0.04)
+    thock.gain.setValueAtTime(0.07, at)
+    thock.gain.exponentialRampToValueAtTime(0.001, at + 0.045)
+    body.connect(thock).connect(audio.destination)
+    body.start(at)
+    body.stop(at + 0.05)
+  } catch {
+    // audio unavailable or blocked: the key still travels
+  }
+}
+
+function pointerMove(event: PointerEvent) {
+  if (event.pointerType !== 'touch') setHover(keyUnder(event))
+}
+
+function pointerDown(event: PointerEvent) {
+  if (event.button !== 0 || !event.isPrimary) return
+  const key = keyUnder(event)
+  if (key === null || !scene.value) return
+  setHover(key)
+  const label = scene.value.press(key)
+  click()
+  if (label === 'Space') {
+    triggerShockwave((event.clientX / window.innerWidth) * 2 - 1, 1 - (event.clientY / window.innerHeight) * 2)
+  }
 }
 
 function loseContext(event: Event) {
@@ -52,6 +125,7 @@ async function activate() {
 }
 
 function releaseScene() {
+  setHover(null)
   clearHandoff()
   stage.value?.style.removeProperty('--scene-alpha')
   stage.value?.style.removeProperty('--caption-alpha')
@@ -85,6 +159,7 @@ function frame(time: number, dt: number) {
   if (clone && blend === 1) return
   const point = state.pointer
   scene.value.render(p, time, dt, point.active ? point.nx : 0, point.active ? point.ny : 0)
+  if (hovered !== null && !scene.value.interactive) setHover(null)
 }
 
 watch(still, fixed => {
@@ -97,12 +172,18 @@ onMounted(() => {
   intersection = new IntersectionObserver(([entry]) => {
     visible = entry.isIntersecting
     if (visible) void activate()
-    else clearHandoff()
+    else {
+      setHover(null)
+      clearHandoff()
+    }
   })
   intersection.observe(portalRef.value!)
   size = new ResizeObserver(() => scene.value?.resize())
   size.observe(stage.value!)
   off = registerTickerCallback(frame)
+  // passive window listeners: the stage never captures wheel or scroll
+  window.addEventListener('pointermove', pointerMove, { passive: true })
+  window.addEventListener('pointerdown', pointerDown, { passive: true })
 })
 
 onUnmounted(() => {
@@ -110,6 +191,9 @@ onUnmounted(() => {
   off?.()
   intersection?.disconnect()
   size?.disconnect()
+  window.removeEventListener('pointermove', pointerMove)
+  window.removeEventListener('pointerdown', pointerDown)
+  void audio?.close().catch(() => {})
   releaseScene()
 })
 </script>
