@@ -6,3 +6,4 @@ originals/
 *.log
 .DS_Store
 .claude/
+.vercel
