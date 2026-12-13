@@ -584,7 +584,7 @@ onUnmounted(() => {
       <figure ref="medallion" class="medallion" @pointermove="tilt" @pointerleave="untilt">
         <span class="pulse" aria-hidden="true" /><span class="pulse pulse--late" aria-hidden="true" />
         <div class="frame">
-          <img src="/portraits/childhood-placeholder.jpeg" alt="Childhood photo: a young boy in a striped polo, standing among arcade rides" width="768" height="1024" loading="lazy" decoding="async">
+          <img src="/portraits/childhood-cutout.png" alt="Childhood photo of Aaliyan wearing a white 2012 Spain soccer t-shirt" width="430" height="707" loading="lazy" decoding="async">
         </div>
         <figcaption>Where it started</figcaption>
       </figure>
@@ -657,25 +657,24 @@ onUnmounted(() => {
 .field, .worlds-3d { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
 
 .medallion {
-  --size: clamp(9.5rem, 24vw, 18rem);
-  position: absolute; left: 50%; top: 50%; width: var(--size); height: var(--size); margin: 0; translate: -50% -50%;
-  transform: rotateX(var(--rx, 0deg)) rotateY(var(--ry, 0deg)); transform-style: preserve-3d;
+  position: absolute; left: 50%; top: 50%; width: clamp(8.75rem, 18vw, 13.5rem); aspect-ratio: 2 / 3; margin: 0; translate: -50% -50%;
+  display: flex; flex-direction: column; padding: 0.5rem; border-radius: 0.35rem; background: #f6efe2;
+  box-shadow: inset 0 0 0 1px rgb(36 27 18 / 0.18), inset 0 0 24px rgb(120 82 36 / 0.18), 0 2px 3px rgb(0 0 0 / 0.35), 0 10px 18px rgb(0 0 0 / 0.35), 0 28px 48px rgb(0 0 0 / 0.5);
+  transform: rotateX(var(--rx, 0deg)) rotateY(var(--ry, 0deg)) rotateZ(-1.5deg); transform-style: preserve-3d;
   transition: transform 240ms var(--ease-out-quint);
 }
 .frame {
-  position: relative; width: 100%; height: 100%; overflow: hidden; border-radius: 50%;
-  border: 0.5rem solid var(--ds-text); background: var(--ds-surface-elevated);
-  box-shadow: 0 0 0 2px var(--ds-surface), 0 0 0 4px var(--ds-particle-gold), 0 24px 48px rgb(0 0 0 / 0.55);
+  position: relative; flex: 1; min-height: 0; overflow: hidden; border: 3px double #3a2a18;
+  background: radial-gradient(ellipse at 50% 38%, #fbf6ea 0%, #f1e6d0 62%, #dfcba6 100%);
 }
-.frame::after { content: ''; position: absolute; inset: 0; border-radius: 50%; box-shadow: inset 0 0 28px rgb(70 40 10 / 0.55); pointer-events: none; }
-.frame img { width: 100%; height: 100%; object-fit: cover; object-position: 50% 0; scale: 1.3; transform-origin: 50% 30%; filter: sepia(0.18) saturate(0.95); }
-.pulse { position: absolute; inset: -0.75rem; border-radius: 50%; border: 1px solid var(--ds-particle-gold); opacity: 0.25; animation: pulse 3.6s var(--ease-out-quint) infinite; }
+.frame img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; object-position: bottom center; filter: sepia(0.18) contrast(1.05) saturate(0.92) drop-shadow(0 3px 6px rgb(58 42 24 / 0.38)); }
+.pulse { position: absolute; inset: -0.75rem; border-radius: 0.35rem; border: 1px solid var(--ds-particle-gold); opacity: 0.25; animation: pulse 3.6s var(--ease-out-quint) infinite; pointer-events: none; }
 .pulse--late { border-color: var(--ds-accent); animation-delay: 1.8s; }
 figcaption {
-  position: absolute; left: 50%; bottom: -0.9rem; translate: -50% 0; white-space: nowrap;
-  padding: 0.3rem 0.8rem; border-radius: 0.25rem; background: var(--ds-text); color: var(--ds-surface);
-  font-family: var(--ds-font-mono); font-size: 0.78rem; box-shadow: 0 6px 14px rgb(0 0 0 / 0.5);
+  display: grid; justify-items: center; gap: 0.1rem; padding: 0.4rem 0.1rem 0; border-top: 1px solid rgb(36 27 18 / 0.55); margin-top: 0.4rem;
+  color: #241b12; font-family: var(--ds-font-display); font-size: clamp(0.85rem, 1.4vw, 1.1rem); line-height: 1.1; text-align: center; text-wrap: balance;
 }
+figcaption::after { content: '2012' / ''; font-family: var(--ds-font-mono); font-size: 0.625rem; letter-spacing: 0.3em; text-indent: 0.3em; font-variant-numeric: tabular-nums; }
 
 .stickers { margin: 0; padding: 0; list-style: none; }
 .slot { --size: clamp(5.75rem, 14vw, 11rem); position: absolute; left: var(--x); top: var(--y); width: var(--size); height: var(--size); margin: calc(var(--size) / -2) 0 0 calc(var(--size) / -2); touch-action: none; user-select: none; cursor: grab; }
