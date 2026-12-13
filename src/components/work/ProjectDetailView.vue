@@ -107,6 +107,9 @@ onUnmounted(() => lock(false))
           </div>
 
           <div class="demo">
+            <figure class="hero-shot">
+              <img :src="`/projects/${project.slug}.webp`" :alt="`${project.title} home page`" width="960" height="600" decoding="async">
+            </figure>
             <div class="demo-card proximity-card" data-proximity data-tilt="10">
               <component :is="SANDBOXES[project.number]" />
             </div>
@@ -139,7 +142,9 @@ onUnmounted(() => lock(false))
 .subtitle { margin: 0; font-size: 1.3rem; line-height: 1.2; }
 .plain { margin: 0; padding: 0; list-style: none; }
 .tag { border: 1px solid var(--ds-border); border-radius: 2px; padding: 0.3rem 0.65rem; color: var(--ds-text-muted); }
-.demo { min-width: 0; }
+.demo { display: grid; gap: 1.25rem; min-width: 0; }
+.hero-shot { margin: 0; overflow: hidden; border: 1px solid var(--ds-border); border-radius: 6px; }
+.hero-shot img { display: block; width: 100%; height: auto; }
 .demo-card { padding: clamp(1rem, 2.5vw, 1.75rem); border-radius: 2px; background: rgb(17 17 21 / 0.92); }
 
 @media (min-width: 1024px) {
