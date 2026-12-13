@@ -19,6 +19,7 @@ const TOYS: Record<World3DId, string> = {
   coffee: 'Hold to tip the iced coffee',
   blender: 'Take a bite of the donut',
   minecraft: 'Light the TNT and open the block sandbox',
+  anime: 'Transform anime plushie',
 }
 const isToy = (id: WorldId): id is World3DId => id in TOYS
 const game = PERSONAL_WORLDS.find((w) => w.id === GAME_ID)!
@@ -57,14 +58,12 @@ const stickerButton = (id: WorldId) => stage.value?.querySelector<HTMLButtonElem
 
 function placeCard() {
   const host = stage.value
-  const id = selected.value
-  const slot = id && stickerButton(id)?.closest<HTMLElement>('.slot')
+  const slot = slots.find((s) => s.id === selected.value)
   if (!host || !slot) return
   const width = Math.min(320, host.clientWidth - 24)
-  const centreX = slot.offsetLeft + slot.offsetWidth / 2
-  const centreY = slot.offsetTop + slot.offsetHeight / 2
+  const { lx: centreX, ly: centreY } = slot
   const left = Math.min(Math.max(12, centreX - width / 2), host.clientWidth - width - 12)
-  const reach = slot.offsetHeight / 2 + 8
+  const reach = slot.hh + 8
   const labelRoom = 26
   const below = centreY < host.clientHeight / 2
   cardPos.value = {
@@ -153,22 +152,127 @@ function hoverToy(id: World3DId, event: PointerEvent) {
 }
 
 function leaveToy(id: World3DId) {
-  hold(id, false)
+  // a drag keeps the hold (coffee keeps spilling) until pointerup
+  if (drag?.id !== id) hold(id, false)
   hovered.value = null
   scene.value?.setHovered(null)
 }
 
-/** keeps each model on its floating slot; offsets match the slot's `translate` */
-function placeToys(time: number) {
-  const three = scene.value
-  if (!three) return
+/* ---------- orbit + drag ---------- */
+/** rad/s */
+const ORBIT_SPEED = 0.045
+const DRAG_THRESHOLD = 6
+
+/** elliptical polar coords: radius is a fraction of the stage half-extents, so it survives resizes */
+const orbits = new Map<WorldId, { radius: number; angle: number }>()
+let narrow: boolean | null = null
+let drag: { id: WorldId; pointerId: number; target: Element; px: number; py: number; x: number; y: number; moved: boolean } | null = null
+let suppressClick = false
+
+const axes = () => ({ ax: width / 2 || 1, ay: Math.min(centre.y, height - centre.y) || 1 })
+
+function toOrbit(x: number, y: number) {
+  const { ax, ay } = axes()
+  const u = (x - centre.x) / ax
+  const v = (y - centre.y) / ay
+  return { radius: Math.hypot(u, v), angle: Math.atan2(v, u) }
+}
+
+/** inside the stage (label included); toys also stay off the photo, which would hide their canvas */
+function contain(slot: Slot, x: number, y: number) {
+  if (isToy(slot.id)) {
+    const dx = x - centre.x
+    const dy = y - centre.y
+    const d = Math.hypot(dx, dy)
+    const min = centre.r + slot.hw * 0.8
+    if (d < min) {
+      x = centre.x + (d ? dx / d : 0) * min
+      y = centre.y + (d ? dy / d : 1) * min
+    }
+  }
+  const label = slot.id === 'music' ? 8 : 32
+  return {
+    x: Math.min(Math.max(x, slot.hw + 4), width - slot.hw - 4),
+    y: Math.min(Math.max(y, slot.hh + 8), height - slot.hh - label),
+  }
+}
+
+/** advances each orbit and moves slot + 3D model to the same live centre */
+function place(time: number, dt: number) {
   const still = state.isReducedMotion
+  const { ax, ay } = axes()
   for (const slot of slots) {
-    if (!isToy(slot.id)) continue
+    const orbit = orbits.get(slot.id)!
+    const dragged = drag?.moved && drag.id === slot.id
+    if (!dragged) {
+      if (!still && slot.id !== hovered.value && slot.id !== selected.value && drag?.id !== slot.id) orbit.angle += ORBIT_SPEED * dt
+      slot.x = centre.x + Math.cos(orbit.angle) * orbit.radius * ax
+      slot.y = centre.y + Math.sin(orbit.angle) * orbit.radius * ay
+    }
     const fx = still ? 0 : Math.cos(time * 0.7 + slot.phase) * 4
     const fy = still ? 0 : Math.sin(time * 0.9 + slot.phase) * 7
-    three.setSlotRect(slot.id, slot.x + fx, slot.y + fy, slot.el.offsetWidth)
+    const live = contain(slot, slot.x + fx, slot.y + fy)
+    slot.lx = live.x
+    slot.ly = live.y
+    slot.el.style.translate = `${(live.x - slot.bx).toFixed(2)}px ${(live.y - slot.by).toFixed(2)}px`
+    if (isToy(slot.id)) scene.value?.setSlotRect(slot.id, live.x, live.y, slot.hw * 2)
   }
+}
+
+function onSlotDown(id: WorldId, event: PointerEvent) {
+  suppressClick = false
+  const target = event.target as Element
+  const slot = slots.find((s) => s.id === id)
+  if (drag || !slot || event.button !== 0 || target.closest('.name--button, a, .sp-btn')) return
+  drag = { id, pointerId: event.pointerId, target, px: event.clientX, py: event.clientY, x: slot.lx, y: slot.ly, moved: false }
+  window.addEventListener('pointermove', onDragMove)
+  window.addEventListener('pointerup', onDragEnd)
+  window.addEventListener('pointercancel', onDragEnd)
+}
+
+function onDragMove(event: PointerEvent) {
+  if (!drag || event.pointerId !== drag.pointerId) return
+  const dx = event.clientX - drag.px
+  const dy = event.clientY - drag.py
+  const slot = slots.find((s) => s.id === drag!.id)
+  if (!slot || (!drag.moved && Math.hypot(dx, dy) < DRAG_THRESHOLD)) return
+  if (!drag.moved) {
+    drag.moved = true
+    // capture on the pressed node, not the slot, so the toy button gets no pointerleave
+    drag.target.setPointerCapture(event.pointerId)
+    slot.el.classList.add('is-dragging')
+  }
+  Object.assign(slot, contain(slot, drag.x + dx, drag.y + dy))
+  place(lastTime, 0)
+  if (selected.value === slot.id) placeCard()
+  if (state.isReducedMotion) { shape(0); draw(0, 0) }
+}
+
+function stopDragListeners() {
+  window.removeEventListener('pointermove', onDragMove)
+  window.removeEventListener('pointerup', onDragEnd)
+  window.removeEventListener('pointercancel', onDragEnd)
+}
+
+function onDragEnd(event: PointerEvent) {
+  if (!drag || event.pointerId !== drag.pointerId) return
+  const { id, moved } = drag
+  drag = null
+  stopDragListeners()
+  if (isToy(id)) hold(id, false)
+  const slot = slots.find((s) => s.id === id)
+  if (!moved || !slot) return
+  slot.el.classList.remove('is-dragging')
+  orbits.set(id, toOrbit(slot.x, slot.y))
+  // the click, if any, is dispatched before this timeout
+  suppressClick = true
+  window.setTimeout(() => { suppressClick = false })
+}
+
+function onSlotClick(event: MouseEvent) {
+  if (!suppressClick) return
+  event.preventDefault()
+  event.stopPropagation()
 }
 
 /* ---------- magnetic field ---------- */
@@ -196,7 +300,10 @@ const beams = PERSONAL_WORLDS.map((w) => ({ id: w.id, strands: STRANDS.map(() =>
 const rings = [1.22, 1.55, 1.95].map((scale) => ({ scale, line: line(RING_POINTS, true) }))
 const sparks: { x: number; y: number; vx: number; vy: number; life: number; color: string }[] = []
 
-let slots: { id: WorldId; el: HTMLElement; x: number; y: number; phase: number }[] = []
+/** (bx, by) CSS centre, (x, y) orbit anchor, (lx, ly) live centre after float and clamping */
+interface Slot { id: WorldId; el: HTMLElement; bx: number; by: number; x: number; y: number; lx: number; ly: number; hw: number; hh: number; phase: number }
+let slots: Slot[] = []
+let lastTime = 0
 let ctx: CanvasRenderingContext2D | null = null
 let width = 0
 let height = 0
@@ -223,10 +330,22 @@ function measure() {
   centre = { x: mid.offsetLeft, y: mid.offsetTop, r: mid.offsetWidth / 2 }
   slots = Array.from(host.querySelectorAll<HTMLElement>('.slot'), (slot) => {
     const id = slot.dataset.slot as WorldId
-    // offsets are the margin-pulled corner, so add half the box for the centre
-    return { id, el: slot, x: slot.offsetLeft + slot.offsetWidth / 2, y: slot.offsetTop + slot.offsetHeight / 2, phase: SPOTS[id][4] }
+    const hw = slot.offsetWidth / 2
+    const hh = slot.offsetHeight / 2
+    // offsets ignore translate/transform: the music slot is centred by transform, the rest by margin
+    const bx = slot.offsetLeft + (id === 'music' ? 0 : hw)
+    const by = slot.offsetTop + (id === 'music' ? 0 : hh)
+    return { id, el: slot, bx, by, x: bx, y: by, lx: bx, ly: by, hw, hh, phase: SPOTS[id][4] }
   })
+  // user placements survive resizes, but not a switch between the wide and narrow layouts
+  const isNarrow = window.matchMedia('(max-width: 640px)').matches
+  if (narrow !== isNarrow) orbits.clear()
+  narrow = isNarrow
+  for (const slot of slots) {
+    if (!orbits.has(slot.id)) orbits.set(slot.id, toOrbit(slot.bx, slot.by))
+  }
   scene.value?.resize(width, height)
+  place(lastTime, 0)
   placeCard()
   draw(0, 0)
 }
@@ -236,11 +355,8 @@ function shape(time: number) {
   for (const beam of beams) {
     const slot = slots.find((s) => s.id === beam.id)
     if (!slot) continue
-    const fx = still ? 0 : Math.cos(time * 0.7 + slot.phase) * 4
-    const fy = still ? 0 : Math.sin(time * 0.9 + slot.phase) * 7
-    slot.el.style.translate = `${fx.toFixed(2)}px ${fy.toFixed(2)}px`
-    const ex = slot.x + fx
-    const ey = slot.y + fy
+    const ex = slot.lx
+    const ey = slot.ly
     const angle = Math.atan2(ey - centre.y, ex - centre.x)
     const sx = centre.x + Math.cos(angle) * centre.r * 1.04
     const sy = centre.y + Math.sin(angle) * centre.r * 1.04
@@ -380,7 +496,8 @@ function frame(time: number, deltaMs: number) {
   const el = canvas.value
   if (!visible || gameOpen.value) return
   // toys keep rendering under reduced motion so poking them still responds
-  placeToys(time)
+  lastTime = time
+  place(time, Math.min(deltaMs, 100) / 1000)
   scene.value?.render(time, deltaMs / 1000, state.isReducedMotion)
   if (!el || !ctx || state.isReducedMotion) return
   const dt = Math.min(deltaMs, 32) / 16.67
@@ -433,6 +550,9 @@ onMounted(() => {
   refresh()
   resizer = new ResizeObserver(refresh)
   if (stage.value) resizer.observe(stage.value)
+  // the player grows when track data arrives
+  const player = stage.value?.querySelector('.slot--music')
+  if (player) resizer.observe(player)
   observer = new IntersectionObserver(([e]) => { visible = e.isIntersecting })
   if (root.value) observer.observe(root.value)
   unregister = registerTickerCallback(frame)
@@ -445,6 +565,7 @@ onUnmounted(() => {
   resizer?.disconnect()
   document.removeEventListener('pointerdown', onOutside)
   window.clearTimeout(boomTimer)
+  stopDragListeners()
   scene.value?.dispose()
   scene.value = null
 })
@@ -472,10 +593,11 @@ onUnmounted(() => {
         <li
           v-for="w in PERSONAL_WORLDS" :key="w.id" class="slot" :class="{ 'slot--music': w.id === 'music' }"
           :data-slot="w.id" :style="spotStyle(w.id)"
+          @pointerdown="onSlotDown(w.id, $event)" @click.capture="onSlotClick" @dragstart.prevent
         >
           <template v-if="isToy(w.id)">
             <button
-              type="button" class="chip toy" :class="{ 'toy--hold': w.id === 'coffee' }" :aria-label="TOYS[w.id]"
+              type="button" class="chip toy" :aria-label="TOYS[w.id]"
               @click="poke(w.id)"
               @pointerdown="hold(w.id, true)" @pointerup="hold(w.id, false)" @pointercancel="leaveToy(w.id)"
               @pointerenter="hoverToy(w.id, $event)" @pointermove="hoverToy(w.id, $event)" @pointerleave="leaveToy(w.id)"
@@ -490,25 +612,16 @@ onUnmounted(() => {
               @pointerenter="hovered = w.id" @pointerleave="hovered = null" @focus="hovered = w.id" @blur="hovered = null"
             >{{ w.name }}</button>
           </template>
-          <template v-else-if="w.id === 'music'">
-            <div class="player" @pointerenter="hovered = w.id" @pointerleave="hovered = null">
+          <template v-else>
+            <div class="player" @pointerenter="hovered = w.id" @pointerleave="hovered = null" @focusin="hovered = w.id" @focusout="hovered = null">
               <SpotifyWorldCard />
             </div>
             <button
               type="button" class="name name--button" :data-world="w.id" aria-haspopup="dialog"
               :aria-expanded="selected === w.id" :aria-label="`About ${w.name}`" @click="pick(w.id)"
+              @pointerenter="hovered = w.id" @pointerleave="hovered = null" @focus="hovered = w.id" @blur="hovered = null"
             >{{ w.name }}</button>
           </template>
-          <button
-            v-else
-            type="button" class="chip" :class="{ 'is-selected': selected === w.id }" :data-world="w.id"
-            aria-haspopup="dialog" :aria-expanded="selected === w.id" :aria-label="`About ${w.name}`"
-            @click="pick(w.id)" @pointerenter="hovered = w.id" @pointermove="tilt" @pointerleave="untilt"
-            @focus="hovered = w.id" @blur="hovered = null"
-          >
-            <span class="die"><WorldEmblem :id="w.id" :active="hovered === w.id || selected === w.id" /></span>
-            <span class="name">{{ w.name }}</span>
-          </button>
         </li>
       </ul>
 
@@ -565,10 +678,12 @@ figcaption {
 }
 
 .stickers { margin: 0; padding: 0; list-style: none; }
-.slot { --size: clamp(5.75rem, 14vw, 11rem); position: absolute; left: var(--x); top: var(--y); width: var(--size); height: var(--size); margin: calc(var(--size) / -2) 0 0 calc(var(--size) / -2); }
+.slot { --size: clamp(5.75rem, 14vw, 11rem); position: absolute; left: var(--x); top: var(--y); width: var(--size); height: var(--size); margin: calc(var(--size) / -2) 0 0 calc(var(--size) / -2); touch-action: none; user-select: none; cursor: grab; }
+.slot.is-dragging { z-index: 2; cursor: grabbing; }
+.slot.is-dragging * { cursor: grabbing; }
 .chip { position: relative; display: block; width: 100%; height: 100%; padding: 0; border: 0; background: none; color: var(--ds-text); cursor: pointer; border-radius: 1rem; perspective: 600px; }
 .die { display: block; width: 100%; height: 100%; transform: rotateX(var(--rx, 0deg)) rotateY(var(--ry, 0deg)); transition: transform 260ms var(--ease-out-quint), scale 260ms var(--ease-out-quint), translate 260ms var(--ease-out-quint); }
-.chip:hover .die, .chip:focus-visible .die, .chip.is-selected .die { scale: 1.12; translate: 0 -0.4rem; }
+.chip:hover .die, .chip:focus-visible .die { scale: 1.12; translate: 0 -0.4rem; }
 .chip:active .die { scale: 1.03; }
 .chip:focus-visible { outline: 2px solid var(--ds-focus); outline-offset: 4px; }
 .name {
@@ -576,15 +691,14 @@ figcaption {
   padding: 0.15rem 0.55rem; border-radius: 0.25rem; background: var(--ds-surface-elevated); font-family: var(--ds-font-mono); font-size: 0.75rem;
 }
 
-.toy { -webkit-tap-highlight-color: transparent; user-select: none; }
-.toy--hold { touch-action: none; }
+.toy { -webkit-tap-highlight-color: transparent; }
 .name--button { pointer-events: auto; min-height: 1.75rem; border: 1px solid var(--ds-border); color: var(--ds-text); cursor: pointer; }
 .name--button:hover, .name--button[aria-expanded='true'] { border-color: var(--ds-accent); }
 .name--button:focus-visible { outline: 2px solid var(--ds-focus); outline-offset: 2px; }
 /* the player is wider than a sticker: its own box, kept inside the left edge */
 .slot--music {
-  left: max(var(--x), 8.5rem); width: 15rem; height: 17rem; margin: -8.5rem 0 0 -7.5rem;
-  display: flex; flex-direction: column; justify-content: center; align-items: center; gap: 0.5rem;
+  width: clamp(14.5rem, 22vw, 17.5rem); height: auto; margin: 0; transform: translate(-50%, -50%);
+  display: flex; flex-direction: column; align-items: center; gap: 0.5rem;
 }
 .slot--music .name { position: static; translate: none; }
 .player { width: 100%; }
@@ -615,7 +729,6 @@ figcaption {
   .stage { min-height: 58rem; }
   .medallion { top: 40%; }
   .slot { left: var(--nx); top: var(--ny); }
-  .slot--music { left: var(--nx); }
 }
 @media (prefers-reduced-motion: reduce) {
   .pulse, .bars.is-playing i { animation: none; }

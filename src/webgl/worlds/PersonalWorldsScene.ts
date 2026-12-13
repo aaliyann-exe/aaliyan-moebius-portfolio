@@ -9,19 +9,21 @@ import {
 import { createCoffeeModel } from './CoffeeModel'
 import { createDonutModel } from './DonutModel'
 import { createPerfumeModel } from './PerfumeModel'
+import { createPlushModel } from './PlushModel'
 import { createTntModel } from './TntModel'
 import type { World3DId, WorldModelController, WorldModelFrameState } from './types'
 
 /** narrow lens: near-orthographic, no visible perspective distortion */
 const FOV = 22
 /** viewport / slot size, leaving room for mist, spills and debris. Shared by all so the transmission target never resizes. */
-const PAD = 2
+const PAD = 2.4
 /** world units that map onto one slot, and the model's vertical centre */
 const FIT: Record<World3DId, { extent: number; y: number }> = {
   perfumes: { extent: 2.1, y: 0.04 },
   coffee: { extent: 2.6, y: 0.18 },
   blender: { extent: 2, y: 0 },
   minecraft: { extent: 2.2, y: 0 },
+  anime: { extent: 2.15, y: 0.05 },
 }
 
 interface Entry {
@@ -54,7 +56,7 @@ export class PersonalWorldsScene {
     this.renderer.setClearColor(0x000000, 0)
     this.renderer.autoClear = false
 
-    const models = [createPerfumeModel(), createCoffeeModel(), createDonutModel(), createTntModel(onExplode)]
+    const models = [createPerfumeModel(), createCoffeeModel(), createDonutModel(), createTntModel(onExplode), createPlushModel()]
     for (const model of models) {
       const { extent, y } = FIT[model.id]
       const scene = new Scene()
