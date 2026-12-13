@@ -5,6 +5,7 @@ import { registerTickerCallback, useContinuumState } from '@/composables/useMast
 import { ALL_PROJECTS } from '@/data/portfolio'
 import { chamberTransition, host, registerCardRect } from './chamberTransition'
 import ProjectDetailView from './ProjectDetailView.vue'
+import WormholePortalCanvas from './WormholePortalCanvas.vue'
 
 const COUNT = ALL_PROJECTS.length
 const LAST = COUNT - 1
@@ -253,7 +254,7 @@ onUnmounted(() => {
 
 <template>
   <section id="work" ref="root" data-act="work" class="work relative z-10" :style="{ minHeight: mode === 'ribbon' ? '420dvh' : '100dvh' }" aria-labelledby="work-title">
-    <div class="stage" :class="mode">
+    <div class="stage" :class="[mode, { returning: chamberTransition.phase === 'closing' }]">
       <header id="work-title" class="head">
         <RippleHeading text="Work" class="title" />
       </header>
@@ -329,6 +330,7 @@ onUnmounted(() => {
       </nav>
     </div>
     <ProjectDetailView />
+    <WormholePortalCanvas />
   </section>
 </template>
 
@@ -369,10 +371,12 @@ onUnmounted(() => {
   background: var(--ds-surface-elevated);
   cursor: pointer;
 }
-/* non-selected cards part around the open chamber; `translate` leaves the slot's helix transform alone */
-.stage:not(.grid) .card { transition: translate 420ms var(--ease-out-quint), scale 420ms var(--ease-out-quint), filter 420ms var(--ease-out-quint); }
-.stage:not(.grid) .card.receded { translate: 4rem 0; scale: 0.92; filter: opacity(0.35); }
-.stage:not(.grid) .card.receded.before { translate: -4rem 0; }
+/* non-selected cards bend away from the throat; transforming the card leaves the slot's helix alone */
+.stage:not(.grid) .card { transition: transform 320ms var(--ease-out-quint), translate 320ms var(--ease-out-quint), scale 320ms var(--ease-out-quint), filter 320ms var(--ease-out-quint); }
+.stage:not(.grid) .card.receded { transform: perspective(1200px) translateZ(-220px) rotateX(6deg) rotateY(-28deg); translate: 5rem 0; scale: 0.92; filter: opacity(0.35); }
+.stage:not(.grid) .card.receded.before { transform: perspective(1200px) translateZ(-220px) rotateX(6deg) rotateY(28deg); translate: -5rem 0; }
+/* held until the reverse tunnel starts to clear */
+.stage.returning:not(.grid) .card { transition-delay: 300ms; }
 .card.lifted { opacity: 0; }
 /* atmospheric depth; --veil is 0 on the front card */
 .card::after { content: ''; position: absolute; inset: 0; background: var(--ds-surface); opacity: var(--veil, 0); pointer-events: none; }

@@ -1,9 +1,9 @@
 <script setup lang="ts">
 import { computed, nextTick, onUnmounted, ref, watch, type Component } from 'vue'
 import RippleHeading from '@/components/ui/RippleHeading.vue'
-import { useContinuumState } from '@/composables/useMasterTicker'
+import { registerTickerCallback, useContinuumState } from '@/composables/useMasterTicker'
 import { ALL_PROJECTS, type UnifiedProject } from '@/data/portfolio'
-import { chamberTransition as flip, getCardRect, host, liveLink } from './chamberTransition'
+import { chamberTransition as flip, endWarp, FADE_MS, getCardRect, host, startWarp, WARP_MS } from './chamberTransition'
 import CrochetOrderSandbox from './CrochetOrderSandbox.vue'
 import PageRouteSandbox from './PageRouteSandbox.vue'
 import RoadmapSandbox from './RoadmapSandbox.vue'
@@ -20,8 +20,6 @@ const SANDBOXES: Record<UnifiedProject['number'], Component> = {
   '06': PageRouteSandbox,
 }
 
-const EXPO = 'cubic-bezier(0.16, 1, 0.3, 1)'
-const QUINT = 'cubic-bezier(0.22, 1, 0.36, 1)'
 const COUNT = ALL_PROJECTS.length
 const total = String(COUNT).padStart(2, '0')
 
@@ -30,26 +28,32 @@ const index = computed(() => ALL_PROJECTS.findIndex((p) => p.slug === state.sele
 const project = computed<UnifiedProject | undefined>(() => ALL_PROJECTS[index.value])
 const neighbour = (step: number) => ALL_PROJECTS[(index.value + step + COUNT) % COUNT]
 
+type Lens = 'all' | 'overview' | 'narrative' | 'reflection'
+
 const chamber = ref<HTMLElement | null>(null)
-const backdrop = ref<HTMLElement | null>(null)
-const ghost = ref<HTMLElement | null>(null)
+const space = ref<HTMLElement | null>(null)
 const closeButton = ref<HTMLButtonElement | null>(null)
-const flying = ref(false)
-const progress = ref(0)
-const view = ref<'preview' | 'spec'>('preview')
-const focused = ref<number | null>(null)
+const view = ref<'preview' | 'xray'>('preview')
+const lens = ref<Lens>('all')
 const picked = ref<string | null>(null)
 
 const scope = (p: UnifiedProject) => (p.kind === 'personal' ? 'Personal' : 'Client work at Sideline Technologies (PVT) LTD')
 const telemetry = computed(() => {
   const p = project.value!
-  return [['Index', `${p.number} / ${total}`], ['Year', p.year], ['Role', p.role], ['Scope', scope(p)]]
+  return [['Index', `${p.number} / ${total}`], ['Year', p.year], ['Role', p.role], ['Scope', scope(p)], ['Live host', host(p)]]
 })
 const spec = computed(() => {
   const p = project.value!
-  return [['Role', p.role], ['Year', p.year], ['Scope', scope(p)], ['Stack', `${p.tech.length} tools`], ['Live host', host(p)]]
+  return [['Role', p.role], ['Year', p.year], ['Scope', scope(p)], ['Stack', p.tech.join(', ')], ['Live host', host(p)]]
 })
-const narrative = computed(() => [project.value!.blurb, ...(project.value!.description ?? [])])
+const reflectionTitle = computed(() => (project.value!.kind === 'personal' ? 'What I would do differently' : 'My part'))
+const lenses = computed(() => {
+  const list: [Lens, string][] = [['all', 'Whole dossier'], ['overview', 'Overview']]
+  if (project.value!.description) list.push(['narrative', 'Narrative'])
+  list.push(['reflection', project.value!.kind === 'personal' ? 'Reflection' : 'My part'])
+  return list
+})
+const lensClass = (name: Lens) => ({ on: lens.value === name, dim: lens.value !== 'all' && lens.value !== name })
 const usedIn = computed(() => ALL_PROJECTS.filter((p) => !!picked.value && p.tech.includes(picked.value)))
 
 // --- open / close flight ---
@@ -63,29 +67,13 @@ function stop() {
   running = []
 }
 
-function play(el: Element, frames: Keyframe[], duration: number, easing: string) {
-  const animation = el.animate(frames, { duration, easing, fill: 'both' })
+function play(el: Element, frames: Keyframe[], options: KeyframeAnimationOptions) {
+  const animation = el.animate(frames, { fill: 'both', ...options })
   running.push(animation)
   return animation.finished.then(() => {}, () => {})
 }
 
-/** circle centred on the card, large enough at full size to reach the farthest corner */
-function aperture(card: DOMRect) {
-  const x = card.left + card.width / 2
-  const y = card.top + card.height / 2
-  const full = Math.hypot(Math.max(x, window.innerWidth - x), Math.max(y, window.innerHeight - y))
-  return (r: 'card' | 'full' | 'none') =>
-    `circle(${r === 'full' ? full : r === 'card' ? Math.min(card.width, card.height) / 2 : 0}px at ${x}px ${y}px)`
-}
-
-const place = (to: DOMRect, base: DOMRect, tilt = 0) =>
-  `translate3d(${to.left - base.left}px, ${to.top - base.top}px, 0) scale(${to.width / base.width}) perspective(1400px) rotateX(${tilt}deg)`
-
-function pin(el: HTMLElement, rect: DOMRect) {
-  Object.assign(el.style, { left: `${rect.left}px`, top: `${rect.top}px`, width: `${rect.width}px` })
-}
-
-const heroRect = () => chamber.value?.querySelector('.hero-shot')?.getBoundingClientRect()
+const NEAR = 'perspective(1400px) translateZ(0px) rotateX(0deg) scale(1)'
 
 async function open() {
   stop()
@@ -93,30 +81,23 @@ async function open() {
   const origin = flip.originRect
   const still = state.isReducedMotion
   flip.phase = 'opening'
-  flying.value = !!origin && !still
   await nextTick()
   if (token !== run) return
   closeButton.value?.focus({ preventScroll: true })
 
   const root = chamber.value
-  if (!root) return
-  const hero = heroRect()
-  if (still || !origin || !ghost.value || !backdrop.value || !hero) {
-    flying.value = false
-    await play(root, [{ opacity: 0 }, { opacity: 1 }], 180, 'ease-out')
+  if (!root || !space.value || !project.value) return
+  if (still) {
+    await play(root, [{ opacity: 0 }, { opacity: 1 }], { duration: FADE_MS, easing: 'ease-out' })
   } else {
-    pin(ghost.value, hero)
-    const circle = aperture(origin)
-    const meta = ghost.value.querySelector('.meta')!
-    play(backdrop.value, [{ clipPath: circle('card') }, { clipPath: circle('full') }], 520, EXPO)
-    play(meta, [{ opacity: 1 }, { opacity: 0 }], 260, 'ease-out')
-    await play(ghost.value, [{ transform: place(origin, hero, 7) }, { transform: place(hero, hero) }], 520, EXPO)
+    startWarp('enter', project.value, origin)
+    // hidden until the void is solid, then revealed by the iris
+    play(root, [{ opacity: 0 }, { opacity: 0, offset: 0.66 }, { opacity: 1, offset: 0.71 }, { opacity: 1 }], { duration: WARP_MS.enter })
+    await play(space.value, [{ transform: 'perspective(1400px) translateZ(-380px) rotateX(7deg) scale(0.86)' }, { transform: NEAR }], { delay: 580, duration: WARP_MS.enter - 580, easing: 'cubic-bezier(0.16, 1, 0.3, 1)' })
   }
   if (token !== run) return
   flip.phase = 'open'
-  flying.value = false
-  await nextTick()
-  // the fill would otherwise pin the backdrop to this viewport size
+  // a filled transform would keep the chamber on its own layer
   running.forEach((a) => a.cancel())
   running = []
 }
@@ -124,35 +105,23 @@ async function open() {
 async function close() {
   if (!project.value || flip.phase === 'closing') return
   state.setCursor('default')
-  // mid-open, the return flight starts from wherever the ghost is now
-  const midway = flying.value ? ghost.value?.getBoundingClientRect() : undefined
+  const root = chamber.value
+  // mid-open the chamber may still be hidden; start from what is on screen
+  const opacity = root ? Number(getComputedStyle(root).opacity) : 1
   stop()
   const token = run
-  const still = state.isReducedMotion
-  const slug = project.value.slug
+  const current = project.value
   flip.phase = 'closing'
-  const root = chamber.value
-  const card = still ? null : getCardRect(slug)
 
-  if (root && card) {
-    // modules are already fading, so a jump back to the hero is not seen
-    if (!midway) await new Promise((resolve) => setTimeout(resolve, 160))
-    if (token !== run) return
-    root.scrollTo({ top: 0, behavior: 'instant' })
-    flying.value = true
-    await nextTick()
-    const hero = heroRect()
-    if (token !== run) return
-    if (ghost.value && backdrop.value && hero) {
-      const target = getCardRect(slug) ?? card
-      pin(ghost.value, hero)
-      const circle = aperture(target)
-      play(backdrop.value, [{ clipPath: circle('full') }, { clipPath: circle('none') }], 440, QUINT)
-      play(ghost.value.querySelector('.meta')!, [{ opacity: 0 }, { opacity: 1 }], 440, 'ease-in')
-      await play(ghost.value, [{ transform: place(midway ?? hero, hero) }, { transform: place(target, hero) }], 440, QUINT)
-    }
-  } else if (root) {
-    await play(root, [{ opacity: 1 }, { opacity: 0 }], 180, 'ease-out')
+  if (root && state.isReducedMotion) {
+    await play(root, [{ opacity }, { opacity: 0 }], { duration: FADE_MS, easing: 'ease-out' })
+  } else if (root && space.value) {
+    const card = getCardRect(current.slug)
+    // hides the real card while the portal's copy flies back to it
+    flip.originRect = card
+    startWarp('exit', current, card)
+    play(space.value, [{ transform: NEAR }, { transform: 'perspective(1400px) translateZ(-260px) rotateX(0deg) scale(0.88)' }], { duration: 240, easing: 'cubic-bezier(0.5, 0, 0.75, 0)' })
+    await play(root, [{ opacity }, { opacity, offset: 0.3 }, { opacity: 0, offset: 0.4 }, { opacity: 0 }], { duration: WARP_MS.exit })
   }
   if (token !== run) return
   reset()
@@ -160,7 +129,6 @@ async function close() {
 }
 
 function reset() {
-  flying.value = false
   flip.phase = 'idle'
   flip.originRect = null
   flip.activeSlug = null
@@ -171,9 +139,10 @@ function reset() {
 
 function show(slug: string, direction?: 1 | -1) {
   const target = ALL_PROJECTS.findIndex((p) => p.slug === slug)
-  if (target === index.value || flip.phase !== 'open') return
+  if (target < 0 || target === index.value || flip.phase !== 'open') return
   state.setCursor('default')
   flip.direction = direction ?? (target > index.value ? 1 : -1)
+  if (!state.isReducedMotion) startWarp('jump', ALL_PROJECTS[target])
   state.selectProject(slug)
 }
 
@@ -199,44 +168,84 @@ function lock(on: boolean) {
   else window.removeEventListener('keydown', onKey)
 }
 
-function onScroll() {
+// --- pointer and scroll parallax ---
+
+let unregister: (() => void) | null = null
+let px = 0
+let py = 0
+let written = ''
+
+function parallax(_time: number, deltaMs: number) {
   const el = chamber.value
   if (!el) return
+  const still = state.isReducedMotion
+  const follow = !still && !state.isCoarsePointer && state.pointer.active
+  const k = 1 - Math.pow(0.9, deltaMs / (1000 / 60))
+  px += ((follow ? state.pointer.nx : 0) - px) * k
+  py += ((follow ? state.pointer.ny : 0) - py) * k
   const range = el.scrollHeight - el.clientHeight
-  progress.value = range > 0 ? Math.min(1, el.scrollTop / range) : 0
+  const top = el.scrollTop
+  const values = [px.toFixed(3), py.toFixed(3), still ? '0' : top.toFixed(0), (range > 0 ? Math.min(1, top / range) : 0).toFixed(4)]
+  const key = values.join()
+  if (key === written) return
+  written = key
+  ;['--px', '--py', '--scroll-y', '--scroll-p'].forEach((name, i) => el.style.setProperty(name, values[i]))
+}
+
+function drift(on: boolean) {
+  unregister?.()
+  unregister = on ? registerTickerCallback(parallax) : null
+  px = py = 0
+  written = ''
 }
 
 function onPointer(event: PointerEvent) {
   const el = event.currentTarget as HTMLElement
   const r = el.getBoundingClientRect()
-  el.style.setProperty('--mx', `${event.clientX - r.left}px`)
-  el.style.setProperty('--my', `${event.clientY - r.top}px`)
+  el.style.setProperty('--mx', `${((event.clientX - r.left) / r.width) * 100}%`)
+  el.style.setProperty('--my', `${((event.clientY - r.top) / r.height) * 100}%`)
+}
+
+function magnet(event: PointerEvent) {
+  if (state.isReducedMotion || event.pointerType !== 'mouse') return
+  const el = event.currentTarget as HTMLElement
+  const r = el.getBoundingClientRect()
+  el.style.setProperty('--gx', `${((event.clientX - r.left - r.width / 2) * 0.16).toFixed(1)}px`)
+  el.style.setProperty('--gy', `${((event.clientY - r.top - r.height / 2) * 0.3).toFixed(1)}px`)
+}
+
+function release(event: PointerEvent) {
+  const el = event.currentTarget as HTMLElement
+  el.style.removeProperty('--gx')
+  el.style.removeProperty('--gy')
 }
 
 watch(() => !!project.value, (open_) => {
   lock(open_)
+  drift(open_)
   if (open_) {
-    progress.value = 0
     flip.activeSlug = state.selectedProjectSlug
     open()
   } else if (flip.phase !== 'idle') {
     stop()
+    endWarp()
     reset()
   }
 }, { immediate: true })
 
 watch(() => project.value?.slug, (slug) => {
   view.value = 'preview'
-  focused.value = null
+  lens.value = 'all'
   picked.value = null
   if (!slug) return
   flip.activeSlug = slug
-  progress.value = 0
+  written = ''
   chamber.value?.scrollTo({ top: 0, behavior: 'instant' })
 })
 
 onUnmounted(() => {
   stop()
+  drift(false)
   lock(false)
   reset()
 })
@@ -248,7 +257,7 @@ onUnmounted(() => {
       v-if="project"
       ref="chamber"
       class="work chamber"
-      :class="{ flip: !state.isReducedMotion, airborne: flying }"
+      :class="{ still: state.isReducedMotion }"
       :data-phase="flip.phase"
       :style="{ '--dir': flip.direction }"
       role="dialog"
@@ -256,11 +265,13 @@ onUnmounted(() => {
       :aria-label="project.title"
       data-lenis-prevent
       data-no-blackhole
-      @scroll.passive="onScroll"
     >
-      <div ref="backdrop" class="backdrop" aria-hidden="true" />
+      <div class="deep" aria-hidden="true">
+        <span class="floor" />
+        <span class="mark">{{ project.number }}</span>
+      </div>
 
-      <div class="bar" data-module style="--i: 0">
+      <div class="bar">
         <button ref="closeButton" type="button" class="chip interactive-chip" data-proximity aria-keyshortcuts="Escape" @click="close">← Back to work <kbd class="data-text" aria-hidden="true">Esc</kbd></button>
         <nav class="index" aria-label="Projects">
           <button
@@ -277,142 +288,111 @@ onUnmounted(() => {
           <button type="button" class="chip interactive-chip" data-proximity :aria-label="`Previous project: ${neighbour(-1).title}`" @click="go(-1)">← Prev</button>
           <button type="button" class="chip interactive-chip" data-proximity :aria-label="`Next project: ${neighbour(1).title}`" @click="go(1)">Next →</button>
         </div>
-        <span class="progress" aria-hidden="true" :style="{ transform: `scaleX(${progress})` }" />
+        <span class="progress" aria-hidden="true" />
       </div>
 
-      <Transition :name="state.isReducedMotion ? 'fade' : 'slide'" mode="out-in" @after-enter="onScroll">
-        <article :key="project.slug" class="body">
-          <div class="visual">
-            <div class="tilt" data-tilt="4">
-              <figure class="hero-shot" @pointermove="onPointer">
-                <div class="chrome data-text" aria-hidden="true">
-                  <span class="lights"><i /><i /><i /></span>
-                  <span class="url">{{ host(project) }}</span>
+      <div ref="space" class="space">
+        <Transition :name="state.isReducedMotion ? 'fade' : 'jump'" mode="out-in">
+          <article :key="project.slug" class="body">
+            <section class="hero" aria-label="Project overview">
+              <div class="rig">
+                <div class="calibration" aria-hidden="true">
+                  <svg viewBox="0 0 100 100" preserveAspectRatio="none"><path d="M 2 78 C 8 8, 74 -10, 99 34" /></svg>
+                  <span class="brackets"><i /><i /><i /><i /></span>
                 </div>
-                <div class="port">
-                  <template v-if="view === 'preview'">
+
+                <figure class="hero-shot" @pointermove="onPointer">
+                  <div class="chrome data-text">
+                    <span class="lights" aria-hidden="true"><i /><i /><i /></span>
+                    <span class="url">{{ host(project) }}</span>
+                    <span class="modes" role="group" aria-label="Frame view">
+                      <button type="button" :aria-pressed="view === 'preview'" @click="view = 'preview'">Preview</button>
+                      <button type="button" :aria-pressed="view === 'xray'" @click="view = 'xray'">Architecture X-Ray</button>
+                    </span>
+                  </div>
+                  <div class="port" :class="{ xray: view === 'xray' }">
                     <img :src="`/projects/${project.slug}.webp`" :alt="`${project.title} home page`" width="960" height="600" decoding="async">
+                    <dl v-if="view === 'xray'" class="spec data-text">
+                      <div v-for="[term, value] in spec" :key="term"><dt>{{ term }}</dt><dd>{{ value }}</dd></div>
+                    </dl>
+                    <span class="sheen" aria-hidden="true" />
+                  </div>
+                </figure>
+
+                <div class="headline">
+                  <RippleHeading tag="h2" :text="project.title" :radius="180" class="title" />
+                  <div v-if="project.links.length" class="chips" @pointermove="magnet" @pointerleave="release">
                     <a
-                      v-if="liveLink(project)"
-                      class="visit data-text"
-                      :href="liveLink(project)!.href"
+                      v-for="link in project.links"
+                      :key="link.href"
+                      class="action interactive-chip"
+                      :class="{ primary: link.label === 'Live site' }"
+                      data-proximity
+                      :href="link.href"
                       target="_blank"
                       rel="noopener noreferrer"
-                      @pointerenter="state.setCursor('lens', 'Visit live site ↗')"
-                      @pointerleave="state.setCursor('default')"
-                    ><span>Visit live site ↗</span></a>
-                  </template>
-                  <dl v-else class="spec data-text">
-                    <div v-for="[term, value] in spec" :key="term"><dt>{{ term }}</dt><dd>{{ value }}</dd></div>
-                  </dl>
+                    >{{ link.label === 'Live site' ? 'Visit live site' : link.label }} <span class="arrow" aria-hidden="true">↗</span></a>
+                  </div>
+                  <p v-else class="note">You are inside it right now.</p>
                 </div>
-                <span class="brackets" aria-hidden="true"><i /><i /><i /><i /></span>
-                <span class="glow" aria-hidden="true" />
-              </figure>
-            </div>
-            <div class="chips toggle" role="group" aria-label="Frame view" data-module style="--i: 1">
-              <button type="button" class="chip interactive-chip" :aria-pressed="view === 'preview'" @click="view = 'preview'">Preview</button>
-              <button type="button" class="chip interactive-chip" :aria-pressed="view === 'spec'" @click="view = 'spec'">Architecture Spec</button>
-            </div>
-          </div>
 
-          <div class="dossier">
-            <header data-module style="--i: 1">
-              <RippleHeading tag="h2" :text="project.title" :radius="180" class="title" />
-            </header>
-
-            <dl class="telemetry" data-module style="--i: 2">
-              <div v-for="[term, value] in telemetry" :key="term" class="cell proximity-card" data-proximity>
-                <dt class="data-text">{{ term }}</dt>
-                <dd>{{ value }}</dd>
-              </div>
-            </dl>
-
-            <div class="narrative" data-module style="--i: 3">
-              <section v-for="(para, n) in narrative" :key="n" class="passage" :class="{ lead: n === 0, on: focused === n, dim: focused !== null && focused !== n }">
-                <p>{{ para }}</p>
-                <button
-                  v-if="narrative.length > 1"
-                  type="button"
-                  class="focus data-text tactile"
-                  :aria-pressed="focused === n"
-                  :aria-label="`Focus passage ${n + 1} of ${narrative.length}`"
-                  @click="focused = focused === n ? null : n"
-                >{{ focused === n ? 'Show all' : 'Focus' }}</button>
-              </section>
-            </div>
-
-            <div data-module style="--i: 4">
-              <aside class="note-card proximity-card" data-proximity data-tilt="6">
-                <RippleHeading tag="h3" :text="project.kind === 'personal' ? 'What I would do differently' : 'My part'" :radius="120" class="subtitle" />
-                <p>{{ project.kind === 'personal' ? project.whatIDoDifferently : project.hisPart }}</p>
-              </aside>
-            </div>
-
-            <div class="stack" data-module style="--i: 5">
-              <ul class="chips plain data-text" aria-label="Built with">
-                <li v-for="t in project.tech" :key="t">
-                  <button type="button" class="chip interactive-chip proximity-card" data-proximity :aria-pressed="picked === t" @click="picked = picked === t ? null : t">{{ t }}</button>
-                </li>
-              </ul>
-              <div class="used" aria-live="polite">
-                <template v-if="picked">
-                  <span class="note">{{ picked }} in {{ usedIn.length }} of {{ total }} projects</span>
-                  <span v-for="p in usedIn" :key="p.slug" class="data-text">
-                    <span v-if="p.slug === project.slug" class="here">{{ p.number }} {{ p.title }}</span>
-                    <button v-else type="button" class="jump interactive-text" @click="show(p.slug)">{{ p.number }} {{ p.title }}</button>
-                  </span>
-                </template>
-              </div>
-            </div>
-
-            <div data-module style="--i: 6">
-              <div v-if="project.links.length" class="chips">
-                <a
-                  v-for="link in project.links"
-                  :key="link.href"
-                  class="action interactive-chip"
-                  :class="{ primary: link.label === 'Live site' }"
-                  data-proximity
-                  :href="link.href"
-                  target="_blank"
-                  rel="noopener noreferrer"
-                >{{ link.label }} <span class="arrow" aria-hidden="true">↗</span></a>
-              </div>
-              <p v-else class="note">You are inside it right now.</p>
-            </div>
-          </div>
-
-          <div class="lab" data-module style="--i: 4">
-            <section class="lab-frame proximity-card" data-proximity :aria-label="`Sandbox lab: ${project.title}`">
-              <header class="lab-head data-text">
-                <span>Sandbox lab {{ project.number }}</span>
-                <span>{{ project.accentTag }}</span>
-              </header>
-              <div class="lab-body">
-                <component :is="SANDBOXES[project.number]" />
+                <dl class="telemetry">
+                  <div v-for="[term, value] in telemetry" :key="term" class="cell">
+                    <dt class="data-text">{{ term }}</dt>
+                    <dd>{{ value }}</dd>
+                  </div>
+                </dl>
               </div>
             </section>
-          </div>
-        </article>
-      </Transition>
 
-      <div v-if="flying" ref="ghost" class="ghost" aria-hidden="true">
-        <div class="chrome data-text">
-          <span class="lights"><i /><i /><i /></span>
-          <span class="url">{{ host(project) }}</span>
-        </div>
-        <img :src="`/projects/${project.slug}.webp`" alt="" width="960" height="600">
-        <div class="meta">
-          <p class="data-text facts">
-            <span class="number">{{ project.number }} / {{ total }}</span>
-            <span>{{ project.year }}</span>
-            <span>{{ project.kind === 'personal' ? 'Personal' : 'Sideline Technologies' }}</span>
-          </p>
-          <p class="name">{{ project.title }}</p>
-          <span class="cue">Inspect project ↗</span>
-        </div>
-        <span class="brackets"><i /><i /><i /><i /></span>
+            <div class="deck">
+              <div class="dossier">
+                <div class="chips" role="group" aria-label="Dossier lens">
+                  <button v-for="[name, label] in lenses" :key="name" type="button" class="chip interactive-chip" :aria-pressed="lens === name" @click="lens = name">{{ label }}</button>
+                </div>
+
+                <section class="slab proximity-card lead" :class="lensClass('overview')" data-proximity data-tilt="4">
+                  <p>{{ project.blurb }}</p>
+                </section>
+                <section v-for="(para, n) in project.description ?? []" :key="n" class="slab proximity-card" :class="lensClass('narrative')" data-proximity data-tilt="4">
+                  <p>{{ para }}</p>
+                </section>
+                <aside class="slab proximity-card reflection" :class="lensClass('reflection')" data-proximity data-tilt="5">
+                  <RippleHeading tag="h3" :text="reflectionTitle" :radius="120" class="subtitle" />
+                  <p>{{ project.kind === 'personal' ? project.whatIDoDifferently : project.hisPart }}</p>
+                </aside>
+
+                <div class="stack">
+                  <ul class="chips plain data-text" aria-label="Built with">
+                    <li v-for="t in project.tech" :key="t">
+                      <button type="button" class="chip tech interactive-chip proximity-card" data-proximity data-tilt="14" :aria-pressed="picked === t" @click="picked = picked === t ? null : t">{{ t }}</button>
+                    </li>
+                  </ul>
+                  <div class="used" aria-live="polite">
+                    <template v-if="picked">
+                      <span class="note">{{ picked }} in {{ usedIn.length }} of {{ total }} projects</span>
+                      <span v-for="p in usedIn" :key="p.slug" class="data-text">
+                        <span v-if="p.slug === project.slug" class="here">{{ p.number }} {{ p.title }}</span>
+                        <button v-else type="button" class="jump-link interactive-text" @click="show(p.slug)">{{ p.number }} {{ p.title }}</button>
+                      </span>
+                    </template>
+                  </div>
+                </div>
+              </div>
+
+              <section class="console proximity-card" data-proximity :aria-label="`Sandbox lab: ${project.title}`">
+                <header class="lab-head data-text">
+                  <span>Sandbox lab {{ project.number }}</span>
+                  <span>{{ project.accentTag }}</span>
+                </header>
+                <div class="lab-body">
+                  <component :is="SANDBOXES[project.number]" />
+                </div>
+                <span class="brackets" aria-hidden="true"><i /><i /><i /><i /></span>
+              </section>
+            </div>
+          </article>
+        </Transition>
       </div>
     </div>
   </Teleport>
@@ -420,14 +400,36 @@ onUnmounted(() => {
 
 <style scoped>
 .chamber {
+  --px: 0;
+  --py: 0;
+  --scroll-y: 0;
+  --scroll-p: 0;
   position: fixed;
   inset: 0;
   z-index: 50;
   overflow-x: clip;
   overflow-y: auto;
   overscroll-behavior: contain;
+  background: rgb(8 8 10 / 0.98);
 }
-.backdrop { position: fixed; inset: 0; z-index: -1; background: rgb(8 8 10 / 0.97); }
+
+/* deep space: pinned to the viewport, drifting slower than the content */
+.deep { position: fixed; inset: 0; z-index: 0; overflow: hidden; perspective: 1200px; pointer-events: none; }
+.floor {
+  position: absolute; left: -50%; right: -50%; bottom: -12%; height: 70%;
+  background-image: linear-gradient(rgb(243 241 236 / 0.07) 1px, transparent 1px), linear-gradient(90deg, rgb(243 241 236 / 0.07) 1px, transparent 1px);
+  background-size: 72px 72px;
+  background-position: 0 calc(var(--scroll-y) * -0.25px);
+  transform-origin: 50% 100%;
+  transform: translateX(calc(var(--px) * -28px)) rotateX(calc(62deg + var(--py) * 3deg));
+  mask-image: linear-gradient(transparent, #000 75%);
+}
+.mark {
+  position: absolute; top: 8%; right: 4%;
+  color: rgb(243 241 236 / 0.055);
+  font-family: var(--ds-font-display); font-size: clamp(14rem, 42vw, 38rem); line-height: 1; font-variant-numeric: tabular-nums;
+  transform: translate3d(calc(var(--px) * -36px), calc(var(--scroll-y) * -0.14px + var(--py) * 24px), -220px);
+}
 
 .bar { position: sticky; top: 0; z-index: 2; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.5rem; padding: 0.75rem clamp(1rem, 4vw, 3rem); border-bottom: 1px solid var(--ds-border); background: rgb(8 8 10 / 0.94); }
 kbd { padding: 0 0.35rem; border: 1px solid var(--ds-border); border-bottom-width: 2px; border-radius: 3px; color: var(--ds-text-muted); }
@@ -436,77 +438,127 @@ kbd { padding: 0 0.35rem; border: 1px solid var(--ds-border); border-bottom-widt
 .work .num[aria-current='page'] { background: var(--ds-accent); border-color: var(--ds-accent); color: var(--ds-on-accent); }
 .tip { position: absolute; top: calc(100% + 0.6rem); left: 50%; translate: -50% 0; padding: 0.3rem 0.6rem; border: 1px solid var(--ds-border); border-radius: 2px; background: var(--ds-surface-elevated); color: var(--ds-text); white-space: nowrap; opacity: 0; pointer-events: none; transition: opacity 160ms var(--ease-out-quint); }
 .num:hover .tip, .num:focus-visible .tip { opacity: 1; }
-.progress { position: absolute; left: 0; right: 0; bottom: -1px; height: 2px; background: var(--ds-accent); transform-origin: left; }
+.progress { position: absolute; left: 0; right: 0; bottom: -1px; height: 1px; background: var(--ds-accent); transform: scaleX(var(--scroll-p)); transform-origin: left; }
 
-.body { display: grid; grid-template-columns: minmax(0, 1fr); grid-template-areas: 'visual' 'dossier' 'lab'; gap: 2rem; align-items: start; width: min(100%, 80rem); margin-inline: auto; padding: clamp(1.25rem, 5vh, 3.5rem) clamp(1rem, 4vw, 3rem) 5rem; }
-.visual { grid-area: visual; display: grid; gap: 0.75rem; min-width: 0; }
-.dossier { grid-area: dossier; display: grid; gap: 1.25rem; min-width: 0; }
-.lab { grid-area: lab; min-width: 0; }
-@media (min-width: 1024px) {
-  .body { grid-template-columns: minmax(0, 1.05fr) minmax(0, 0.95fr); grid-template-areas: 'dossier visual' 'dossier lab'; grid-template-rows: auto 1fr; column-gap: 3.5rem; }
+.space { position: relative; z-index: 1; transform-origin: 50% 40dvh; }
+.body { display: grid; grid-template-columns: minmax(0, 1fr); gap: clamp(2.5rem, 8vh, 5rem); width: min(100%, 80rem); margin-inline: auto; padding: clamp(1.5rem, 5vh, 3.5rem) clamp(1rem, 4vw, 3rem) 5rem; }
+
+/* hero stage: four planes under one perspective */
+.hero { perspective: 1600px; }
+.rig {
+  display: grid; grid-template-columns: minmax(0, 1fr); gap: 1rem;
+  transform-style: preserve-3d;
+  transform: rotateX(calc(var(--py) * 4deg)) rotateY(calc(var(--px) * 6deg));
+  /* the flat container would otherwise swallow clicks meant for planes behind it */
+  pointer-events: none;
 }
-
-.hero-shot, .ghost { margin: 0; overflow: hidden; border: 1px solid var(--ds-border); border-radius: 6px; background: var(--ds-surface-elevated); }
-.hero-shot { position: relative; --mx: 50%; --my: 50%; transition: border-color 180ms var(--ease-out-quint); }
+.hero-shot, .telemetry, .headline .chips, .headline .title { pointer-events: auto; }
+.calibration { display: none; position: relative; transform: translateZ(-60px) scale(1.05); }
+.calibration svg { position: absolute; inset: -2rem; width: calc(100% + 4rem); height: calc(100% + 4rem); overflow: visible; }
+.calibration path { fill: none; stroke: var(--ds-accent); stroke-width: 1.5; vector-effect: non-scaling-stroke; }
+.calibration .brackets i { width: 2rem; height: 2rem; margin: -1.25rem; border-color: var(--ds-text-muted); }
+.hero-shot { position: relative; --mx: 50%; --my: 50%; margin: 0; overflow: hidden; border: 1px solid var(--ds-border); border-radius: 6px; background: var(--ds-surface-elevated); box-shadow: 0 40px 80px -40px rgb(0 0 0 / 0.95); }
 .hero-shot:hover, .hero-shot:focus-within { border-color: color-mix(in oklab, var(--ds-accent) 70%, var(--ds-border)); }
-.port { position: relative; aspect-ratio: 16 / 10; background: var(--ds-surface-interactive); }
-.port img, .ghost img { display: block; width: 100%; aspect-ratio: 16 / 10; height: auto; object-fit: cover; }
-.visit { position: absolute; inset: 0; display: flex; align-items: flex-end; justify-content: flex-end; padding: 0.75rem; color: var(--ds-text); text-decoration: none; }
-.visit span { padding: 0.35rem 0.65rem; border-radius: 2px; background: var(--ds-accent); color: var(--ds-on-accent); opacity: 0; translate: 0 0.4rem; transition: opacity 180ms var(--ease-out-quint), translate 180ms var(--ease-out-quint); }
-.visit:hover span, .visit:focus-visible span { opacity: 1; translate: 0; }
-.visit:focus-visible { outline-offset: -3px; }
-.spec { position: absolute; inset: 0; display: grid; align-content: center; margin: 0; padding: 0.5rem 1.5rem; overflow: auto; }
+.work .hero-shot .chrome { height: auto; min-height: 2.5rem; }
+.modes { display: flex; gap: 0.25rem; margin-left: auto; }
+.modes button { min-height: 1.75rem; padding: 0.1rem 0.6rem; border: 1px solid var(--ds-border); border-radius: 2px; background: none; color: var(--ds-text-muted); font: inherit; white-space: nowrap; cursor: pointer; }
+.modes button:hover { border-color: var(--ds-accent); color: var(--ds-text); }
+.modes button[aria-pressed='true'] { border-color: var(--ds-accent); background: var(--ds-accent); color: var(--ds-on-accent); }
+.port { position: relative; aspect-ratio: 16 / 10; background: var(--ds-surface); }
+.port img { display: block; width: 100%; height: 100%; object-fit: cover; transition: opacity 240ms var(--ease-out-quint); }
+.port.xray img { opacity: 0.1; }
+.spec { position: absolute; inset: 0; display: grid; align-content: safe center; margin: 0; padding: 0.5rem clamp(0.75rem, 3vw, 2rem); overflow: auto; background-image: linear-gradient(rgb(255 106 69 / 0.12) 1px, transparent 1px), linear-gradient(90deg, rgb(255 106 69 / 0.12) 1px, transparent 1px); background-size: 32px 32px; }
 .spec div { display: grid; grid-template-columns: 6rem minmax(0, 1fr); gap: 0.75rem; padding-block: 0.35rem; border-bottom: 1px solid var(--ds-border); }
-.spec dt { color: var(--ds-text-muted); }
+.spec dt { color: var(--ds-particle-gold); }
 .spec dd { margin: 0; }
-.glow { position: absolute; inset: 0; background: radial-gradient(260px circle at var(--mx) var(--my), color-mix(in oklab, var(--ds-accent) 18%, transparent), transparent 70%); opacity: 0; pointer-events: none; transition: opacity 240ms var(--ease-out-quint); }
-.hero-shot:hover .glow { opacity: 1; }
-.brackets i { position: absolute; width: 0.9rem; height: 0.9rem; border: 0 solid var(--ds-accent); pointer-events: none; }
-.brackets i:nth-child(1) { top: 4px; left: 4px; border-width: 1px 0 0 1px; }
-.brackets i:nth-child(2) { top: 4px; right: 4px; border-width: 1px 1px 0 0; }
-.brackets i:nth-child(3) { bottom: 4px; left: 4px; border-width: 0 0 1px 1px; }
-.brackets i:nth-child(4) { bottom: 4px; right: 4px; border-width: 0 1px 1px 0; }
-
-.ghost { position: fixed; z-index: 3; transform-origin: 0 0; pointer-events: none; will-change: transform; }
-/* overlaid, so the ghost is exactly the hero frame once the meta has faded */
-.ghost .meta { background: var(--ds-surface-elevated); }
-
-.title { margin: 0; font-size: clamp(2.5rem, 5.5vw, 4.75rem); line-height: 0.98; letter-spacing: -0.03em; }
-.telemetry { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.5rem; margin: 0; }
-.cell { padding: 0.6rem 0.75rem; border-radius: 2px; background: var(--ds-surface-elevated); }
+.sheen { position: absolute; inset: 0; background: radial-gradient(circle at var(--mx) var(--my), rgb(243 241 236 / 0.16), transparent 45%); opacity: 0; pointer-events: none; transition: opacity 240ms var(--ease-out-quint); }
+.hero-shot:hover .sheen { opacity: 1; }
+.telemetry { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.5rem; margin: 0; transform: translateZ(45px); }
+.cell { padding: 0.55rem 0.75rem; border: 1px solid var(--ds-border); border-radius: 2px; background: var(--ds-surface-elevated); box-shadow: 0 18px 36px -18px rgb(0 0 0 / 0.95); }
 .cell dt { color: var(--ds-text-muted); }
-.cell dd { margin: 0; font-size: 0.95rem; line-height: 1.4; font-variant-numeric: tabular-nums; }
-.narrative { display: grid; gap: 0.5rem; }
-.passage { display: grid; justify-items: start; gap: 0.5rem; padding: 0.75rem 0.9rem; border-radius: 2px; box-shadow: inset 2px 0 0 var(--ds-border); transition: box-shadow 180ms var(--ease-out-quint), background-color 180ms var(--ease-out-quint), color 180ms var(--ease-out-quint); }
-.passage:hover, .passage:focus-within, .passage.on { background: var(--ds-surface-elevated); box-shadow: inset 2px 0 0 var(--ds-accent); }
-.passage.dim { color: var(--ds-text-muted); }
-.passage p, .note-card p { margin: 0; max-width: 62ch; }
-.passage.lead p { font-family: var(--ds-font-display); font-size: 1.35rem; line-height: 1.35; }
-.focus { min-height: 1.75rem; padding: 0.1rem 0.5rem; border: 1px solid var(--ds-border); border-radius: 2px; background: none; color: var(--ds-text-muted); cursor: pointer; }
-.focus:hover, .focus[aria-pressed='true'] { border-color: var(--ds-accent); color: var(--ds-text); }
-.note-card { display: grid; gap: 0.5rem; padding: 1.25rem 1.25rem 1.25rem 1.5rem; border-radius: 2px; background: var(--ds-surface-elevated); box-shadow: inset 3px 0 0 var(--ds-accent); }
-.subtitle { margin: 0; font-size: 1.3rem; line-height: 1.2; }
-.stack { display: grid; gap: 0.5rem; }
-.plain { margin: 0; padding: 0; list-style: none; }
-.used { display: flex; flex-wrap: wrap; align-items: center; gap: 0.25rem 1rem; min-height: 1.75rem; }
-.here { color: var(--ds-accent); }
-.jump { min-height: 1.75rem; padding: 0; border: 0; background: none; color: var(--ds-text); font: inherit; cursor: pointer; }
+.cell dd { margin: 0; font-size: 0.9rem; line-height: 1.35; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.headline { display: grid; justify-items: start; gap: 0.75rem; min-width: 0; transform: translateZ(75px); }
+.title { margin: 0; max-width: 100%; padding: 0.15em 0.3em 0.2em 0; border-radius: 2px; font-size: clamp(2.5rem, 6vw, 5.25rem); line-height: 0.98; letter-spacing: -0.03em; text-shadow: 0 2px 28px rgb(8 8 10), 0 0 8px rgb(8 8 10); }
+.headline .chips { translate: var(--gx, 0) var(--gy, 0); transition: translate 220ms var(--ease-out-quint); }
+.headline .action { min-height: 3rem; padding-inline: 1.25rem; font-weight: 600; }
 .arrow { transition: translate 180ms var(--ease-out-quint); }
 .action:hover .arrow, .action:focus-visible .arrow { translate: 3px -3px; }
 
-.lab-frame { border-radius: 2px; background: var(--ds-surface-elevated); }
-.lab-head { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0.25rem 1rem; padding: 0.6rem clamp(1rem, 2.5vw, 1.75rem); border-bottom: 1px solid var(--ds-border); color: var(--ds-text-muted); }
-.lab-body { padding: clamp(1rem, 2.5vw, 1.75rem); }
+@media (max-width: 639px) {
+  .bar .index { order: 1; width: 100%; justify-content: space-between; }
+  .work .hero-shot .chrome { flex-wrap: wrap; padding-block: 0.4rem; }
+  .modes { width: 100%; margin-left: 0; }
+  .modes button { flex: 1; }
+}
+/* no room, and nothing to hover on touch */
+@media (hover: none), (max-width: 639px) {
+  .tip { display: none; }
+}
+@media (min-width: 640px) {
+  .telemetry { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
+@media (min-width: 1024px) {
+  .rig { grid-template-columns: repeat(12, minmax(0, 1fr)); grid-template-rows: auto auto; column-gap: 1rem; row-gap: 0; }
+  .calibration { display: block; grid-area: 1 / 4 / 2 / 13; }
+  .hero-shot { grid-area: 1 / 4 / 2 / 13; }
+  .telemetry { grid-area: 1 / 1 / 2 / 5; grid-template-columns: minmax(0, 1fr); align-self: center; width: 82%; }
+  .headline { grid-area: 2 / 1 / 3 / 13; margin-top: -2.5rem; }
+  /* keeps the title and primary CTA on the first screen of a 768px laptop */
+  .port { width: 100%; max-height: calc(100dvh - 19rem); }
+  .port img { object-position: top; }
+}
 
-/* module reveal; skipped under reduced motion */
-.flip [data-module] { transition: opacity 280ms var(--ease-out-quint), translate 420ms var(--ease-out-expo); transition-delay: calc(var(--i, 0) * 45ms); }
-.flip[data-phase='opening'] [data-module] { opacity: 0; translate: 0 14px; transition: none; }
-.flip[data-phase='closing'] [data-module] { opacity: 0; translate: 0 10px; transition-duration: 160ms; transition-delay: 0ms; }
-.airborne .hero-shot { visibility: hidden; }
+/* dossier and sandbox deck */
+.deck { display: grid; grid-template-columns: minmax(0, 1fr); gap: 2rem; align-items: start; }
+@media (min-width: 1024px) {
+  .deck { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); column-gap: 3rem; }
+}
+.dossier { display: grid; gap: 0.9rem; min-width: 0; }
+.slab {
+  display: grid; gap: 0.5rem; padding: 1.1rem 1.25rem 1.1rem 1.5rem;
+  border-width: 1px; border-style: solid; border-radius: 2px;
+  background: var(--ds-surface-elevated);
+  box-shadow: inset 3px 0 0 var(--ds-border), 0 6px 0 -1px var(--ds-surface), 0 7px 0 -1px var(--ds-border), 0 24px 40px -28px rgb(0 0 0 / 0.95);
+  transform: perspective(1000px) rotateX(var(--tilt-rx, 0deg)) rotateY(var(--tilt-ry, 0deg)) translateZ(var(--tilt-z, 0px));
+  transition: box-shadow 180ms var(--ease-out-quint), color 180ms var(--ease-out-quint), translate 260ms var(--ease-out-expo), scale 260ms var(--ease-out-expo);
+}
+.slab:hover, .slab.on, .slab.reflection {
+  box-shadow: inset 3px 0 0 var(--ds-accent), 0 6px 0 -1px var(--ds-surface), 0 7px 0 -1px var(--ds-border), 0 24px 40px -28px rgb(0 0 0 / 0.95);
+}
+.slab.on { translate: 0 -3px; }
+.slab.dim { color: var(--ds-text-muted); scale: 0.975; box-shadow: inset 3px 0 0 var(--ds-border); }
+.slab p { margin: 0; max-width: 62ch; }
+.slab.lead p { font-family: var(--ds-font-display); font-size: 1.35rem; line-height: 1.35; }
+.subtitle { margin: 0; font-size: 1.3rem; line-height: 1.2; }
+.stack { display: grid; gap: 0.5rem; margin-top: 0.5rem; }
+.plain { margin: 0; padding: 0; list-style: none; }
+.work .tech { transform: perspective(500px) rotateX(var(--tilt-rx, 0deg)) rotateY(var(--tilt-ry, 0deg)) translateZ(var(--tilt-z, 0px)); box-shadow: 0 4px 0 -1px var(--ds-border); }
+.used { display: flex; flex-wrap: wrap; align-items: center; gap: 0.25rem 1rem; min-height: 1.75rem; }
+.here { color: var(--ds-accent); }
+.jump-link { min-height: 1.75rem; padding: 0; border: 0; background: none; color: var(--ds-text); font: inherit; cursor: pointer; }
 
-.slide-enter-active, .slide-leave-active { transition: opacity 180ms var(--ease-out-quint), translate 260ms var(--ease-out-expo); }
-.slide-enter-from { opacity: 0; translate: calc(var(--dir) * 3rem) 0; }
-.slide-leave-to { opacity: 0; translate: calc(var(--dir) * -3rem) 0; }
+.console {
+  min-width: 0; border-width: 1px; border-style: solid; border-radius: 4px; padding: 0.5rem;
+  background: var(--ds-surface-interactive);
+  box-shadow: inset 0 1px 0 rgb(243 241 236 / 0.1), 0 8px 0 -2px var(--ds-surface-elevated), 0 9px 0 -2px var(--ds-border), 0 36px 60px -36px rgb(0 0 0);
+}
+.lab-head { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0.25rem 1rem; padding: 0.35rem 0.75rem 0.75rem; color: var(--ds-text-muted); }
+.lab-body { padding: clamp(0.9rem, 2.5vw, 1.5rem); border: 1px solid var(--ds-border); border-radius: 2px; background: var(--ds-surface-elevated); }
+.brackets i { position: absolute; width: 0.9rem; height: 0.9rem; border: 0 solid var(--ds-accent); pointer-events: none; }
+.brackets i:nth-child(1) { top: 2px; left: 2px; border-width: 1px 0 0 1px; }
+.brackets i:nth-child(2) { top: 2px; right: 2px; border-width: 1px 1px 0 0; }
+.brackets i:nth-child(3) { bottom: 2px; left: 2px; border-width: 0 0 1px 1px; }
+.brackets i:nth-child(4) { bottom: 2px; right: 2px; border-width: 0 1px 1px 0; }
+
+.still .rig, .still .calibration, .still .telemetry, .still .headline { transform: none; }
+.still .floor { transform: rotateX(62deg); }
+.still .mark { transform: translateZ(-220px); }
+
+/* content swap under the mini burst */
+.jump-enter-active { transition: opacity 230ms var(--ease-out-quint), transform 250ms var(--ease-out-expo); }
+.jump-leave-active { transition: opacity 130ms ease-in, transform 130ms ease-in; }
+.jump-enter-from { opacity: 0; transform: perspective(1400px) translate3d(calc(var(--dir) * 3rem), 0, -320px); }
+.jump-leave-to { opacity: 0; transform: perspective(1400px) translate3d(calc(var(--dir) * -3rem), 0, -320px); }
 .fade-enter-active, .fade-leave-active { transition: opacity 90ms ease-out; }
 .fade-enter-from, .fade-leave-to { opacity: 0; }
 </style>
