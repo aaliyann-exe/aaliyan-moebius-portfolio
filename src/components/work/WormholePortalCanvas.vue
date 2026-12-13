@@ -2,7 +2,7 @@
 import { computed, nextTick, onUnmounted, ref, watch } from 'vue'
 import { registerTickerCallback } from '@/composables/useMasterTicker'
 import { ALL_PROJECTS } from '@/data/portfolio'
-import { chamberTransition, endWarp, host, WARP_MS, type Warp } from './chamberTransition'
+import { chamberTransition, DIVE_MS, EMERGE_MS, endWarp, host, WARP_MS, type Warp } from './chamberTransition'
 
 const RINGS = 32
 const SEGMENTS = 48
@@ -46,16 +46,20 @@ function pose(w: Warp, t: number, width: number, height: number) {
   const my = height / 2
   if (w.kind === 'enter') {
     const toCentre = ease((t - 120) / 380)
-    const fast = Math.max(0, t - 200)
+    // rush accelerates through the dive, then coasts at dive-end speed through the tunnel transit
+    const dive = Math.min(t, DIVE_MS)
+    const fast = Math.max(0, dive - 200)
+    const coast = Math.max(0, t - DIVE_MS)
+    const cruise = 0.00035 + 2 * (DIVE_MS - 200) * 0.000006
     return {
       x: lerp(w.cx, mx, toCentre),
       y: lerp(w.cy, my, toCentre),
       veil: t < 240 ? 0.65 * ease(t / 240) : lerp(0.65, 1, ease((t - 240) / 80)),
       alpha: ease(t / 160),
-      travel: t * 0.00035 + fast * fast * 0.000006,
+      travel: dive * 0.00035 + fast * fast * 0.000006 + coast * cruise,
       stretch: 0.03 + fast * 0.00045,
       scale: lerp(0.35, 1, ease(t / 320)),
-      iris: ease((t - 580) / 240),
+      iris: ease((t - EMERGE_MS) / 240),
     }
   }
   if (w.kind === 'exit') {

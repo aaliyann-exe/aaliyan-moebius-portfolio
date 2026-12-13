@@ -3,7 +3,7 @@ import { computed, nextTick, onUnmounted, ref, watch, type Component } from 'vue
 import RippleHeading from '@/components/ui/RippleHeading.vue'
 import { registerTickerCallback, useContinuumState } from '@/composables/useMasterTicker'
 import { ALL_PROJECTS, type UnifiedProject } from '@/data/portfolio'
-import { chamberTransition as flip, endWarp, FADE_MS, getCardRect, host, startWarp, WARP_MS } from './chamberTransition'
+import { chamberTransition as flip, EMERGE_MS, endWarp, FADE_MS, getCardRect, host, startWarp, WARP_MS } from './chamberTransition'
 import CrochetOrderSandbox from './CrochetOrderSandbox.vue'
 import PageRouteSandbox from './PageRouteSandbox.vue'
 import RoadmapSandbox from './RoadmapSandbox.vue'
@@ -92,8 +92,8 @@ async function open() {
   } else {
     startWarp('enter', project.value, origin)
     // hidden until the void is solid, then revealed by the iris
-    play(root, [{ opacity: 0 }, { opacity: 0, offset: 0.66 }, { opacity: 1, offset: 0.71 }, { opacity: 1 }], { duration: WARP_MS.enter })
-    await play(space.value, [{ transform: 'perspective(1400px) translateZ(-380px) rotateX(7deg) scale(0.86)' }, { transform: NEAR }], { delay: 580, duration: WARP_MS.enter - 580, easing: 'cubic-bezier(0.16, 1, 0.3, 1)' })
+    play(root, [{ opacity: 0 }, { opacity: 0, offset: (EMERGE_MS - 40) / WARP_MS.enter }, { opacity: 1, offset: (EMERGE_MS + 2) / WARP_MS.enter }, { opacity: 1 }], { duration: WARP_MS.enter })
+    await play(space.value, [{ transform: 'perspective(1400px) translateZ(-380px) rotateX(7deg) scale(0.86)' }, { transform: NEAR }], { delay: EMERGE_MS, duration: WARP_MS.enter - EMERGE_MS, easing: 'cubic-bezier(0.16, 1, 0.3, 1)' })
   }
   if (token !== run) return
   flip.phase = 'open'
