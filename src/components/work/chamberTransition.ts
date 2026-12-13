@@ -3,8 +3,14 @@ import type { UnifiedProject } from '@/data/portfolio'
 
 export type ChamberPhase = 'idle' | 'opening' | 'open' | 'closing'
 
+/** ms: forward dive into the throat, before the tunnel transit */
+export const DIVE_MS = 820
+/** ms: extra tunnel rush inserted before the chamber emerges (+1s) */
+export const TUNNEL_TRANSIT_MS = 1000
+/** ms: iris opens and the chamber is revealed, measured from the start of the forward warp */
+export const EMERGE_MS = 580 + TUNNEL_TRANSIT_MS
 /** ms; shared by the portal canvas and the chamber so their clocks agree */
-export const WARP_MS = { enter: 820, jump: 380, exit: 620 } as const
+export const WARP_MS = { enter: DIVE_MS + TUNNEL_TRANSIT_MS, jump: 380, exit: 620 } as const
 export const FADE_MS = 180
 export type WarpKind = keyof typeof WARP_MS
 
