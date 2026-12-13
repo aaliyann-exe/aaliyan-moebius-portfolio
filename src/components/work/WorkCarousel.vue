@@ -2,7 +2,8 @@
 import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
 import RippleHeading from '@/components/ui/RippleHeading.vue'
 import { registerTickerCallback, useContinuumState } from '@/composables/useMasterTicker'
-import { ALL_PROJECTS, type UnifiedProject } from '@/data/portfolio'
+import { ALL_PROJECTS } from '@/data/portfolio'
+import { chamberTransition, host, registerCardRect } from './chamberTransition'
 import ProjectDetailView from './ProjectDetailView.vue'
 
 const COUNT = ALL_PROJECTS.length
@@ -39,6 +40,7 @@ let swallowClick = false
 let query: MediaQueryList | null = null
 let observer: ResizeObserver | null = null
 let unregister: (() => void) | null = null
+let unregisterRect: (() => void) | null = null
 
 const mod = (n: number, m: number) => ((n % m) + m) % m
 const clamp = (n: number, min: number, max: number) => Math.min(max, Math.max(min, n))
@@ -172,10 +174,19 @@ function onClickCapture(event: MouseEvent) {
   event.preventDefault()
 }
 
+const activeIndex = computed(() => ALL_PROJECTS.findIndex((p) => p.slug === chamberTransition.activeSlug))
+const parted = computed(() => chamberTransition.phase === 'opening' || chamberTransition.phase === 'open')
+/** the card the ghost is standing in for */
+const lifted = (i: number) => i === activeIndex.value && !!chamberTransition.originRect && !state.isReducedMotion
+
+// the slot, not the card: it never carries the receding offset
+const cardRect = (slug: string) => slots.value[ALL_PROJECTS.findIndex((p) => p.slug === slug)]?.getBoundingClientRect() ?? null
+
 function onCard(index: number, event: MouseEvent) {
   const onCue = !!(event.target as HTMLElement).closest('.cue')
   if (mode.value === 'ribbon' && index !== front.value && !onCue) return goTo(index)
   state.setCursor('default')
+  chamberTransition.originRect = (event.currentTarget as HTMLElement).getBoundingClientRect()
   goTo(index)
   state.selectProject(ALL_PROJECTS[index].slug)
 }
@@ -194,8 +205,6 @@ function onKey(event: KeyboardEvent) {
   event.preventDefault()
   goTo(clamp(heading() + (event.key === 'ArrowRight' ? 1 : -1), 0, LAST))
 }
-
-const host = (p: UnifiedProject) => (p.links.find((l) => l.label === 'Live site')?.href.replace(/^https?:\/\/(www\.)?|\/$/g, '') ?? 'this site')
 
 // follow prev/next inside the detail view, then hand focus back to that card
 watch(() => state.selectedProjectSlug, async (slug, previous) => {
@@ -229,10 +238,12 @@ onMounted(() => {
   observer = new ResizeObserver(measure)
   if (viewport.value) observer.observe(viewport.value)
   unregister = registerTickerCallback(frame)
+  unregisterRect = registerCardRect(cardRect)
 })
 
 onUnmounted(() => {
   unregister?.()
+  unregisterRect?.()
   observer?.disconnect()
   query?.removeEventListener('change', onQuery)
   window.removeEventListener('keydown', onKey)
@@ -270,7 +281,7 @@ onUnmounted(() => {
               <div v-for="(p, i) in ALL_PROJECTS" :key="p.slug" ref="slots" class="slot">
                 <article
                   class="card"
-                  :class="{ front: mode === 'ribbon' && i === front }"
+                  :class="{ front: mode === 'ribbon' && i === front, receded: parted && i !== activeIndex, before: i < activeIndex, lifted: lifted(i) }"
                   @click="onCard(i, $event)"
                   @pointerenter="state.setCursor('lens', mode !== 'ribbon' || i === front ? `Open ${p.number}` : `Show ${p.number}`)"
                   @pointerleave="state.setCursor('default')"
@@ -358,20 +369,16 @@ onUnmounted(() => {
   background: var(--ds-surface-elevated);
   cursor: pointer;
 }
+/* non-selected cards part around the open chamber; `translate` leaves the slot's helix transform alone */
+.stage:not(.grid) .card { transition: translate 420ms var(--ease-out-quint), scale 420ms var(--ease-out-quint), filter 420ms var(--ease-out-quint); }
+.stage:not(.grid) .card.receded { translate: 4rem 0; scale: 0.92; filter: opacity(0.35); }
+.stage:not(.grid) .card.receded.before { translate: -4rem 0; }
+.card.lifted { opacity: 0; }
 /* atmospheric depth; --veil is 0 on the front card */
 .card::after { content: ''; position: absolute; inset: 0; background: var(--ds-surface); opacity: var(--veil, 0); pointer-events: none; }
 .card.front { border-color: color-mix(in oklab, var(--ds-accent) 70%, var(--ds-border)); box-shadow: 0 28px 60px -28px rgb(0 0 0 / 0.9); }
-.chrome { display: flex; align-items: center; gap: 0.75rem; height: 1.75rem; padding-inline: 0.75rem; border-bottom: 1px solid var(--ds-border); color: var(--ds-text-muted); font-size: 0.72rem; }
-.lights { display: flex; gap: 0.3rem; }
-.lights i { width: 0.5rem; height: 0.5rem; border-radius: 50%; background: var(--ds-border); }
-.url { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .shot { aspect-ratio: 16 / 10; background: var(--ds-surface-interactive); }
 .shot img { display: block; width: 100%; height: 100%; object-fit: cover; }
-.meta { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 0.2rem 1rem; padding: 0.7rem 0.9rem 0.8rem; border-top: 1px solid var(--ds-border); }
-.facts { grid-column: 1 / -1; display: flex; gap: 0.9rem; margin: 0; color: var(--ds-text-muted); font-size: 0.75rem; font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; }
-.number { color: var(--ds-accent); }
-.name { margin: 0; font-size: clamp(1.15rem, 1.9vw, 1.6rem); line-height: 1.15; letter-spacing: -0.015em; }
-.cue { display: inline-flex; align-items: center; gap: 0.4rem; min-height: 2.5rem; padding: 0.4rem 0.75rem; border: 1px solid var(--ds-border); border-radius: 2px; background: none; color: var(--ds-accent); font: inherit; font-size: 0.85rem; font-weight: 600; white-space: nowrap; cursor: pointer; transition: background-color 180ms var(--ease-out-quint), color 180ms var(--ease-out-quint); }
 .card:hover .cue, .cue:focus-visible { background: var(--ds-accent); color: var(--ds-on-accent); }
 /* a click on a background card brings it forward; keyboard can still reach its button */
 .ribbon .card:not(.front) .cue { pointer-events: none; }
