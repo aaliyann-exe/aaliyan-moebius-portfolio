@@ -10,6 +10,7 @@ const canvas = shallowRef<HTMLCanvasElement | null>(null)
 const scene = shallowRef<ThinkPadT16Scene | null>(null)
 const unavailable = shallowRef(false)
 const still = computed(() => state.isReducedMotion || state.isCoarsePointer || unavailable.value)
+const overlapActive = computed(() => state.isInfiniteEnabled && !still.value)
 let visible = false
 let loading = false
 let mounted = false
@@ -20,11 +21,32 @@ let size: ResizeObserver | undefined
 let off: (() => void) | undefined
 
 function clearHandoff() {
+  stage.value?.style.removeProperty('--scene-alpha')
   if (!clone) return
-  clone.classList.remove('thinkpad-handoff')
+  clone.classList.remove('thinkpad-overlap')
   clone.style.removeProperty('--loop-rise')
   clone.style.removeProperty('--loop-blend')
   clone = null
+}
+
+// Returns the portal progress and screen blend; drives the clone while it overlaps the last 100dvh.
+function handoff() {
+  const host = portalRef.value, view = stage.value
+  if (!host || !view) return null
+  const rect = host.getBoundingClientRect()
+  const p = Math.min(1, Math.max(0, -rect.top / Math.max(1, rect.height - view.clientHeight)))
+  const t = Math.min(1, Math.max(0, (p - 0.92) / 0.08))
+  const blend = t * t * (3 - 2*t)
+  if (!overlapActive.value) return { p, blend }
+  if (!clone?.isConnected) clone = document.querySelector<HTMLElement>('[data-loop-clone]')
+  if (clone) {
+    clone.classList.add('thinkpad-overlap')
+    clone.style.setProperty('--loop-rise', `${-Math.max(0, clone.getBoundingClientRect().top)}px`)
+    // dip through dark: the screen texture and the live hero never overlap, so no double image
+    clone.style.setProperty('--loop-blend', String(Math.max(0, blend * 2 - 1)))
+    view.style.setProperty('--scene-alpha', String(Math.max(0, 1 - blend * 2)))
+  }
+  return { p, blend }
 }
 
 let hovered: number | null = null
@@ -127,7 +149,6 @@ async function activate() {
 function releaseScene() {
   setHover(null)
   clearHandoff()
-  stage.value?.style.removeProperty('--scene-alpha')
   // Remove the loss handler before releasing our own context.
   surfaceWithContext?.removeEventListener('webglcontextlost', loseContext)
   surfaceWithContext = null
@@ -136,24 +157,10 @@ function releaseScene() {
 }
 
 function frame(time: number, dt: number) {
-  const host = portalRef.value, view = stage.value
-  if (!visible || !scene.value || !host || !view || still.value) return
-  const rect = host.getBoundingClientRect()
-  const height = view.clientHeight
-  const p = Math.min(1, Math.max(0, -rect.top / Math.max(1, rect.height - height)))
-  const t = Math.min(1, Math.max(0, (p - 0.92) / 0.08))
-  const blend = t * t * (3 - 2*t)
-  // dip through dark: the screen texture and the live hero never overlap, so no double image
-  const heroAlpha = Math.max(0, blend * 2 - 1)
-  if (blend > 0 && state.isInfiniteEnabled) {
-    clone ??= document.querySelector<HTMLElement>('[data-loop-clone]')
-    if (clone) {
-      clone.classList.add('thinkpad-handoff')
-      clone.style.setProperty('--loop-rise', `${-Math.max(0, rect.bottom)}px`)
-      clone.style.setProperty('--loop-blend', String(heroAlpha))
-    }
-  } else clearHandoff()
-  view.style.setProperty('--scene-alpha', String(clone ? Math.max(0, 1 - blend * 2) : 1))
+  // runs before the scene guard: a backward wrap must show the hero on the same tick
+  const progress = handoff()
+  if (!progress || !visible || !scene.value || still.value) return
+  const { p, blend } = progress
   if (clone && blend === 1) return
   const point = state.pointer
   scene.value.render(p, time, dt, point.active ? point.nx : 0, point.active ? point.ny : 0)
@@ -165,15 +172,19 @@ watch(still, fixed => {
   else void activate()
 }, { flush: 'post' })
 
+watch(overlapActive, active => {
+  if (active) handoff()
+  else clearHandoff()
+  // loop length changes with the overlap margin
+  requestAnimationFrame(() => window.dispatchEvent(new Event('resize')))
+}, { immediate: true, flush: 'post' })
+
 onMounted(() => {
   mounted = true
   intersection = new IntersectionObserver(([entry]) => {
     visible = entry.isIntersecting
     if (visible) void activate()
-    else {
-      setHover(null)
-      clearHandoff()
-    }
+    else setHover(null)
   })
   intersection.observe(portalRef.value!)
   size = new ResizeObserver(() => scene.value?.resize())
@@ -197,7 +208,7 @@ onUnmounted(() => {
 </script>
 
 <template>
-  <div ref="portalRef" class="relative z-10" style="min-height: 220dvh" data-thinkpad-loop>
+  <div ref="portalRef" class="relative z-10" :class="{ 'infinite-overlap': overlapActive }" style="min-height: 220dvh" data-thinkpad-loop>
     <div ref="stage" class="portal-stage">
       <template v-if="!still">
         <div class="studio" aria-hidden="true"><canvas ref="canvas" /></div>
@@ -212,6 +223,7 @@ onUnmounted(() => {
 </template>
 
 <style scoped>
+.infinite-overlap { margin-bottom: -100dvh; }
 .portal-stage { position: sticky; top: 0; height: 100dvh; overflow: hidden; }
 .studio, .studio canvas, .still-portal { width: 100%; height: 100%; }
 .studio {
@@ -234,9 +246,9 @@ onUnmounted(() => {
   background: var(--ds-surface);
 }
 .return { min-height: 44px; color: var(--ds-text); border-bottom: 1px solid var(--ds-accent); }
-:global([data-loop-clone].thinkpad-handoff) { overflow: visible; pointer-events: none; }
-:global([data-loop-clone].thinkpad-handoff > :first-child) {
-  transform: translateY(var(--loop-rise));
-  opacity: var(--loop-blend);
+:global([data-loop-clone].thinkpad-overlap) { overflow: visible; pointer-events: none; }
+:global([data-loop-clone].thinkpad-overlap > :first-child) {
+  transform: translateY(var(--loop-rise, 0px));
+  opacity: var(--loop-blend, 0);
 }
 </style>
