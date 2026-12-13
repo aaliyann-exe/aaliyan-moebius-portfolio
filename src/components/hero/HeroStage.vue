@@ -11,7 +11,8 @@ const props = withDefaults(defineProps<{ isLoopClone?: boolean }>(), { isLoopClo
 const state = useContinuumState()
 const portrait = PORTRAITS.standing
 const stage = ref<HTMLElement | null>(null)
-const title = ref<HTMLElement | null>(null)
+const firstWord = ref<HTMLElement | null>(null)
+const secondWord = ref<HTMLElement | null>(null)
 const figure = ref<HTMLElement | null>(null)
 const ghost = ref<HTMLElement | null>(null)
 const titleAnchor = ref<HTMLElement | null>(null)
@@ -20,6 +21,10 @@ const bottomBar = ref<HTMLElement | null>(null)
 const copy = ref<HTMLElement | null>(null)
 const letters = [...'AALIYAN']
 const proximity = letters.map(() => 0)
+const offsetX = letters.map(() => 0)
+const offsetY = letters.map(() => 0)
+let wordTiltX = 0
+let wordTiltY = 0
 const risen = ref(props.isLoopClone)
 let lensX = 0
 let lensY = 0
@@ -29,9 +34,10 @@ let unregister: (() => void) | null = null
 let stopTransitions: (() => void) | null = null
 
 const clamp = (n: number) => Math.max(0, Math.min(1, n))
+const signed = (n: number) => Math.max(-1, Math.min(1, n))
 
 function frame(_time: number, deltaMs: number) {
-  if (props.isLoopClone || !stage.value || !ghost.value || !figure.value || !titleAnchor.value) return
+  if (props.isLoopClone || !stage.value || !ghost.value || !figure.value || !titleAnchor.value || !firstWord.value || !secondWord.value) return
   const plane = stage.value.getBoundingClientRect()
   if (plane.bottom <= 0 || plane.top >= window.innerHeight) return
 
@@ -46,12 +52,20 @@ function frame(_time: number, deltaMs: number) {
     y >= word.top - 220 && y <= word.bottom + 220
   const glyphs = Array.from(ghost.value.children) as HTMLElement[]
   const targets = glyphs.map(glyph => {
-    if (!near) return 0
+    if (!near) return { p: 0, lx: 0, ly: 0 }
     const box = glyph.getBoundingClientRect()
     const dx = x - (box.left + box.width / 2)
     const dy = Math.max(box.top - y, 0, y - box.bottom)
-    return clamp(1 - Math.hypot(dx, dy) / 220)
+    return {
+      p: clamp(1 - Math.hypot(dx, dy) / 220),
+      lx: signed(dx / Math.max(1, box.width / 2)),
+      ly: signed((y - (box.top + box.height / 2)) / Math.max(1, box.height / 2)),
+    }
   })
+  const cx = word.left + word.width / 2
+  const cy = word.top + word.height / 2
+  wordTiltX += ((near ? signed((x - cx) / Math.max(1, word.width / 2)) : 0) - wordTiltX) * ease
+  wordTiltY += ((near ? signed((y - cy) / Math.max(1, word.height / 2)) : 0) - wordTiltY) * ease
 
   const person = figure.value
   const box = person.getBoundingClientRect()
@@ -73,12 +87,36 @@ function frame(_time: number, deltaMs: number) {
   person.style.setProperty('--bar-strength', String(1 - clamp((e - 0.85) / 0.15)))
   ghost.value.style.setProperty('--stroke', `${24 + e * 12}%`)
   glyphs.forEach((glyph, i) => {
-    proximity[i] += (targets[i] - proximity[i]) * ease
-    glyph.style.setProperty('--p', proximity[i].toFixed(3))
+    proximity[i] += (targets[i].p - proximity[i]) * ease
+    offsetX[i] += (targets[i].lx - offsetX[i]) * ease
+    offsetY[i] += (targets[i].ly - offsetY[i]) * ease
+    const p = proximity[i]
+    const lx = offsetX[i]
+    const ly = offsetY[i]
+    glyph.style.setProperty('--p', p.toFixed(3))
+    glyph.style.setProperty('--rx', (lx * 24 * p + wordTiltX * 7).toFixed(2))
+    glyph.style.setProperty('--ry', (-ly * 20 * p - wordTiltY * 5).toFixed(2))
+    glyph.style.setProperty('--ex', (-lx * 3.5 * p).toFixed(2))
+    glyph.style.setProperty('--ey', (-ly * 3.5 * p).toFixed(2))
   })
-  const tx = word.left + word.width / 2 - anchor.left - anchor.width / 2
-  const ty = word.top + word.height / 2 - anchor.top - anchor.height / 2
-  title.value!.style.translate = `${tx * e}px ${ty * e}px`
+  // stacked rest pose -> one centered line over the ghost word
+  const first = firstWord.value
+  const second = secondWord.value
+  const w1 = first.offsetWidth
+  const h1 = first.offsetHeight
+  const w2 = second.offsetWidth
+  const h2 = second.offsetHeight
+  const gap = Math.max(18, w1 * 0.08)
+  const totalW = w1 + gap + w2
+  const endScale = Math.min(0.86, (window.innerWidth * 0.88) / Math.max(1, totalW))
+  const curScale = 1 + (endScale - 1) * e
+  const lineLeft = cx - (totalW * endScale) / 2
+  const firstX = lineLeft - anchor.left
+  const firstY = cy - (h1 * endScale) / 2 - anchor.top
+  const secondX = lineLeft + (w1 + gap) * endScale - anchor.left
+  const secondY = cy - (h2 * endScale) / 2 - (anchor.top + h1)
+  first.style.transform = `translate3d(${(firstX * e).toFixed(2)}px, ${(firstY * e).toFixed(2)}px, 0) scale(${curScale.toFixed(4)})`
+  second.style.transform = `translate3d(${(secondX * e).toFixed(2)}px, ${(secondY * e).toFixed(2)}px, 0) scale(${curScale.toFixed(4)})`
   copy.value!.style.translate = `0 ${e * 24}px`
   copy.value!.style.setProperty('--copy-opacity', String(1 - e))
   copy.value!.inert = e > 0.99
@@ -96,7 +134,7 @@ onMounted(() => {
   if (state.isReducedMotion || ['entering', 'done'].includes(document.documentElement.dataset.introPhase ?? '')) reveal()
   else {
     window.addEventListener('continuum:intro-ready', reveal, { once: true })
-    intro = window.setTimeout(reveal, 2600)
+    intro = window.setTimeout(reveal, 4200)
   }
 })
 onUnmounted(() => {
@@ -132,8 +170,11 @@ onUnmounted(() => {
 
       <div class="relative w-fit mx-5 mt-24 ml-10 lg:mt-28 lg:ml-20">
         <div ref="titleAnchor">
-          <div ref="title" class="title">
-            <RippleHeading :tag="isLoopClone ? 'p' : 'h1'" :inactive="isLoopClone" text="AALIYAN AMJAD" :radius="220" class="name" />
+          <div class="title">
+            <component :is="isLoopClone ? 'p' : 'h1'" class="name name-stack font-display" aria-label="AALIYAN AMJAD">
+              <span ref="firstWord" class="word"><RippleHeading tag="span" :inactive="isLoopClone" text="AALIYAN" :radius="220" /></span>
+              <span ref="secondWord" class="word"><RippleHeading tag="span" :inactive="isLoopClone" text="AMJAD" :radius="220" /></span>
+            </component>
           </div>
         </div>
       </div>
@@ -179,6 +220,8 @@ onUnmounted(() => {
   letter-spacing: -0.03em;
   color: var(--ds-text);
 }
+.name-stack { display: flex; flex-direction: column; align-items: flex-start; width: fit-content; }
+.word { display: inline-block; transform-origin: top left; will-change: transform; }
 .stage { position: sticky; top: 0; height: 100dvh; overflow: clip; }
 .ghost, .title, .figure, .copy {
   --enter: cubic-bezier(0.16, 1, 0.3, 1);
@@ -195,18 +238,29 @@ onUnmounted(() => {
   line-height: 1;
   letter-spacing: -0.02em;
   white-space: nowrap;
+  perspective: 1100px;
+  transform-style: preserve-3d;
 }
 .ghost span {
   --p: 0;
-  --ink: var(--ds-accent);
+  --rx: 0;
+  --ry: 0;
+  --ex: 0;
+  --ey: 0;
   display: inline-block;
   font-variation-settings: "opsz" 144, "wght" calc(700 + 100 * var(--p)), "SOFT" calc(100 * var(--p)), "WONK" var(--p);
-  transform: translate3d(calc(var(--spread) * 2px * var(--p)), calc(-14px * var(--p)), 0);
-  color: color-mix(in srgb, var(--ink) calc(13% * var(--p)), transparent);
-  -webkit-text-stroke: 1px color-mix(in srgb, var(--ink) calc(95% * var(--p)), color-mix(in srgb, var(--ds-text) var(--stroke, 24%), transparent));
-  text-shadow: 2px 2px 0 color-mix(in srgb, var(--ink) calc(28% * var(--p)), transparent);
+  transform:
+    translate3d(calc(var(--ex) * -1.2px), calc(var(--ey) * -1.2px - 8px * var(--p)), calc(44px * var(--p)))
+    rotateX(calc(var(--ry) * 1deg))
+    rotateY(calc(var(--rx) * 1deg));
+  color: color-mix(in srgb, var(--ds-text) calc(9% * var(--p)), transparent);
+  -webkit-text-stroke: 1px color-mix(in srgb, var(--ds-text) calc(var(--stroke, 24%) + 52% * var(--p)), transparent);
+  text-shadow:
+    calc(var(--ex) * 1px) calc(var(--ey) * 1px + 1px * var(--p)) 0 color-mix(in srgb, var(--ds-text-muted) calc(34% * var(--p)), transparent),
+    calc(var(--ex) * 2px) calc(var(--ey) * 2px + 2px * var(--p)) 0 color-mix(in srgb, var(--ds-text-muted) calc(20% * var(--p)), transparent),
+    calc(var(--ex) * 3px) calc(var(--ey) * 3px + 3px * var(--p)) 0 color-mix(in srgb, var(--ds-border) calc(90% * var(--p)), transparent),
+    calc(var(--ex) * 4px) calc(var(--ey) * 4px + 6px * var(--p)) calc(12px * var(--p)) color-mix(in srgb, var(--ds-text) calc(10% * var(--p)), transparent);
 }
-.ghost span:nth-child(even) { --ink: var(--ds-particle-gold); }
 .title { --delay: 120ms; transform: translateX(-72px); }
 .copy { --delay: 320ms; transform: translateY(40px); }
 @property --hero-open {
