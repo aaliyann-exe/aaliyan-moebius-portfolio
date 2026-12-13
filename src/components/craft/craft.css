@@ -10,3 +10,5 @@
   font: inherit; font-size: 0.95rem; text-decoration: none; cursor: pointer;
 }
 .cx-btn[aria-pressed='true'] { border-color: var(--ds-accent); background: var(--ds-accent); color: var(--ds-on-accent); }
+.cx-obsidian { background: var(--ds-surface-elevated); border: 1px solid var(--ds-border); border-radius: 0.5rem; padding: clamp(1rem, 2.5vw, 1.25rem); min-width: 0; }
+.cx-range { width: 100%; min-height: 1.75rem; margin: 0; accent-color: var(--ds-accent); cursor: pointer; }
