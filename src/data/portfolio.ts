@@ -8,7 +8,7 @@ export const PROFILE = {
   headline: 'I build web pages that stay readable.',
   summary: 'I build web pages that stay readable. First-semester CS student at Air University.',
   standing: 'First-semester CS student at Air University.',
-  role: 'Software Engineering Intern, Sideline Technologies (PVT) LTD',
+  role: 'Software Engineer, Sideline Technologies (PVT) LTD',
   availability: 'Not actively looking, but open to work.',
   location: 'Islamabad, Pakistan (on-site work)',
   timeZone: 'Asia/Karachi',
@@ -31,7 +31,7 @@ export const CONTACT_NOTES: readonly ContactNote[] = [
 
 export const BIO_PARAGRAPHS: readonly string[] = [
   'I am a first-semester computer science student, and I have been programming as a hobby since September 2022. Most of what I know arrived the same way: pick something I wanted to exist, start it badly, then rewrite it once I understood what I had actually built.',
-  'Three of the projects here are my own: a set of learning roadmaps for people starting out in programming, a storefront for a custom crochet business, and this site. The other three are client sites I worked on as part of the team at Sideline Technologies, where I have been a software engineering intern since December 2025.',
+  'Three of the projects here are my own: a set of learning roadmaps for people starting out in programming, a storefront for a custom crochet business, and this site. The other three are client sites I worked on as part of the team at Sideline Technologies, where I was a software engineering intern from December 2025 to September 2026. Since September 2026 I have been a software engineer there, working in the daytime in parallel with my evening BS Computer Science classes at Air University, which started in August 2026.',
   'The part of the web I care about is the part closest to the reader: layout, type, the moment a page stops looking like a wireframe. This site is the argument for that. Every word in this site is real text you can select, search, and translate.',
 ]
 
@@ -44,24 +44,77 @@ export const PRINCIPLES: readonly string[] = [
 
 export const EXPERIENCE = [
   {
+    title: 'Software Engineer',
+    organisation: 'Sideline Technologies (PVT) LTD',
+    type: 'Islamabad, on-site',
+    dates: 'September 2026 – Present',
+    note: 'Daytime engineering at Sideline Technologies, in parallel with evening classes at Air University.',
+  },
+  {
     title: 'Software Engineering Intern',
     organisation: 'Sideline Technologies (PVT) LTD',
     type: 'Internship · Islamabad, on-site',
-    dates: 'December 2025 – Present',
+    dates: 'December 2025 – September 2026',
     note: 'Front-end work on client websites, as part of the team. Three of them are projects 04 to 06 (Ruggedyann, Alluring Rugs, World Life Education Centre).',
   },
 ] as const
 
 export const EDUCATION = [
-  { title: 'BS Computer Science', organisation: 'Air University', note: 'First semester, evening programme.' },
+  { title: 'BS Computer Science', organisation: 'Air University', dates: 'August 2026 – Present', note: 'First semester, evening programme.' },
 ] as const
 
-export interface TimelineEntry { id: string; date: string; title: string; detail: string }
+export type TrackId = 'origin' | 'engineering' | 'academia'
+export type MilestoneId = 'hobby' | 'sideline-intern' | 'air-university' | 'sideline-engineer'
+
+export interface TimelineEntry {
+  id: MilestoneId
+  track: TrackId
+  /** YYYY-MM */
+  start: string
+  /** YYYY-MM, null while ongoing */
+  end: string | null
+  date: string
+  dateShort: string
+  title: string
+  organisation: string
+  detail: string
+  /** client work shipped during this milestone */
+  projectSlugs: readonly ClientProject['slug'][]
+  /** the concurrent milestone on the other track */
+  companion?: MilestoneId
+}
+
+const SIDELINE_PROJECTS = ['ruggedyann', 'alluring-rugs', 'world-life-education-centre'] as const
 
 export const TIMELINE: readonly TimelineEntry[] = [
-  { id: 'hobby', date: 'September 2022', title: 'Programming as a hobby', detail: 'I have been programming as a hobby since September 2022.' },
-  { id: 'air-university', date: 'First semester', title: 'BS Computer Science — Air University', detail: 'First semester, evening programme.' },
-  { id: 'sideline', date: 'December 2025 – Present', title: 'Software Engineering Intern — Sideline Technologies (PVT) LTD', detail: 'Front-end work on client websites, as part of the team.' },
+  {
+    id: 'hobby', track: 'origin', start: '2022-09', end: null,
+    date: 'September 2022 – Present', dateShort: 'Sep 2022',
+    title: 'Programming as a hobby', organisation: 'Self-taught',
+    detail: 'Pick something I wanted to exist, start it badly, then rewrite it once I understood what I had actually built.',
+    projectSlugs: [],
+  },
+  {
+    id: 'sideline-intern', track: 'engineering', start: '2025-12', end: '2026-09',
+    date: EXPERIENCE[1].dates, dateShort: 'Dec 2025',
+    title: EXPERIENCE[1].title, organisation: EXPERIENCE[1].organisation,
+    detail: 'Front-end work on client websites, as part of the team, on site in Islamabad.',
+    projectSlugs: SIDELINE_PROJECTS,
+  },
+  {
+    id: 'air-university', track: 'academia', start: '2026-08', end: null,
+    date: EDUCATION[0].dates, dateShort: 'Aug 2026',
+    title: EDUCATION[0].title, organisation: EDUCATION[0].organisation,
+    detail: 'Evening programme, taken in parallel with daytime engineering at Sideline Technologies.',
+    projectSlugs: [], companion: 'sideline-engineer',
+  },
+  {
+    id: 'sideline-engineer', track: 'engineering', start: '2026-09', end: null,
+    date: EXPERIENCE[0].dates, dateShort: 'Sep 2026',
+    title: EXPERIENCE[0].title, organisation: EXPERIENCE[0].organisation,
+    detail: 'Moved from intern to software engineer. Daytime engineering on site in Islamabad, evenings at Air University.',
+    projectSlugs: SIDELINE_PROJECTS, companion: 'air-university',
+  },
 ]
 
 export interface HeroMetric { value: string; label: string }
