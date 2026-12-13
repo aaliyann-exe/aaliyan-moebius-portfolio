@@ -1,27 +1,38 @@
 <script setup lang="ts">
-import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
+import { computed, markRaw, nextTick, onMounted, onUnmounted, ref, shallowRef, watch } from 'vue'
 import RippleHeading from '@/components/ui/RippleHeading.vue'
 import { PERSONAL_WORLDS, type PersonalWorld } from '@/data/portfolio'
 import { registerTickerCallback, useContinuumState } from '@/composables/useMasterTicker'
 import WorldEmblem from './WorldEmblem.vue'
 import VoxelEasterEgg from './VoxelEasterEgg.vue'
+import SpotifyWorldCard from './SpotifyWorldCard.vue'
+import { PersonalWorldsScene } from '@/webgl/worlds/PersonalWorldsScene'
+import type { World3DId } from '@/webgl/worlds/types'
 import './craft.css'
 
 type WorldId = PersonalWorld['id']
-/** the block-building hobby opens the sandbox instead of a card */
+/** blowing up the TNT block opens the sandbox */
 const GAME_ID: WorldId = 'minecraft'
+/** worlds rendered as 3D toys, with what poking each one does */
+const TOYS: Record<World3DId, string> = {
+  perfumes: 'Spray the perfume bottle',
+  coffee: 'Hold to tip the iced coffee',
+  blender: 'Take a bite of the donut',
+  minecraft: 'Light the TNT and open the block sandbox',
+}
+const isToy = (id: WorldId): id is World3DId => id in TOYS
 const game = PERSONAL_WORLDS.find((w) => w.id === GAME_ID)!
 
 const state = useContinuumState()
 
 /** sticker centres as % of the stage: [desktop x, y, narrow x, y, float phase] */
 const SPOTS: Record<WorldId, readonly [number, number, number, number, number]> = {
-  coffee: [21, 19, 25, 12, 0],
-  minecraft: [77, 15, 75, 15, 1.3],
-  blender: [87, 52, 85, 50, 2.6],
-  anime: [73, 83, 73, 85, 3.7],
-  perfumes: [26, 85, 27, 88, 4.6],
-  music: [13, 53, 15, 50, 5.5],
+  coffee: [21, 19, 25, 8, 0],
+  minecraft: [77, 15, 75, 10, 1.3],
+  blender: [87, 52, 85, 40, 2.6],
+  anime: [73, 83, 50, 61, 3.7],
+  perfumes: [26, 85, 15, 40, 4.6],
+  music: [13, 53, 50, 83, 5.5],
 }
 const spotStyle = (id: WorldId) => {
   const [x, y, nx, ny] = SPOTS[id]
@@ -33,6 +44,8 @@ const stage = ref<HTMLElement | null>(null)
 const canvas = ref<HTMLCanvasElement | null>(null)
 const medallion = ref<HTMLElement | null>(null)
 const card = ref<HTMLElement | null>(null)
+const webglCanvas = ref<HTMLCanvasElement | null>(null)
+const scene = shallowRef<PersonalWorldsScene | null>(null)
 const selected = ref<WorldId | null>(null)
 const hovered = ref<WorldId | null>(null)
 const gameOpen = ref(false)
@@ -45,7 +58,7 @@ const stickerButton = (id: WorldId) => stage.value?.querySelector<HTMLButtonElem
 function placeCard() {
   const host = stage.value
   const id = selected.value
-  const slot = id && stickerButton(id)?.parentElement
+  const slot = id && stickerButton(id)?.closest<HTMLElement>('.slot')
   if (!host || !slot) return
   const width = Math.min(320, host.clientWidth - 24)
   const centreX = slot.offsetLeft + slot.offsetWidth / 2
@@ -62,11 +75,6 @@ function placeCard() {
 }
 
 async function pick(id: WorldId) {
-  if (id === GAME_ID) {
-    selected.value = null
-    gameOpen.value = true
-    return
-  }
   if (selected.value === id) return closeCard()
   selected.value = id
   placeCard()
@@ -100,6 +108,67 @@ function untilt(event: PointerEvent) {
   el.style.removeProperty('--rx')
   el.style.removeProperty('--ry')
   hovered.value = null
+}
+
+/* ---------- 3D toys ---------- */
+let boomTimer: number | undefined
+
+function onExplode() {
+  const r = stickerButton(GAME_ID)?.closest('.slot')?.getBoundingClientRect()
+  if (r) {
+    state.triggerShockwave(
+      ((r.left + r.width / 2) / window.innerWidth) * 2 - 1,
+      1 - ((r.top + r.height / 2) / window.innerHeight) * 2,
+      2,
+    )
+  }
+  // let the debris read before the sandbox covers it
+  boomTimer = window.setTimeout(() => {
+    selected.value = null
+    gameOpen.value = true
+  }, state.isReducedMotion ? 0 : 650)
+}
+
+function poke(id: World3DId) {
+  if (id !== 'coffee') scene.value?.triggerClick(id)
+  // without WebGL there is no block to blow up
+  if (id === GAME_ID && !scene.value) gameOpen.value = true
+}
+
+function hold(id: World3DId, holding: boolean) {
+  if (id === 'coffee') scene.value?.setHold(id, holding)
+}
+
+function holdKey(id: World3DId, event: KeyboardEvent) {
+  if (id !== 'coffee' || (event.key !== ' ' && event.key !== 'Enter')) return
+  event.preventDefault()
+  hold(id, event.type === 'keydown')
+}
+
+function hoverToy(id: World3DId, event: PointerEvent) {
+  hovered.value = id
+  if (event.pointerType === 'touch') return
+  const r = (event.currentTarget as HTMLElement).getBoundingClientRect()
+  scene.value?.setHovered(id, ((event.clientX - r.left) / r.width) * 2 - 1, ((event.clientY - r.top) / r.height) * 2 - 1)
+}
+
+function leaveToy(id: World3DId) {
+  hold(id, false)
+  hovered.value = null
+  scene.value?.setHovered(null)
+}
+
+/** keeps each model on its floating slot; offsets match the slot's `translate` */
+function placeToys(time: number) {
+  const three = scene.value
+  if (!three) return
+  const still = state.isReducedMotion
+  for (const slot of slots) {
+    if (!isToy(slot.id)) continue
+    const fx = still ? 0 : Math.cos(time * 0.7 + slot.phase) * 4
+    const fy = still ? 0 : Math.sin(time * 0.9 + slot.phase) * 7
+    three.setSlotRect(slot.id, slot.x + fx, slot.y + fy, slot.el.offsetWidth)
+  }
 }
 
 /* ---------- magnetic field ---------- */
@@ -157,6 +226,7 @@ function measure() {
     // offsets are the margin-pulled corner, so add half the box for the centre
     return { id, el: slot, x: slot.offsetLeft + slot.offsetWidth / 2, y: slot.offsetTop + slot.offsetHeight / 2, phase: SPOTS[id][4] }
   })
+  scene.value?.resize(width, height)
   placeCard()
   draw(0, 0)
 }
@@ -308,7 +378,11 @@ function draw(time: number, dt: number) {
 
 function frame(time: number, deltaMs: number) {
   const el = canvas.value
-  if (!visible || !el || !ctx || state.isReducedMotion || gameOpen.value) return
+  if (!visible || gameOpen.value) return
+  // toys keep rendering under reduced motion so poking them still responds
+  placeToys(time)
+  scene.value?.render(time, deltaMs / 1000, state.isReducedMotion)
+  if (!el || !ctx || state.isReducedMotion) return
   const dt = Math.min(deltaMs, 32) / 16.67
   let cursor: { x: number; y: number } | null = null
   if (state.pointer.active) {
@@ -349,6 +423,13 @@ watch(() => state.isReducedMotion, settle)
 watch([hovered, selected], () => { if (state.isReducedMotion) draw(0, 0) })
 
 onMounted(() => {
+  if (webglCanvas.value) {
+    try {
+      scene.value = markRaw(new PersonalWorldsScene(webglCanvas.value, onExplode))
+    } catch (error) {
+      console.warn('3D toys unavailable, showing stickers', error)
+    }
+  }
   refresh()
   resizer = new ResizeObserver(refresh)
   if (stage.value) resizer.observe(stage.value)
@@ -363,6 +444,9 @@ onUnmounted(() => {
   observer?.disconnect()
   resizer?.disconnect()
   document.removeEventListener('pointerdown', onOutside)
+  window.clearTimeout(boomTimer)
+  scene.value?.dispose()
+  scene.value = null
 })
 </script>
 
@@ -374,6 +458,7 @@ onUnmounted(() => {
 
     <div ref="stage" class="stage" data-no-blackhole @keydown.esc="closeCard()">
       <canvas ref="canvas" class="field" aria-hidden="true" />
+      <canvas ref="webglCanvas" class="worlds-3d" aria-hidden="true" />
 
       <figure ref="medallion" class="medallion" @pointermove="tilt" @pointerleave="untilt">
         <span class="pulse" aria-hidden="true" /><span class="pulse pulse--late" aria-hidden="true" />
@@ -384,17 +469,44 @@ onUnmounted(() => {
       </figure>
 
       <ul class="stickers" aria-label="Off-screen worlds">
-        <li v-for="w in PERSONAL_WORLDS" :key="w.id" class="slot" :data-slot="w.id" :style="spotStyle(w.id)">
+        <li
+          v-for="w in PERSONAL_WORLDS" :key="w.id" class="slot" :class="{ 'slot--music': w.id === 'music' }"
+          :data-slot="w.id" :style="spotStyle(w.id)"
+        >
+          <template v-if="isToy(w.id)">
+            <button
+              type="button" class="chip toy" :class="{ 'toy--hold': w.id === 'coffee' }" :aria-label="TOYS[w.id]"
+              @click="poke(w.id)"
+              @pointerdown="hold(w.id, true)" @pointerup="hold(w.id, false)" @pointercancel="leaveToy(w.id)"
+              @pointerenter="hoverToy(w.id, $event)" @pointermove="hoverToy(w.id, $event)" @pointerleave="leaveToy(w.id)"
+              @keydown="holdKey(w.id, $event)" @keyup="holdKey(w.id, $event)" @blur="leaveToy(w.id)"
+              @contextmenu.prevent
+            >
+              <span v-if="!scene" class="die"><WorldEmblem :id="w.id" :active="hovered === w.id" /></span>
+            </button>
+            <button
+              type="button" class="name name--button" :data-world="w.id" aria-haspopup="dialog"
+              :aria-expanded="selected === w.id" :aria-label="`About ${w.name}`" @click="pick(w.id)"
+              @pointerenter="hovered = w.id" @pointerleave="hovered = null" @focus="hovered = w.id" @blur="hovered = null"
+            >{{ w.name }}</button>
+          </template>
+          <template v-else-if="w.id === 'music'">
+            <div class="player" @pointerenter="hovered = w.id" @pointerleave="hovered = null">
+              <SpotifyWorldCard />
+            </div>
+            <button
+              type="button" class="name name--button" :data-world="w.id" aria-haspopup="dialog"
+              :aria-expanded="selected === w.id" :aria-label="`About ${w.name}`" @click="pick(w.id)"
+            >{{ w.name }}</button>
+          </template>
           <button
+            v-else
             type="button" class="chip" :class="{ 'is-selected': selected === w.id }" :data-world="w.id"
-            :aria-haspopup="'dialog'" :aria-expanded="w.id === GAME_ID ? gameOpen : selected === w.id"
-            :aria-label="w.id === GAME_ID ? `${w.name}: open the block sandbox` : `About ${w.name}`"
+            aria-haspopup="dialog" :aria-expanded="selected === w.id" :aria-label="`About ${w.name}`"
             @click="pick(w.id)" @pointerenter="hovered = w.id" @pointermove="tilt" @pointerleave="untilt"
             @focus="hovered = w.id" @blur="hovered = null"
           >
-            <span class="die">
-              <WorldEmblem :id="w.id" :active="w.id === 'music' ? state.audio.playing : hovered === w.id || selected === w.id" />
-            </span>
+            <span class="die"><WorldEmblem :id="w.id" :active="hovered === w.id || selected === w.id" /></span>
             <span class="name">{{ w.name }}</span>
           </button>
         </li>
@@ -429,7 +541,7 @@ onUnmounted(() => {
 .worlds { display: flex; flex-direction: column; min-height: 120dvh; padding-block: 5rem 3rem; overflow: clip; }
 .intro { display: grid; gap: 0.75rem; justify-items: center; width: min(100% - 2rem, 64rem); margin-inline: auto; text-align: center; }
 .stage { position: relative; flex: 1; min-height: 40rem; perspective: 900px; }
-.field { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+.field, .worlds-3d { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
 
 .medallion {
   --size: clamp(9.5rem, 24vw, 18rem);
@@ -464,6 +576,22 @@ figcaption {
   padding: 0.15rem 0.55rem; border-radius: 0.25rem; background: var(--ds-surface-elevated); font-family: var(--ds-font-mono); font-size: 0.75rem;
 }
 
+.toy { -webkit-tap-highlight-color: transparent; user-select: none; }
+.toy--hold { touch-action: none; }
+.name--button { pointer-events: auto; min-height: 1.75rem; border: 1px solid var(--ds-border); color: var(--ds-text); cursor: pointer; }
+.name--button:hover, .name--button[aria-expanded='true'] { border-color: var(--ds-accent); }
+.name--button:focus-visible { outline: 2px solid var(--ds-focus); outline-offset: 2px; }
+/* the player is wider than a sticker: its own box, kept inside the left edge */
+.slot--music {
+  left: max(var(--x), 8.5rem); width: 15rem; height: 17rem; margin: -8.5rem 0 0 -7.5rem;
+  display: flex; flex-direction: column; justify-content: center; align-items: center; gap: 0.5rem;
+}
+.slot--music .name { position: static; translate: none; }
+.player { width: 100%; }
+.player :deep(.sp) { width: 100%; }
+.player :deep(.sp-card) { gap: 0.75rem; padding: 0.875rem; }
+.player :deep(.sp-art) { width: 4rem; height: 4rem; }
+
 .card {
   position: absolute; z-index: 3; display: grid; gap: 0.6rem; padding: 1.1rem 1.25rem 1.25rem;
   border: 1px solid var(--ds-border); border-top: 3px solid var(--ds-accent); border-radius: 0.5rem;
@@ -484,7 +612,10 @@ figcaption {
 
 @media (max-width: 640px) {
   .worlds { min-height: 100dvh; }
+  .stage { min-height: 58rem; }
+  .medallion { top: 40%; }
   .slot { left: var(--nx); top: var(--ny); }
+  .slot--music { left: var(--nx); }
 }
 @media (prefers-reduced-motion: reduce) {
   .pulse, .bars.is-playing i { animation: none; }
