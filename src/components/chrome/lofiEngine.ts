@@ -1,4 +1,4 @@
-/** Lo-Fi playback: /audio/lofi.mp3 when present, otherwise a small Web Audio generator. */
+/** Music Deck playback: a dropped file, else /audio/lofi.mp3 when present, else a small Web Audio generator. */
 
 const FILE_URL = '/audio/lofi.mp3'
 const LOOKAHEAD_S = 1.4
@@ -25,8 +25,30 @@ const MOODS: Mood[] = [
 const hz = (midi: number) => 440 * Math.pow(2, (midi - 69) / 12)
 const gainFor = (level: number) => Math.pow(Math.min(1, Math.max(0, level)), 1.6)
 
+export interface Track {
+  id: string
+  /** position in MOODS, 0-based */
+  index: number
+  title: string
+  bpm: number
+  accentHex: string
+  labelRingHex: string
+}
+
+export const TRACKS: readonly Track[] = [
+  { id: 'night-rain', title: 'Night Rain', accentHex: '#F3F1EC', labelRingHex: '#9A989E' },
+  { id: 'warm-tape', title: 'Warm Tape', accentHex: '#E5C07B', labelRingHex: '#FF6A45' },
+  { id: 'late-compile', title: 'Late Compile', accentHex: '#FF6A45', labelRingHex: '#E5C07B' },
+].map((track, index) => ({ ...track, index, bpm: MOODS[index]!.bpm }))
+
+const AUDIO_EXT = /\.(mp3|wav|ogg|m4a)$/i
+/** a cross-origin element routed through Web Audio plays silence */
+const sameOrigin = (url: string) => url.startsWith('blob:') || new URL(url, location.href).origin === location.origin
+
+export type SourceKind = 'synth' | 'file' | 'custom'
+
 interface Hooks {
-  onSource: (usingFile: boolean) => void
+  onSource: (kind: SourceKind) => void
   onBlocked: () => void
 }
 
@@ -38,6 +60,13 @@ export function createLofiPlayer(hooks: Hooks) {
   let noise: AudioBuffer | null = null
   let crackle: AudioBuffer | null = null
   let element: HTMLAudioElement | null = null
+  let elementUrl = ''
+  let media: MediaElementAudioSourceNode | null = null
+  let analyser: AnalyserNode | null = null
+  let energyBins: Uint8Array<ArrayBuffer> | null = null
+  let custom: { url: string; name: string } | null = null
+  let generation = 0
+  let loads = 0
   let probe: Promise<boolean> | null = null
   let timer = 0
   let sleeper = 0
@@ -66,7 +95,11 @@ export function createLofiPlayer(hooks: Hooks) {
     const limiter = ctx.createDynamicsCompressor()
     master = ctx.createGain()
     master.gain.value = gainFor(level)
-    master.connect(limiter).connect(ctx.destination)
+    analyser = ctx.createAnalyser()
+    analyser.fftSize = 128
+    analyser.smoothingTimeConstant = 0.8
+    energyBins = new Uint8Array(analyser.frequencyBinCount)
+    master.connect(analyser).connect(limiter).connect(ctx.destination)
     noise = buffer(ctx, 2, () => Math.random() * 2 - 1)
     crackle = buffer(ctx, 4, () => (Math.random() * 2 - 1) * (Math.random() < 0.00012 ? 0.9 : 0.012))
     return ctx
@@ -193,35 +226,101 @@ export function createLofiPlayer(hooks: Hooks) {
     timer = window.setInterval(pump, TIMER_MS)
   }
 
+  /** drops the media element and its graph node */
+  function release() {
+    element?.pause()
+    media?.disconnect()
+    media = null
+    element = null
+    elementUrl = ''
+  }
+
+  /** one element per URL; routed through master so the analyser hears it */
+  function attach(url: string): HTMLAudioElement {
+    if (element && elementUrl === url) return element
+    release()
+    const next = new Audio(url)
+    next.loop = true
+    element = next
+    elementUrl = url
+    try {
+      if (sameOrigin(url)) {
+        media = ctx!.createMediaElementSource(next)
+        media.connect(master!)
+      }
+    } catch {
+      media = null
+    }
+    // routed audio is levelled by master; setting both would attenuate twice
+    next.volume = media ? 1 : gainFor(level)
+    return next
+  }
+
+  async function start() {
+    window.clearTimeout(sleeper)
+    // created and resumed before any await so the click still counts as a user gesture
+    const context = ensureContext()
+    context.resume().catch(() => hooks.onBlocked())
+    const run = ++generation
+    const stale = () => !wanted || dead || run !== generation
+    let url = custom?.url ?? ''
+    if (!url) {
+      const file = await hasFile()
+      if (stale()) return
+      if (file) url = FILE_URL
+    }
+    if (url) {
+      stopSynth()
+      try {
+        await attach(url).play()
+        if (!stale()) hooks.onSource(custom ? 'custom' : 'file')
+        return
+      } catch {
+        if (stale()) return
+        release()
+        if (custom) {
+          hooks.onBlocked()
+          return
+        }
+        probe = Promise.resolve(false)
+      }
+    }
+    release()
+    hooks.onSource('synth')
+    if (!timer) startSynth()
+  }
+
+  function revokeCustom() {
+    if (custom) URL.revokeObjectURL(custom.url)
+    custom = null
+  }
+
+  function canDecode(url: string): Promise<boolean> {
+    return new Promise((resolve) => {
+      const test = new Audio()
+      test.preload = 'metadata'
+      test.onloadedmetadata = () => resolve(true)
+      test.onerror = () => resolve(false)
+      test.src = url
+    })
+  }
+
+  /** false when nothing analysable is playing; `out` is zeroed then */
+  function getFrequencyData(out: Uint8Array): boolean {
+    if (!analyser || !wanted || ctx?.state !== 'running' || (element && !media)) {
+      out.fill(0)
+      return false
+    }
+    analyser.getByteFrequencyData(out as Uint8Array<ArrayBuffer>)
+    return true
+  }
+
   return {
     async play(index: number, volume: number) {
       wanted = true
       track = index
       level = volume
-      window.clearTimeout(sleeper)
-      // created and resumed before any await so the click still counts as a user gesture
-      const context = ensureContext()
-      context.resume().catch(() => hooks.onBlocked())
-      const file = await hasFile()
-      if (!wanted || dead) return
-      if (file) {
-        if (!element) {
-          element = new Audio(FILE_URL)
-          element.loop = true
-        }
-        element.volume = gainFor(level)
-        try {
-          await element.play()
-          hooks.onSource(true)
-          return
-        } catch {
-          if (!wanted || dead) return
-          element = null
-          probe = Promise.resolve(false)
-        }
-      }
-      hooks.onSource(false)
-      if (!timer) startSynth()
+      await start()
     },
     pause() {
       wanted = false
@@ -236,8 +335,42 @@ export function createLofiPlayer(hooks: Hooks) {
     },
     setLevel(volume: number) {
       level = volume
-      if (element) element.volume = gainFor(volume)
+      if (element && !media) element.volume = gainFor(volume)
       if (ctx && master) master.gain.setTargetAtTime(gainFor(volume), ctx.currentTime, 0.03)
+    },
+    /** resolves with the display name; rejects with an Error for unplayable input */
+    async loadCustomFile(file: File): Promise<string> {
+      if (!file.type.startsWith('audio/') && !AUDIO_EXT.test(file.name)) {
+        throw new Error(`${file.name} is not an audio file`)
+      }
+      const load = ++loads
+      const url = URL.createObjectURL(file)
+      const ok = await canDecode(url)
+      if (dead || load !== loads || !ok) {
+        URL.revokeObjectURL(url)
+        throw new Error(ok ? 'superseded' : `This browser cannot play ${file.name}`)
+      }
+      release()
+      revokeCustom()
+      custom = { url, name: file.name.replace(/\.[^.]+$/, '') }
+      const { name } = custom
+      if (wanted) void start()
+      return name
+    },
+    clearCustomFile() {
+      loads += 1
+      if (!custom) return
+      release()
+      revokeCustom()
+      if (wanted) void start()
+    },
+    getFrequencyData,
+    /** 0..1, mean of the low and mid bins */
+    getEnergy(): number {
+      if (!energyBins || !getFrequencyData(energyBins)) return 0
+      let sum = 0
+      for (let i = 0; i < 24; i++) sum += energyBins[i]!
+      return sum / (24 * 255)
     },
     destroy() {
       dead = true
@@ -245,10 +378,11 @@ export function createLofiPlayer(hooks: Hooks) {
       window.clearTimeout(sleeper)
       window.clearInterval(timer)
       timer = 0
-      element?.pause()
-      element = null
+      release()
+      revokeCustom()
       void ctx?.close()
       ctx = null
+      analyser = null
     },
   }
 }
