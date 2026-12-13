@@ -110,7 +110,10 @@ onUnmounted(() => {
               <circle cx="22" cy="22" r="20" fill="none" stroke="var(--ds-border)" stroke-width="2" />
               <circle ref="ring" cx="22" cy="22" r="20" fill="none" stroke="var(--ds-accent)" stroke-width="2" pathLength="1" stroke-dasharray="1" stroke-dashoffset="1" />
             </svg>
-            <img :src="CAT_AVATARS.pfp" alt="" width="32" height="32" draggable="false" class="size-8 rounded-full object-cover" />
+            <span class="cat-avatar relative block size-8 overflow-hidden rounded-full">
+              <img :src="CAT_AVATARS.pfp" alt="" width="32" height="32" draggable="false" class="size-full object-cover" />
+              <img class="cat-hover" :src="CAT_AVATARS.github" alt="" width="32" height="32" draggable="false" aria-hidden="true" />
+            </span>
           </span>
           <span class="numeral data-text" aria-hidden="true">{{ act.roman }}</span>
         </button>
@@ -231,6 +234,12 @@ onUnmounted(() => {
 .island:hover::after { opacity: 1; }
 
 .badge { min-height: 2.75rem; padding-right: 0.4rem; border-radius: 999px; }
+.cat-avatar img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.cat-avatar .cat-hover { opacity: 0; scale: 0.92; }
+.badge:hover .cat-hover, .badge:focus-visible .cat-hover, .cat-avatar:hover .cat-hover { opacity: 1; scale: 1; }
+@media (prefers-reduced-motion: no-preference) {
+  .cat-avatar img { transition: opacity 260ms var(--ease-out-quint), scale 260ms var(--ease-out-quint); }
+}
 .numeral { min-width: 2.2em; text-align: left; color: var(--ds-text); }
 
 .marker {

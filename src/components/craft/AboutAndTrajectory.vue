@@ -22,7 +22,10 @@ function showBeat(i: number) {
 
       <div class="dossier">
         <div class="identity cx-obsidian self-start">
-          <img :src="CAT_AVATARS.pfp" alt="Aaliyan's cat avatar" width="72" height="72" loading="lazy" decoding="async">
+          <span class="cat-avatar">
+            <img :src="CAT_AVATARS.pfp" alt="Aaliyan's cat avatar" width="72" height="72" loading="lazy" decoding="async">
+            <img class="cat-hover" :src="CAT_AVATARS.github" alt="" aria-hidden="true" width="72" height="72" loading="lazy" decoding="async">
+          </span>
           <ul class="data-text m-0 grid min-w-0 list-none gap-1 p-0">
             <li :title="PROFILE.location">Islamabad · PKT</li>
             <li>Air University · BS CS</li>
@@ -62,7 +65,10 @@ function showBeat(i: number) {
 <style scoped>
 .dossier { display: grid; grid-template-columns: minmax(0, 1fr); gap: 2rem; }
 .identity { display: flex; align-items: center; gap: 1rem; }
-.identity img { width: 4.5rem; height: 4.5rem; flex: none; border-radius: 0.5rem; object-fit: cover; border: 1px solid var(--ds-accent); }
+.cat-avatar { position: relative; display: block; width: 4.5rem; height: 4.5rem; flex: none; border-radius: 0.5rem; overflow: hidden; border: 1px solid var(--ds-accent); }
+.cat-avatar img { position: absolute; inset: 0; width: 100%; height: 100%; border-radius: 0; object-fit: cover; }
+.cat-avatar .cat-hover { opacity: 0; scale: 0.92; }
+.cat-avatar:hover .cat-hover, .identity:hover .cat-hover { opacity: 1; scale: 1; }
 
 .story { min-height: 9.5rem; }
 .beat { margin: 0; max-width: 62ch; font-size: 1.125rem; line-height: 1.65; }
@@ -79,6 +85,7 @@ function showBeat(i: number) {
 
 @media (prefers-reduced-motion: no-preference) {
   .beat { animation: unmask 620ms var(--ease-out-expo); }
+  .cat-avatar img { transition: opacity 260ms var(--ease-out-quint), scale 260ms var(--ease-out-quint); }
 }
 @keyframes unmask { from { clip-path: inset(0 0 100% 0); translate: 0 0.75rem; } to { clip-path: inset(0); } }
 </style>
