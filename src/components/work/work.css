@@ -1,0 +1,57 @@
+/* Shared controls for the work acts. Every selector is scoped under .work. */
+.work .panel {
+  background: color-mix(in srgb, var(--ds-surface-elevated) 90%, transparent);
+  border-radius: 2px;
+}
+.work .chip,
+.work .action {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.4rem;
+  min-height: 2.5rem;
+  padding: 0.4rem 0.8rem;
+  border: 1px solid var(--ds-text-muted);
+  border-radius: 2px;
+  background: var(--ds-surface-interactive);
+  color: var(--ds-text);
+  font-size: 0.9rem;
+  line-height: 1.3;
+  cursor: pointer;
+  transition:
+    background-color 180ms var(--ease-out-quint),
+    border-color 180ms var(--ease-out-quint),
+    transform 160ms var(--ease-out-quint);
+}
+.work .chip:hover,
+.work .action:hover { border-color: var(--ds-accent); }
+.work .chip:active,
+.work .action:active { transform: scale(0.97); }
+.work .chip[aria-pressed='true'],
+.work .chip[aria-selected='true'],
+.work .action.primary {
+  background: var(--ds-accent);
+  border-color: var(--ds-accent);
+  color: var(--ds-on-accent);
+}
+.work .chips { display: flex; flex-wrap: wrap; gap: 0.5rem; }
+.work fieldset { border: 0; margin: 0; padding: 0; min-width: 0; }
+.work legend,
+.work .label {
+  display: block;
+  margin-bottom: 0.4rem;
+  color: var(--ds-text-muted);
+  font-size: 0.85rem;
+}
+.work .field {
+  width: 100%;
+  min-height: 2.5rem;
+  padding: 0.4rem 0.6rem;
+  border: 1px solid var(--ds-text-muted);
+  border-radius: 2px;
+  background: var(--ds-surface);
+  color: var(--ds-text);
+  font: inherit;
+}
+.work .tags { display: flex; flex-wrap: wrap; gap: 0.35rem 1rem; margin: 0; padding: 0; list-style: none; color: var(--ds-text-muted); }
+.work .note { margin: 0; color: var(--ds-text-muted); font-size: 0.85rem; }
