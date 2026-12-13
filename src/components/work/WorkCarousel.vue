@@ -69,7 +69,7 @@ function frame(_time: number, deltaMs: number) {
   })
 
   front.value = mod(Math.round(current / STEP), ALL_PROJECTS.length)
-  settled.value = !drag && Math.abs(scrollAngle + offset - current) < 0.2 && Math.abs(shortest(front.value * STEP - current)) < 1 ? front.value : -1
+  settled.value = !drag?.moved && Math.abs(scrollAngle + offset - current) < 0.2 && Math.abs(shortest(front.value * STEP - current)) < 1 ? front.value : -1
 }
 
 function goTo(index: number) {
@@ -199,13 +199,13 @@ onUnmounted(() => {
           <div ref="strip" class="strip" @scroll.passive="onStripScroll">
             <div ref="ring" class="ring">
               <div v-for="(p, i) in ALL_PROJECTS" :key="p.slug" ref="slots" class="slot" :style="{ '--turn': `${i * STEP}deg` }">
-                <div class="face">
+                <!-- click sits here: a tilted card half falls behind its face for hit testing -->
+                <div class="face" @click="open(i)">
                   <article
                     class="card proximity-card"
                     :class="{ front: !flat && i === front }"
                     data-proximity
                     :data-tilt="!flat && i === front ? '10' : undefined"
-                    @click="open(i)"
                     @pointerenter="state.setCursor('lens', `Open ${p.number}`)"
                     @pointerleave="state.setCursor('default')"
                   >

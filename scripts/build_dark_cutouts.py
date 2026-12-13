@@ -138,19 +138,6 @@ def main():
     OUT.mkdir(parents=True, exist_ok=True)
     session = new_session(MODEL)
 
-    # hero: seated. Boxes are in source pixels.
-    hero = load("pic-1.jpg")
-    rgb = np.array(hero)
-    alpha = largest_component(matte(hero, session))
-    alpha = clean_chair_gaps(rgb, alpha)
-    # the foreground table is not part of the portrait
-    alpha[int(rgb.shape[0] * 0.868):] = 0
-    alpha = erode_halo(alpha, 2)
-    color = decontaminate_edges(rgb, alpha)
-    color, alpha = trim(color, alpha, pad=0)
-    color, alpha = melt_bottom(color, alpha, 0.16)
-    halo_report("hero-cutout", save("hero-cutout", color, alpha))
-
     # standing: crop around the figure first for a sharper matte
     standing = load("pic-6.jpeg", box=(600, 1850, 1200, 3580))
     rgb = np.array(standing)

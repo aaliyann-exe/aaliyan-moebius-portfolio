@@ -101,7 +101,7 @@ onUnmounted(() => {
       </div>
 
       <div class="relative mt-auto grid gap-4 px-5 pb-24 pl-10 lg:grid-cols-[minmax(0,26rem)_auto] lg:items-end lg:justify-start lg:gap-12 lg:pl-20">
-        <div class="max-lg:pr-24">
+        <div class="max-lg:pr-32">
           <p class="font-display text-xl leading-snug text-ink lg:text-2xl">{{ PROFILE.headline }}</p>
           <p class="mt-2 text-sm text-ink">{{ PROFILE.standing }}</p>
           <p class="text-sm text-muted">{{ PROFILE.role }}</p>
@@ -157,12 +157,17 @@ onUnmounted(() => {
   height: 100%;
   object-fit: contain;
   object-position: bottom;
+  -webkit-mask-image: linear-gradient(to top, transparent, #000 16%);
+  mask-image: linear-gradient(to top, transparent, #000 16%);
+}
+/* filtered on the wrapper: a mask on the same element would crop the glow to a rectangle */
+.figure picture {
+  display: block;
+  height: 100%;
   filter:
     drop-shadow(-1.5px 0 0 color-mix(in srgb, var(--ds-text) 30%, transparent))
     drop-shadow(2px 0 0 color-mix(in srgb, var(--ds-accent) 55%, transparent))
     drop-shadow(0 0 28px color-mix(in srgb, var(--ds-accent) 22%, transparent));
-  -webkit-mask-image: linear-gradient(to top, transparent, #000 16%);
-  mask-image: linear-gradient(to top, transparent, #000 16%);
 }
 
 .glow {

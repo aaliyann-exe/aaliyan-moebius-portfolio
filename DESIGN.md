@@ -39,7 +39,7 @@ Rules: control boundaries that must be perceivable use `--ds-text-muted`, not `-
 ## Layout: 7 acts (~1,550dvh)
 | Act | Height | Component | Content |
 |---|---|---|---|
-| I Hero | 115dvh | `HeroStage` | particle field, giant `AALIYAN AMJAD`, `hero-cutout` multi-plane parallax, positioning bar, magnetic CTAs; `isLoopClone` prop |
+| I Hero | 115dvh | `HeroStage` | particle field, giant `AALIYAN AMJAD`, `standing-cutout` multi-plane parallax, positioning bar, magnetic CTAs; `isLoopClone` prop |
 | II Philosophy | 160dvh | `PhilosophyStatement` | two velocity-skewed marquees, pinned word-by-word statement, metrics: 06 shipped projects, 10,000+ SKU storefront, since Sept 2022, 100% selectable DOM |
 | III Flagship | 390dvh | `FlagshipShowcasePinned` | pinned 3D-depth showcase of projects 01–03, live UI previews, 3-part narrative, "What I would do differently" card |
 | IV Client | 280dvh | `ClientArchitectureTrack` | Sideline Technologies 04–06: Ruggedyann variable matrix, Alluring Rugs shape + inch price calculator (demo rates labelled illustrative), World Life multi-page preview, "Visit live site ↗" cursor lens |
@@ -57,7 +57,6 @@ Rules: control boundaries that must be perceivable use `--ds-text-muted`, not `-
 
 ## Imagery
 Exactly two cutouts in `public/portraits/` (PNG + WebP, transparent, EXIF stripped, defringed for `#08080A`):
-- `hero-cutout` ← `originals/pic-1.jpg`: seated; chair-gap cleanup, halo erosion, bottom melt into surface.
 - `standing-cutout` ← `originals/pic-6.jpeg`: full body; red-wall HSV decontamination, 2px halo removal.
 
 No other original is ever copied or rendered. No photo gallery.

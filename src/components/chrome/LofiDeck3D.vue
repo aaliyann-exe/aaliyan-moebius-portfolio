@@ -228,4 +228,7 @@ button:disabled { opacity: 0.4; }
 .level { display: flex; align-items: center; gap: 0.6rem; }
 .level input { min-width: 0; flex: 1; accent-color: var(--ds-accent); }
 .note { font-size: 0.7rem; }
+@media (prefers-reduced-motion: reduce) {
+  .is-playing .bars i, .disc { animation: none; }
+}
 </style>

@@ -70,16 +70,18 @@ function frame(time: number, dt: number) {
   const p = Math.min(1, Math.max(0, -rect.top / Math.max(1, rect.height - height)))
   const t = Math.min(1, Math.max(0, (p - 0.92) / 0.08))
   const blend = t * t * (3 - 2*t)
+  // dip through dark: the screen texture and the live hero never overlap, so no double image
+  const heroAlpha = Math.max(0, blend * 2 - 1)
   view.style.setProperty('--caption-alpha', String(Math.max(0, Math.min(1, (0.64-p)/0.12))))
   if (blend > 0 && state.isInfiniteEnabled) {
     clone ??= document.querySelector<HTMLElement>('[data-loop-clone]')
     if (clone) {
       clone.classList.add('thinkpad-handoff')
       clone.style.setProperty('--loop-rise', `${-Math.max(0, rect.bottom)}px`)
-      clone.style.setProperty('--loop-blend', String(blend))
+      clone.style.setProperty('--loop-blend', String(heroAlpha))
     }
   } else clearHandoff()
-  view.style.setProperty('--scene-alpha', String(clone ? 1 - blend : 1))
+  view.style.setProperty('--scene-alpha', String(clone ? Math.max(0, 1 - blend * 2) : 1))
   if (clone && blend === 1) return
   const point = state.pointer
   scene.value.render(p, time, dt, point.active ? point.nx : 0, point.active ? point.ny : 0)

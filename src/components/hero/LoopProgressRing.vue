@@ -41,7 +41,7 @@ function advance() {
     </ul>
     <button
       type="button"
-      class="ring proximity-card flex items-center gap-3 p-1.5"
+      class="dial proximity-card flex items-center gap-3 p-1.5"
       data-proximity
       data-tilt="10"
       :aria-label="label"
@@ -74,7 +74,7 @@ function advance() {
 </template>
 
 <style scoped>
-.ring,
+.dial,
 .menu {
   background: color-mix(in srgb, var(--ds-surface) 92%, transparent);
   border-radius: 2px;

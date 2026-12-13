@@ -50,4 +50,7 @@ defineProps<{ id: PersonalWorld['id']; active?: boolean }>()
 .is-active .flow { stroke-dasharray: 14 6; animation: flow 900ms linear infinite; }
 @keyframes spin { to { rotate: 360deg; } }
 @keyframes flow { to { stroke-dashoffset: 20; } }
+@media (prefers-reduced-motion: reduce) {
+  .is-active .disc, .is-active .flow { animation: none; }
+}
 </style>

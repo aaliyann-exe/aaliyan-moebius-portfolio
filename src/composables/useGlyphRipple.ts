@@ -47,6 +47,8 @@ export function useGlyphRipple(
   let resizeObserver: ResizeObserver | null = null
   let visibility: IntersectionObserver | null = null
   let visible = false
+  // the ripple widens its own host, so a resize seen mid-ripple waits for rest
+  let stale = false
 
   function measure(): void {
     const host = root.value
@@ -76,6 +78,10 @@ export function useGlyphRipple(
       const mix = (k: keyof GlyphAxes) => rest[k] + (peak[k] - rest[k]) * g.t
       g.el.style.fontVariationSettings = format({ opsz: mix('opsz'), wght: mix('wght'), SOFT: mix('SOFT'), WONK: mix('WONK') })
     }
+    if (stale && glyphs.every((g) => g.t < 0.01)) {
+      stale = false
+      measure()
+    }
   }
 
   onMounted(() => {
@@ -83,7 +89,10 @@ export function useGlyphRipple(
     if (!host) return
     measure()
     void document.fonts?.ready.then(measure)
-    resizeObserver = new ResizeObserver(measure)
+    resizeObserver = new ResizeObserver(() => {
+      if (glyphs.some((g) => g.t >= 0.01)) stale = true
+      else measure()
+    })
     resizeObserver.observe(host)
     visibility = new IntersectionObserver(([entry]) => { visible = entry.isIntersecting })
     visibility.observe(host)

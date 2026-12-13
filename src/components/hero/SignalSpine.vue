@@ -8,7 +8,7 @@ const state = useContinuumState()
 
 <template>
   <!-- pointer shortcut only; the navigation bar is the accessible route -->
-  <div class="pointer-events-none fixed inset-y-0 left-5 z-20 w-px lg:left-8" aria-hidden="true">
+  <div class="pointer-events-none fixed inset-y-0 left-2.5 z-20 w-px md:left-5 lg:left-8" aria-hidden="true">
     <div class="absolute inset-0 bg-line" />
     <div class="trail absolute inset-0" :style="{ transform: `scaleY(${state.scrollProgress})` }" />
     <div class="absolute inset-0" :style="{ transform: `translateY(${state.scrollProgress * 100}%)` }">

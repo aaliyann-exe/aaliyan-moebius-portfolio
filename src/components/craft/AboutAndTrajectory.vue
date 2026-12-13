@@ -15,9 +15,19 @@ const entries = TIMELINE.map((entry) => ({
 }))
 
 const open = reactive(new Set<string>())
-const toggle = (id: string) => (open.has(id) ? open.delete(id) : open.add(id))
+/** opened by hover alone: the first click keeps it open instead of closing it */
+const peeked = new Set<string>()
+function toggle(id: string) {
+  if (peeked.delete(id)) return
+  if (open.has(id)) open.delete(id)
+  else open.add(id)
+}
 // hover only opens: closing on leave would move the cards under the pointer
-const peek = (event: PointerEvent, id: string) => { if (event.pointerType === 'mouse') open.add(id) }
+function peek(event: PointerEvent, id: string) {
+  if (event.pointerType !== 'mouse' || open.has(id)) return
+  peeked.add(id)
+  open.add(id)
+}
 
 const root = ref<HTMLElement | null>(null)
 const left = ref<HTMLElement | null>(null)
@@ -56,7 +66,7 @@ onUnmounted(() => {
     <div class="cx-shell grid gap-16 lg:grid-cols-[5fr_7fr]">
       <div ref="left" class="grid min-w-0 content-start gap-16">
         <div>
-          <RippleHeading id="about-title" tag="h2" text="About" :radius="180" class="cx-title mb-8" />
+          <RippleHeading id="about-title" tag="h2" text="About" :radius="180" class="cx-title" />
           <p v-for="(paragraph, i) in BIO_PARAGRAPHS" :key="i" class="interactive-text mb-4 max-w-[62ch]">{{ paragraph }}</p>
         </div>
 
@@ -104,6 +114,8 @@ onUnmounted(() => {
 </template>
 
 <style scoped>
+/* craft.css zeroes .cx-title margins, which beats a utility */
+.cx-title { margin-bottom: 2rem; }
 .signal { border-left: 2px solid var(--ds-accent); }
 .node { position: absolute; left: calc(-1.5rem - 6px); top: 1.4rem; width: 10px; height: 10px; border-radius: 50%; background: var(--ds-accent); }
 .milestone { border-radius: 0.5rem; background: var(--ds-surface-elevated); }

@@ -162,7 +162,8 @@ onUnmounted(() => {
 .viewport--pinned { position: sticky; top: 0; height: 100dvh; overflow: clip; }
 .track {
   position: relative; display: flex; align-items: center; gap: 1.5rem;
-  margin: 0; padding: 4rem max(1rem, 6vw) 2.5rem; list-style: none;
+  margin: 0; padding: 4rem max(2.5rem, 6vw) 2.5rem; list-style: none;
+  scroll-padding-inline: max(2.5rem, 6vw); /* snapping would otherwise eat the gutter */
   overflow-x: auto; overscroll-behavior-x: contain; scroll-snap-type: x mandatory;
 }
 .viewport--pinned .track { width: max-content; min-width: 100%; overflow: visible; scroll-snap-type: none; will-change: transform; }
