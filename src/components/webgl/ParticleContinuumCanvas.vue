@@ -1,0 +1,122 @@
+<script setup lang="ts">
+import { markRaw, onMounted, onUnmounted, shallowRef } from 'vue'
+import { registerTickerCallback, useContinuumState } from '@/composables/useMasterTicker'
+import { ParticleContinuumEngine } from '@/webgl/ParticleContinuumEngine'
+
+const state = useContinuumState()
+const canvas = shallowRef<HTMLCanvasElement | null>(null)
+const engine = shallowRef<ParticleContinuumEngine | null>(null)
+const visible = shallowRef(false)
+let surface: HTMLCanvasElement | null = null
+let untick: (() => void) | undefined
+let observer: ResizeObserver | undefined
+
+function setAvailable(active: boolean) {
+  visible.value = state.particleControls.webglActive = active
+  if (!active) {
+    state.particleControls.particleCount = 0
+    state.particleControls.fps = 0
+  }
+}
+
+function onLost(event: Event) {
+  event.preventDefault()
+  setAvailable(false)
+}
+
+function onRestored() {
+  if (!engine.value) return
+  engine.value.resize()
+  engine.value.tick(state, 0)
+  setAvailable(true)
+}
+
+function resize() {
+  if (visible.value) engine.value?.resize()
+}
+
+function onPointerDown(event: PointerEvent) {
+  const interactive = 'a, button, input, select, textarea, label, [role="slider"]'
+  if (!event.isPrimary || event.button !== 0 ||
+    event.composedPath().some(node => node instanceof Element && node.matches(interactive))) return
+  const rect = surface?.getBoundingClientRect()
+  if (!rect?.width || !rect.height) return
+  state.triggerShockwave(2 * (event.clientX - rect.left) / rect.width - 1,
+    1 - 2 * (event.clientY - rect.top) / rect.height)
+}
+
+onMounted(() => {
+  surface = canvas.value
+  if (!surface) return
+  window.addEventListener('pointerdown', onPointerDown, { passive: true })
+  try {
+    const gl = surface.getContext('webgl2', { alpha: false, antialias: false, depth: false, stencil: false })
+    if (!gl) return
+    engine.value = markRaw(new ParticleContinuumEngine(surface, gl, state))
+    engine.value.tick(state, 0)
+    setAvailable(true)
+  } catch {
+    engine.value?.dispose()
+    engine.value = null
+    setAvailable(false)
+    return
+  }
+  // Three restores its internal state first. Then redraw even when the ticker is paused.
+  surface.addEventListener('webglcontextlost', onLost)
+  surface.addEventListener('webglcontextrestored', onRestored)
+  observer = new ResizeObserver(resize)
+  observer.observe(surface)
+  window.addEventListener('resize', resize, { passive: true })
+  untick = registerTickerCallback((_, deltaMs) => {
+    if (visible.value) engine.value?.tick(state, deltaMs)
+  })
+})
+
+onUnmounted(() => {
+  untick?.()
+  observer?.disconnect()
+  window.removeEventListener('resize', resize)
+  window.removeEventListener('pointerdown', onPointerDown)
+  surface?.removeEventListener('webglcontextlost', onLost)
+  surface?.removeEventListener('webglcontextrestored', onRestored)
+  engine.value?.dispose()
+  engine.value = null
+  surface = null
+  setAvailable(false)
+})
+</script>
+
+<template>
+  <div class="fixed inset-0 z-0 pointer-events-none" aria-hidden="true">
+    <div v-if="!visible" class="nebula-fallback"></div>
+    <canvas ref="canvas" class="continuum-surface" :class="{ ready: visible }"></canvas>
+  </div>
+</template>
+
+<style scoped>
+.continuum-surface, .nebula-fallback {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+.continuum-surface { display: block; visibility: hidden; }
+.continuum-surface.ready { visibility: visible; }
+.nebula-fallback {
+  background:
+    radial-gradient(ellipse at 65% 48%, transparent 13%, #e5c07b0c 22%, #ff6a4510 26%, transparent 44%),
+    radial-gradient(ellipse at 37% 80%, #ff6a450b, transparent 38%),
+    #08080a;
+}
+.nebula-fallback::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background-image:
+    radial-gradient(1.2px 1.2px at 23% 61%, #f3f1ec99, transparent),
+    radial-gradient(1.5px 1.5px at 77% 34%, #ff6a45aa, transparent),
+    radial-gradient(1.7px 1.7px at 37% 81%, #e5c07b99, transparent);
+  background-size: 83px 117px, 139px 101px, 173px 157px;
+  mask-image: radial-gradient(ellipse at 65% 48%, #08080a26 9%, #08080a 36%, #08080a66 81%);
+}
+</style>
