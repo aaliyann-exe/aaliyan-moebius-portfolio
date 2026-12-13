@@ -1,15 +1,12 @@
 <script setup lang="ts">
-import { computed, onMounted, onUnmounted, ref } from 'vue'
-import { BIO_PARAGRAPHS, EDUCATION, EXPERIENCE, PORTRAITS, PRINCIPLES, TIMELINE } from '@/data/portfolio'
+import { onMounted, onUnmounted, reactive, ref } from 'vue'
+import RippleHeading from '@/components/ui/RippleHeading.vue'
+import { BIO_PARAGRAPHS, EDUCATION, EXPERIENCE, PRINCIPLES, TIMELINE } from '@/data/portfolio'
 import { registerTickerCallback, useContinuumState } from '@/composables/useMasterTicker'
+import PrincipleDemo from './PrincipleDemo.vue'
 import './craft.css'
 
 const state = useContinuumState()
-const portrait = PORTRAITS.standing
-const pinned = computed(() => !state.isReducedMotion && !state.isCoarsePointer)
-
-const root = ref<HTMLElement | null>(null)
-const figure = ref<HTMLElement | null>(null)
 
 const entries = TIMELINE.map((entry) => ({
   ...entry,
@@ -17,100 +14,100 @@ const entries = TIMELINE.map((entry) => ({
     : entry.id === 'air-university' ? [EDUCATION[0].organisation] : [],
 }))
 
+const open = reactive(new Set<string>())
+const toggle = (id: string) => (open.has(id) ? open.delete(id) : open.add(id))
+// hover only opens: closing on leave would move the cards under the pointer
+const peek = (event: PointerEvent, id: string) => { if (event.pointerType === 'mouse') open.add(id) }
+
+const root = ref<HTMLElement | null>(null)
+const left = ref<HTMLElement | null>(null)
+const right = ref<HTMLElement | null>(null)
 let visible = false
+let last = ''
 let unregister: (() => void) | null = null
 let observer: IntersectionObserver | null = null
-let ruleObserver: IntersectionObserver | null = null
 
 onMounted(() => {
   const host = root.value
   if (!host) return
   observer = new IntersectionObserver(([e]) => { visible = e.isIntersecting })
   observer.observe(host)
-  ruleObserver = new IntersectionObserver((items) => {
-    for (const item of items) {
-      if (!item.isIntersecting) continue
-      item.target.classList.add('is-in')
-      ruleObserver?.unobserve(item.target)
-    }
-  })
-  host.querySelectorAll('.draw-rule').forEach((el) => ruleObserver?.observe(el))
-
+  const split = window.matchMedia('(min-width: 1024px)')
   unregister = registerTickerCallback(() => {
-    const el = figure.value
-    if (!el || !visible) return
-    if (!pinned.value) { el.style.transform = ''; return }
-    const rect = host.getBoundingClientRect()
-    const t = Math.min(Math.max(-rect.top / Math.max(1, rect.height - window.innerHeight), 0), 1)
-    el.style.transform = `translate3d(0, ${((0.5 - t) * 24).toFixed(2)}px, 0)`
+    if (!visible || !left.value || !right.value) return
+    const still = state.isReducedMotion || !split.matches
+    const t = still ? 1 : Math.min(1, Math.max(0, (window.innerHeight - host.getBoundingClientRect().top) / window.innerHeight))
+    const gap = ((1 - t) ** 2 * 96).toFixed(1)
+    if (gap === last) return
+    last = gap
+    left.value.style.translate = `-${gap}px 0`
+    right.value.style.translate = `${gap}px 0`
   })
 })
 
 onUnmounted(() => {
   unregister?.()
   observer?.disconnect()
-  ruleObserver?.disconnect()
 })
 </script>
 
 <template>
-  <section id="about" ref="root" data-act="about" class="relative z-10" style="min-height: 210dvh" aria-labelledby="about-title">
-    <div class="cx-shell grid gap-12 md:grid-cols-[minmax(15rem,4fr)_8fr]">
-      <div>
-        <div class="stage" :class="{ 'stage--pinned': pinned }">
-          <div ref="figure" class="figure">
-            <picture>
-              <source :srcset="portrait.webp" type="image/webp">
-              <img class="portrait" :src="portrait.png" :alt="portrait.alt" :width="portrait.width" :height="portrait.height" loading="lazy" decoding="async">
-            </picture>
-          </div>
+  <section id="about" ref="root" data-act="about" class="relative z-10 overflow-x-clip" style="min-height: 175dvh" aria-labelledby="about-title">
+    <div class="cx-shell grid gap-16 lg:grid-cols-[5fr_7fr]">
+      <div ref="left" class="grid min-w-0 content-start gap-16">
+        <div>
+          <RippleHeading id="about-title" tag="h2" text="About" :radius="180" class="cx-title mb-8" />
+          <p v-for="(paragraph, i) in BIO_PARAGRAPHS" :key="i" class="interactive-text mb-4 max-w-[62ch]">{{ paragraph }}</p>
+        </div>
+
+        <div>
+          <RippleHeading tag="h3" text="Trajectory" class="cx-sub" />
+          <ol class="signal m-0 grid list-none gap-4 p-0 pl-6">
+            <li v-for="entry in entries" :key="entry.id" class="relative">
+              <span class="node" aria-hidden="true" />
+              <article class="milestone proximity-card" :class="{ 'is-open': open.has(entry.id) }" data-proximity data-tilt="6" @pointerenter="peek($event, entry.id)">
+                <h4 class="m-0">
+                  <button type="button" class="head tactile" :aria-expanded="open.has(entry.id)" :aria-controls="`time-${entry.id}`" @click="toggle(entry.id)">
+                    <span class="data-text text-muted">{{ entry.date }}</span>
+                    <span class="font-display text-xl">{{ entry.title }}</span>
+                  </button>
+                </h4>
+                <div :id="`time-${entry.id}`" class="more" :inert="!open.has(entry.id)">
+                  <div class="overflow-hidden">
+                    <p class="m-0 px-4">{{ entry.detail }}</p>
+                    <p v-for="line in entry.extra" :key="line" class="m-0 mt-1 px-4 text-muted">{{ line }}</p>
+                    <div class="h-4" />
+                  </div>
+                </div>
+              </article>
+            </li>
+          </ol>
         </div>
       </div>
 
-      <div class="grid content-start gap-24">
-        <div>
-          <h2 id="about-title" class="cx-title mb-8">About</h2>
-          <p v-for="(paragraph, i) in BIO_PARAGRAPHS" :key="i" class="mb-4 max-w-[62ch]">{{ paragraph }}</p>
-        </div>
-
-        <div>
-          <h3 class="cx-sub">Engineering principles</h3>
-          <ol class="m-0 list-none p-0">
-            <li v-for="(principle, i) in PRINCIPLES" :key="principle" :class="i % 2 ? 'md:ml-24' : 'md:mr-24'">
-              <div class="draw-rule" :style="{ transformOrigin: i % 2 ? 'right' : 'left' }" />
-              <div class="flex items-baseline gap-5 py-5">
-                <span class="font-display text-4xl text-accent tabular-nums" aria-hidden="true">{{ i + 1 }}</span>
-                <p class="m-0 text-lg">{{ principle }}</p>
+      <div ref="right" class="min-w-0">
+        <RippleHeading tag="h3" text="Engineering principles" class="cx-sub" />
+        <ol class="m-0 grid list-none grid-cols-[minmax(0,1fr)] gap-5 p-0 md:grid-cols-2">
+          <li v-for="(principle, i) in PRINCIPLES" :key="principle" class="grid min-w-0 grid-cols-[minmax(0,1fr)]" :class="{ 'md:translate-y-10': i % 2 }">
+            <article class="proximity-card cx-panel grid min-w-0 grid-cols-[minmax(0,1fr)] content-between gap-4" data-proximity data-tilt="8">
+              <div>
+                <span class="font-display text-4xl text-accent tabular-nums" aria-hidden="true">0{{ i + 1 }}</span>
+                <p class="m-0 mt-2">{{ principle }}</p>
               </div>
-            </li>
-          </ol>
-        </div>
-
-        <div>
-          <h3 class="cx-sub">Trajectory</h3>
-          <ol class="m-0 list-none border-l border-muted p-0">
-            <li v-for="entry in entries" :key="entry.id" class="relative pb-10 pl-7">
-              <span class="absolute -left-[5px] top-2 size-[9px] rounded-full bg-accent" aria-hidden="true" />
-              <p class="data-text m-0 text-muted">{{ entry.date }}</p>
-              <h4 class="my-1 font-display text-xl">{{ entry.title }}</h4>
-              <p class="m-0">{{ entry.detail }}</p>
-              <p v-for="line in entry.extra" :key="line" class="mb-0 mt-1 text-muted">{{ line }}</p>
-            </li>
-          </ol>
-        </div>
+              <PrincipleDemo :index="i" />
+            </article>
+          </li>
+        </ol>
       </div>
     </div>
   </section>
 </template>
 
 <style scoped>
-.stage { display: flex; justify-content: center; }
-.stage--pinned { position: sticky; top: 6rem; }
-.figure { position: relative; isolation: isolate; padding-inline: 3rem; }
-/* soft stage floor, then a tight contact shadow under the shoes */
-.figure::before,
-.figure::after { content: ''; position: absolute; left: 50%; translate: -50% 50%; bottom: 0; border-radius: 50%; z-index: -1; }
-.figure::before { width: 100%; height: 3.5rem; background: radial-gradient(closest-side, var(--ds-surface-interactive), transparent); }
-.figure::after { width: 55%; height: 1.1rem; background: radial-gradient(closest-side, #000, transparent); }
-.portrait { display: block; width: auto; height: min(78dvh, 46rem); max-width: 100%; object-fit: contain; object-position: bottom; }
+.signal { border-left: 2px solid var(--ds-accent); }
+.node { position: absolute; left: calc(-1.5rem - 6px); top: 1.4rem; width: 10px; height: 10px; border-radius: 50%; background: var(--ds-accent); }
+.milestone { border-radius: 0.5rem; background: var(--ds-surface-elevated); }
+.head { display: grid; gap: 0.25rem; width: 100%; padding: 1rem; border: 0; background: none; color: var(--ds-text); font: inherit; text-align: left; cursor: pointer; }
+.more { display: grid; grid-template-rows: 0fr; transition: grid-template-rows 320ms var(--ease-out-quint); }
+.is-open .more { grid-template-rows: 1fr; }
 </style>
