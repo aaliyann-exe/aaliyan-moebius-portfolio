@@ -1,0 +1,97 @@
+import { computed, nextTick, onMounted, onUnmounted, toValue, watch, type MaybeRefOrGetter, type Ref } from 'vue'
+import { registerTickerCallback, useContinuumState } from './useMasterTicker'
+
+export interface GlyphAxes { opsz: number; wght: number; SOFT: number; WONK: number }
+
+export interface GlyphRippleOptions {
+  /** influence radius in px */
+  radius?: number
+  rest?: Partial<GlyphAxes>
+  peak?: Partial<GlyphAxes>
+}
+
+export interface GlyphWord { key: number; chars: string[] }
+
+const REST: GlyphAxes = { opsz: 144, wght: 420, SOFT: 0, WONK: 0 }
+const PEAK: GlyphAxes = { opsz: 72, wght: 780, SOFT: 100, WONK: 1 }
+
+const format = (a: GlyphAxes) =>
+  `'opsz' ${a.opsz.toFixed(1)}, 'wght' ${a.wght.toFixed(1)}, 'SOFT' ${a.SOFT.toFixed(1)}, 'WONK' ${a.WONK.toFixed(2)}`
+
+/**
+ * Per-glyph Fraunces axis ripple. Render each entry of `words` as
+ * span.glyph-word > span.glyph-char[data-glyph], with a real space between words.
+ */
+export function useGlyphRipple(
+  root: Ref<HTMLElement | null>,
+  text: MaybeRefOrGetter<string>,
+  options: GlyphRippleOptions = {},
+) {
+  const state = useContinuumState()
+  const radius = options.radius ?? 180
+  const rest: GlyphAxes = { ...REST, ...options.rest }
+  const peak: GlyphAxes = { ...PEAK, ...options.peak }
+
+  const words = computed<GlyphWord[]>(() =>
+    toValue(text).split(/\s+/).filter(Boolean).map((word, key) => ({ key, chars: Array.from(word) })),
+  )
+
+  let glyphs: { el: HTMLElement; x: number; y: number; t: number }[] = []
+  let unregister: (() => void) | null = null
+  let resizeObserver: ResizeObserver | null = null
+  let visibility: IntersectionObserver | null = null
+  let visible = false
+
+  function measure(): void {
+    const host = root.value
+    if (!host) return
+    const origin = host.getBoundingClientRect()
+    glyphs = Array.from(host.querySelectorAll<HTMLElement>('[data-glyph]'), (el) => {
+      el.style.fontVariationSettings = format(rest)
+      const r = el.getBoundingClientRect()
+      return { el, x: r.left + r.width / 2 - origin.left, y: r.top + r.height / 2 - origin.top, t: 0 }
+    })
+  }
+
+  function frame(_time: number, deltaMs: number): void {
+    const host = root.value
+    if (!host || !visible) return
+    const enabled = state.pointer.active && !state.isReducedMotion && !state.isCoarsePointer
+    const origin = host.getBoundingClientRect()
+    const px = state.pointer.x - origin.left
+    const py = state.pointer.y - origin.top
+    const ease = 1 - Math.pow(0.86, deltaMs / (1000 / 60))
+
+    for (const g of glyphs) {
+      const near = enabled ? Math.max(0, 1 - Math.hypot(px - g.x, py - g.y) / radius) : 0
+      const target = near * near * (3 - 2 * near)
+      if (Math.abs(target - g.t) < 0.002) continue
+      g.t += (target - g.t) * ease
+      const mix = (k: keyof GlyphAxes) => rest[k] + (peak[k] - rest[k]) * g.t
+      g.el.style.fontVariationSettings = format({ opsz: mix('opsz'), wght: mix('wght'), SOFT: mix('SOFT'), WONK: mix('WONK') })
+    }
+  }
+
+  onMounted(() => {
+    const host = root.value
+    if (!host) return
+    measure()
+    void document.fonts?.ready.then(measure)
+    resizeObserver = new ResizeObserver(measure)
+    resizeObserver.observe(host)
+    visibility = new IntersectionObserver(([entry]) => { visible = entry.isIntersecting })
+    visibility.observe(host)
+    unregister = registerTickerCallback(frame)
+  })
+
+  watch(words, () => { void nextTick(measure) })
+
+  onUnmounted(() => {
+    unregister?.()
+    resizeObserver?.disconnect()
+    visibility?.disconnect()
+    glyphs = []
+  })
+
+  return { words, measure }
+}

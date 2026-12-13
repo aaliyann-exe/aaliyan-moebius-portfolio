@@ -1,0 +1,276 @@
+import { gsap } from 'gsap'
+import { ScrollTrigger } from 'gsap/ScrollTrigger'
+import Lenis from 'lenis'
+import { reactive } from 'vue'
+import { ACTS, type ActId } from '@/data/portfolio'
+
+export type CursorMode = 'default' | 'pointer' | 'lens' | 'hidden'
+export type FormationName = 'nebula' | 'filaments' | 'constellations' | 'frequency' | 'timeline' | 'aperture'
+export type TickerCallback = (time: number, deltaMs: number) => void
+
+export interface PointerState {
+  /** client px */
+  x: number
+  y: number
+  /** normalised device coords, -1..1, +y up */
+  nx: number
+  ny: number
+  down: boolean
+  active: boolean
+}
+
+export interface ParticleControls {
+  /** 0 = off, 1 = full */
+  vortexStrength: number
+  /** multiplier, 1 = default */
+  repulsionRadius: number
+  /** multiplier, 1 = default */
+  turbulence: number
+  /** null = follow scroll */
+  formationOverride: FormationName | null
+  paused: boolean
+  /** written by the particle canvas */
+  particleCount: number
+  fps: number
+  webglActive: boolean
+  /** increments once per shockwave */
+  shockwaveSeq: number
+  /** normalised device coords */
+  shockwaveOrigin: { x: number; y: number }
+}
+
+export interface ContinuumState {
+  scrollProgress: number
+  rawScrollY: number
+  /** signed px per 60fps frame */
+  scrollVelocity: number
+  activeActIndex: number
+  isReducedMotion: boolean
+  isCoarsePointer: boolean
+  isInfiniteEnabled: boolean
+  pointer: PointerState
+  cursorLabel: string
+  cursorMode: CursorMode
+  setCursor: (mode: CursorMode, label?: string) => void
+  particleControls: ParticleControls
+  triggerShockwave: (nx?: number, ny?: number) => void
+  scrollToAct: (idOrIndex: ActId | number) => void
+  scrollToTop: () => void
+}
+
+const REDUCED_QUERY = '(prefers-reduced-motion: reduce)'
+const COARSE_QUERY = '(pointer: coarse)'
+const matches = (query: string) => typeof window !== 'undefined' && window.matchMedia(query).matches
+
+const state: ContinuumState = reactive<ContinuumState>({
+  scrollProgress: 0,
+  rawScrollY: 0,
+  scrollVelocity: 0,
+  activeActIndex: 0,
+  isReducedMotion: matches(REDUCED_QUERY),
+  isCoarsePointer: matches(COARSE_QUERY),
+  isInfiniteEnabled: !matches(REDUCED_QUERY) && !matches(COARSE_QUERY),
+  pointer: { x: 0, y: 0, nx: 0, ny: 0, down: false, active: false },
+  cursorLabel: '',
+  cursorMode: 'default',
+  setCursor,
+  particleControls: {
+    vortexStrength: 0,
+    repulsionRadius: 1,
+    turbulence: 1,
+    formationOverride: null,
+    paused: false,
+    particleCount: 0,
+    fps: 0,
+    webglActive: false,
+    shockwaveSeq: 0,
+    shockwaveOrigin: { x: 0, y: 0 },
+  },
+  triggerShockwave,
+  scrollToAct,
+  scrollToTop,
+})
+
+const callbacks = new Set<TickerCallback>()
+let lenis: Lenis | null = null
+let teardown: (() => void) | null = null
+let loopLength = 0
+let actTops: number[] = []
+let lastY = 0
+
+export function useContinuumState(): ContinuumState {
+  return state
+}
+
+export function registerTickerCallback(fn: TickerCallback): () => void {
+  callbacks.add(fn)
+  return () => { callbacks.delete(fn) }
+}
+
+export function setCursor(mode: CursorMode, label = ''): void {
+  state.cursorMode = mode
+  state.cursorLabel = label
+}
+
+export function triggerShockwave(nx = state.pointer.nx, ny = state.pointer.ny): void {
+  state.particleControls.shockwaveOrigin = { x: nx, y: ny }
+  state.particleControls.shockwaveSeq += 1
+}
+
+function actElement(id: ActId): HTMLElement | null {
+  // the loop clone repeats the hero, so it is skipped
+  return Array.from(document.querySelectorAll<HTMLElement>(`[data-act="${id}"]`))
+    .find((el) => !el.closest('[data-loop-clone]')) ?? null
+}
+
+/** Re-reads loop length and act offsets. */
+function measure(): void {
+  const y = window.scrollY
+  const clone = document.querySelector<HTMLElement>('[data-loop-clone]')
+  const cloneTop = clone && clone.offsetHeight > 0 ? clone.getBoundingClientRect().top + y : 0
+  loopLength = cloneTop > 0 ? cloneTop : Math.max(0, document.documentElement.scrollHeight - window.innerHeight)
+  actTops = ACTS.map((act) => {
+    const el = actElement(act.id)
+    return el ? el.getBoundingClientRect().top + y : act.scrollStart * loopLength
+  })
+}
+
+function readScroll(deltaMs: number): void {
+  const y = lenis ? lenis.scroll : window.scrollY
+  let delta = y - lastY
+  // a wrap jumps by a whole loop; keep velocity continuous across it
+  if (state.isInfiniteEnabled && loopLength > 0 && Math.abs(delta) > loopLength / 2) {
+    delta -= Math.sign(delta) * loopLength
+  }
+  lastY = y
+  state.rawScrollY = y
+  state.scrollVelocity = deltaMs > 0 ? delta * (1000 / 60 / deltaMs) : 0
+
+  if (loopLength <= 0) {
+    state.scrollProgress = 0
+    state.activeActIndex = 0
+    return
+  }
+  const position = state.isInfiniteEnabled
+    ? ((y % loopLength) + loopLength) % loopLength
+    : Math.min(Math.max(y, 0), loopLength)
+  state.scrollProgress = position / loopLength
+
+  const probe = position + window.innerHeight * 0.5
+  let index = 0
+  for (let i = 1; i < actTops.length; i++) if (probe >= actTops[i]) index = i
+  state.activeActIndex = index
+}
+
+function tick(time: number, deltaMs: number): void {
+  lenis?.raf(time * 1000)
+  readScroll(deltaMs)
+  callbacks.forEach((fn) => fn(time, deltaMs))
+}
+
+function createLenis(): void {
+  lenis?.destroy()
+  lenis = null
+  state.isInfiniteEnabled = !state.isReducedMotion && !state.isCoarsePointer
+  if (!state.isInfiniteEnabled) return
+  lenis = new Lenis({ infinite: true, autoRaf: false, lerp: 0.085, wheelMultiplier: 0.95 })
+  lenis.on('scroll', ScrollTrigger.update)
+}
+
+export function initMasterTicker(): void {
+  if (teardown || typeof window === 'undefined') return
+  gsap.registerPlugin(ScrollTrigger)
+
+  const reducedQuery = window.matchMedia(REDUCED_QUERY)
+  const coarseQuery = window.matchMedia(COARSE_QUERY)
+  let pending = 0
+
+  const onPreferenceChange = () => {
+    state.isReducedMotion = reducedQuery.matches
+    state.isCoarsePointer = coarseQuery.matches
+    createLenis()
+    // the loop clone mounts or unmounts after this change
+    window.clearTimeout(pending)
+    pending = window.setTimeout(() => ScrollTrigger.refresh(), 120)
+  }
+  const onPointer = (event: PointerEvent) => {
+    const p = state.pointer
+    p.x = event.clientX
+    p.y = event.clientY
+    p.nx = (event.clientX / window.innerWidth) * 2 - 1
+    p.ny = 1 - (event.clientY / window.innerHeight) * 2
+    p.active = true
+    if (event.type === 'pointerdown') p.down = true
+  }
+  const onPointerEnd = (event: PointerEvent) => {
+    state.pointer.down = false
+    if (event.type === 'pointercancel' || event.pointerType === 'touch') state.pointer.active = false
+  }
+  const onPointerLeave = () => {
+    state.pointer.active = false
+    state.pointer.down = false
+  }
+  const resizeObserver = new ResizeObserver(() => {
+    measure()
+    lenis?.resize()
+  })
+
+  reducedQuery.addEventListener('change', onPreferenceChange)
+  coarseQuery.addEventListener('change', onPreferenceChange)
+  window.addEventListener('pointermove', onPointer, { passive: true })
+  window.addEventListener('pointerdown', onPointer, { passive: true })
+  window.addEventListener('pointerup', onPointerEnd, { passive: true })
+  window.addEventListener('pointercancel', onPointerEnd, { passive: true })
+  document.documentElement.addEventListener('pointerleave', onPointerLeave)
+  window.addEventListener('resize', measure, { passive: true })
+  ScrollTrigger.addEventListener('refresh', measure)
+  resizeObserver.observe(document.body)
+
+  state.isReducedMotion = reducedQuery.matches
+  state.isCoarsePointer = coarseQuery.matches
+  createLenis()
+  measure()
+  lastY = window.scrollY
+  gsap.ticker.lagSmoothing(0)
+  gsap.ticker.add(tick)
+
+  teardown = () => {
+    gsap.ticker.remove(tick)
+    window.clearTimeout(pending)
+    resizeObserver.disconnect()
+    ScrollTrigger.removeEventListener('refresh', measure)
+    reducedQuery.removeEventListener('change', onPreferenceChange)
+    coarseQuery.removeEventListener('change', onPreferenceChange)
+    window.removeEventListener('pointermove', onPointer)
+    window.removeEventListener('pointerdown', onPointer)
+    window.removeEventListener('pointerup', onPointerEnd)
+    window.removeEventListener('pointercancel', onPointerEnd)
+    document.documentElement.removeEventListener('pointerleave', onPointerLeave)
+    window.removeEventListener('resize', measure)
+    lenis?.destroy()
+    lenis = null
+  }
+}
+
+export function destroyMasterTicker(): void {
+  teardown?.()
+  teardown = null
+}
+
+function goTo(y: number): void {
+  if (lenis) lenis.scrollTo(y)
+  else window.scrollTo({ top: y, behavior: state.isReducedMotion ? 'auto' : 'smooth' })
+}
+
+export function scrollToAct(idOrIndex: ActId | number): void {
+  const index = typeof idOrIndex === 'number' ? idOrIndex : ACTS.findIndex((a) => a.id === idOrIndex)
+  if (!ACTS[index]) return
+  measure()
+  goTo(actTops[index])
+}
+
+export function scrollToTop(): void {
+  goTo(0)
+}
+
+if (import.meta.hot) import.meta.hot.dispose(destroyMasterTicker)

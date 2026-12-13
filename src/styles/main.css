@@ -1,0 +1,129 @@
+@import "tailwindcss";
+@import "./tokens.css";
+
+@theme inline {
+  --color-surface: var(--ds-surface);
+  --color-elevated: var(--ds-surface-elevated);
+  --color-interactive: var(--ds-surface-interactive);
+  --color-ink: var(--ds-text);
+  --color-muted: var(--ds-text-muted);
+  --color-line: var(--ds-border);
+  --color-accent: var(--ds-accent);
+  --color-on-accent: var(--ds-on-accent);
+  --color-gold: var(--ds-particle-gold);
+  --color-focus: var(--ds-focus);
+  --font-display: var(--ds-font-display);
+  --font-sans: var(--ds-font-body);
+  --font-mono: var(--ds-font-mono);
+}
+
+@layer base {
+  :root {
+    color-scheme: dark;
+    scrollbar-color: var(--ds-border) var(--ds-surface);
+  }
+
+  body {
+    margin: 0;
+    background: var(--ds-surface);
+    color: var(--ds-text);
+    font-family: var(--ds-font-body);
+    font-size: 1.0625rem;
+    line-height: 1.62;
+    -webkit-font-smoothing: antialiased;
+    overflow-x: clip;
+  }
+
+  p { max-width: 62ch; text-wrap: pretty; }
+  h1, h2, h3 { font-family: var(--ds-font-display); text-wrap: balance; }
+
+  ::selection { background: var(--ds-accent); color: var(--ds-on-accent); }
+
+  ::-webkit-scrollbar { width: 10px; height: 10px; }
+  ::-webkit-scrollbar-track { background: var(--ds-surface); }
+  ::-webkit-scrollbar-thumb {
+    background: var(--ds-border);
+    border: 2px solid var(--ds-surface);
+    border-radius: 6px;
+  }
+  ::-webkit-scrollbar-thumb:hover { background: var(--ds-text-muted); }
+
+  :focus-visible { outline: 2px solid var(--ds-focus); outline-offset: 3px; }
+
+  /* Lenis */
+  html.lenis, html.lenis body { height: auto; }
+  .lenis.lenis-smooth { scroll-behavior: auto !important; }
+  .lenis.lenis-stopped { overflow: clip; }
+}
+
+@layer components {
+  .data-text {
+    font-family: var(--ds-font-mono);
+    font-size: 0.78rem;
+    letter-spacing: 0.02em;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .tabular-nums { font-variant-numeric: tabular-nums; }
+
+  /* Set --spot-x / --spot-y (px, element-relative) on pointermove. */
+  .spotlight-surface {
+    --spot-x: 50%;
+    --spot-y: 50%;
+    position: relative;
+    border: 1px solid var(--ds-border);
+  }
+  .spotlight-surface::after {
+    content: '';
+    position: absolute;
+    inset: -1px;
+    border-radius: inherit;
+    padding: 1px;
+    background: radial-gradient(240px circle at var(--spot-x) var(--spot-y), var(--ds-accent), transparent 70%);
+    -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+    -webkit-mask-composite: xor;
+    mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0);
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 240ms var(--ease-out-quint);
+  }
+  .spotlight-surface:hover::after,
+  .spotlight-surface:focus-within::after { opacity: 1; }
+
+  /* .masked-line > span; add .is-in to the wrapper */
+  .masked-line { display: block; overflow: clip; padding-block-end: 0.08em; }
+  .masked-line > * {
+    display: block;
+    transform: translateY(110%);
+    transition: transform 900ms var(--ease-out-expo) var(--line-delay, 0ms);
+  }
+  .masked-line.is-in > * { transform: translateY(0); }
+
+  .draw-rule {
+    height: 1px;
+    background: var(--ds-border);
+    transform: scaleX(0);
+    transform-origin: left;
+    transition: transform 1100ms var(--ease-out-quint) var(--line-delay, 0ms);
+  }
+  .draw-rule.is-in { transform: scaleX(1); }
+
+  .tactile { transition: transform 160ms var(--ease-out-quint); }
+  .tactile:active { transform: scale(0.97); }
+
+  .glyph-text { user-select: text; }
+  .glyph-word { display: inline-block; white-space: nowrap; }
+  .glyph-char { display: inline; user-select: text; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 1ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 1ms !important;
+    transition-delay: 0ms !important;
+    scroll-behavior: auto !important;
+  }
+  .masked-line > * { transform: none; }
+  .draw-rule { transform: none; }
+}

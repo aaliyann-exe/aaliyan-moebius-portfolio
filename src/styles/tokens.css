@@ -1,0 +1,35 @@
+/* Hex is authoritative (DESIGN.md); the OKLCH block restates the same colors. */
+:root {
+  --ds-surface: #08080a;
+  --ds-surface-elevated: #111115;
+  --ds-surface-interactive: #18181e;
+  --ds-text: #f3f1ec;
+  --ds-text-muted: #9a989e;
+  --ds-border: #26262e;
+  --ds-accent: #ff6a45;
+  --ds-on-accent: #08080a;
+  --ds-particle-gold: #e5c07b;
+  --ds-focus: #ff6a45;
+
+  --ds-font-display: 'Fraunces', 'Iowan Old Style', Georgia, serif;
+  --ds-font-body: 'Instrument Sans', system-ui, sans-serif;
+  --ds-font-mono: 'JetBrains Mono', ui-monospace, monospace;
+
+  --ease-out-expo: cubic-bezier(0.16, 1, 0.3, 1);
+  --ease-out-quint: cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+@supports (color: oklch(0 0 0)) {
+  :root {
+    --ds-surface: oklch(0.135 0.005 285.8);
+    --ds-surface-elevated: oklch(0.179 0.008 285.5);
+    --ds-surface-interactive: oklch(0.212 0.012 285.4);
+    --ds-text: oklch(0.958 0.007 88.6);
+    --ds-text-muted: oklch(0.683 0.009 301.3);
+    --ds-border: oklch(0.272 0.015 285.4);
+    --ds-accent: oklch(0.705 0.19 35.1);
+    --ds-on-accent: oklch(0.135 0.005 285.8);
+    --ds-particle-gold: oklch(0.825 0.097 82.3);
+    --ds-focus: oklch(0.705 0.19 35.1);
+  }
+}
