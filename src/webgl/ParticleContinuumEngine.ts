@@ -1,10 +1,10 @@
 import {
-  AdditiveBlending, BufferAttribute, BufferGeometry, Color, PerspectiveCamera, Points,
-  Scene, ShaderMaterial, Vector2, Vector3, WebGLRenderer,
+  AdditiveBlending, BufferAttribute, BufferGeometry, Color, InstancedMesh, PerspectiveCamera, Points, RingGeometry,
+  Scene, ShaderMaterial, Vector2, Vector4, WebGLRenderer,
 } from 'three'
 import type { ContinuumState, FormationName } from '@/composables/useMasterTicker'
 import { attractor, formationNames, generateFormations, pose } from './formations'
-import { fragmentShader, vertexShader } from './shaders'
+import { fragmentShader, ringFragment, ringVertex, vertexShader } from './shaders'
 
 const desktopCount = 10_240
 const coarseCount = 6_144
@@ -20,7 +20,9 @@ function createUniforms() {
     aspectScale: { value: 1 }, pixelRatio: { value: 1 }, viewHeight: { value: 1 },
     turbulence: { value: 1 }, vortex: { value: 0 }, radius: { value: 1 }, presence: { value: 0 },
     cursor: { value: new Vector2() }, wake: { value: new Vector2() }, velocity: { value: new Vector2() },
-    waves: { value: Array.from({ length: 3 }, () => new Vector3(0, 0, 4)) },
+    well: { value: new Vector2() }, charge: { value: 0 }, spin: { value: 0 },
+    waves: { value: Array.from({ length: 3 }, () => new Vector4(0, 0, 4, 0)) },
+    releaseSpin: { value: new Float32Array(3) },
   }
 }
 
@@ -35,6 +37,10 @@ export class ParticleContinuumEngine {
     transparent: true, blending: AdditiveBlending, depthWrite: false, depthTest: false,
   })
   private readonly renderer: WebGLRenderer
+  private readonly rings = new InstancedMesh(new RingGeometry(0.9, 1, 128), new ShaderMaterial({
+    uniforms: this.uniforms, vertexShader: ringVertex, fragmentShader: ringFragment,
+    transparent: true, blending: AdditiveBlending, depthTest: false, depthWrite: false,
+  }), 3)
   private readonly blend = new Float32Array(6)
   private readonly previousWeights = new Float32Array(6)
   private readonly target = new Vector2()
@@ -44,6 +50,7 @@ export class ParticleContinuumEngine {
   private tracking = false
   private lastSeq: number
   private waveIndex = 0
+  actStops?: number[]
   private dirty = true
   private staticPose = false
   private frameMs = 0
@@ -61,7 +68,8 @@ export class ParticleContinuumEngine {
       this.geometry.setAttribute('grain', new BufferAttribute(grains, 4))
       const points = new Points(this.geometry, this.material)
       points.frustumCulled = false
-      this.scene.add(points)
+      this.rings.frustumCulled = false
+      this.scene.add(points, this.rings)
       this.resize()
     } catch (error) {
       this.dispose()
@@ -92,14 +100,14 @@ export class ParticleContinuumEngine {
     }
     this.transition = Math.min(1, this.transition + dt / 0.48)
     const t = this.transition * this.transition * (3 - 2 * this.transition)
-    const target = attractor(state.scrollProgress, this.blend)
+    const target = attractor(state.scrollProgress, this.blend, this.actStops)
     for (let i = 0; i < weights.length; i++) {
       const w = forced === null ? target[i] : Number(formationNames[i] === forced)
       weights[i] = this.transition === 1 ? w : this.previousWeights[i] * (1 - t) + w * t
     }
   }
 
-  private project(target: Vector2 | Vector3, nx: number, ny: number) {
+  private project(target: Vector2 | Vector4, nx: number, ny: number) {
     const height = this.uniforms.cameraDistance.value * halfFov
     target.x = nx * height * this.camera.aspect
     target.y = ny * height
@@ -137,8 +145,17 @@ export class ParticleContinuumEngine {
       const wave = u.waves.value[this.waveIndex]
       this.project(wave, controls.shockwaveOrigin.x, controls.shockwaveOrigin.y)
       wave.z = 0
+      wave.w = controls.shockwavePower
+      u.releaseSpin.value[this.waveIndex] = u.spin.value
       this.waveIndex = (this.waveIndex + 1) % u.waves.value.length
       this.lastSeq = controls.shockwaveSeq
+    }
+    u.charge.value = controls.blackholeActive ? controls.blackholeStrength : 0
+    if (controls.blackholeActive) {
+      this.project(u.well.value, controls.blackholeOrigin.x, controls.blackholeOrigin.y)
+      u.spin.value += dt * (2 + 8 * u.charge.value)
+    } else {
+      u.spin.value = 0
     }
   }
 
@@ -147,6 +164,7 @@ export class ParticleContinuumEngine {
     u.weights.value.set(attractor(0))
     u.clockTime.value = u.presence.value = u.scrollSpeed.value = u.vortex.value = 0
     u.turbulence.value = 1
+    u.charge.value = u.spin.value = 0
     for (const wave of u.waves.value) wave.z = 4
     this.tracking = false
     this.override = null
@@ -181,6 +199,7 @@ export class ParticleContinuumEngine {
       }
     }
     this.camera.position.z = this.uniforms.cameraDistance.value = pose(this.uniforms.weights.value)
+    this.rings.visible = this.uniforms.waves.value.some(wave => wave.z < 1.6)
     this.renderer.render(this.scene, this.camera)
     this.dirty = false
   }
@@ -189,6 +208,9 @@ export class ParticleContinuumEngine {
     this.scene.clear()
     this.geometry.dispose()
     this.material.dispose()
+    this.rings.geometry.dispose()
+    this.rings.material.dispose()
+    this.rings.dispose()
     this.renderer.dispose()
     this.renderer.forceContextLoss()
   }
