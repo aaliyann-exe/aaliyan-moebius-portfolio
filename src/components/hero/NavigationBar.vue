@@ -1,200 +1,344 @@
 <script setup lang="ts">
-import { onMounted, onUnmounted, ref } from 'vue'
+import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
 import { DialogClose, DialogContent, DialogOverlay, DialogPortal, DialogRoot, DialogTitle, DialogTrigger } from 'reka-ui'
-import RippleHeading from '@/components/ui/RippleHeading.vue'
-import { scrollToAct, useContinuumState } from '@/composables/useMasterTicker'
+import { registerTickerCallback, scrollToAct, useContinuumState } from '@/composables/useMasterTicker'
 import { ACTS, CAT_AVATARS, PROFILE, type ActId } from '@/data/portfolio'
 import { vMagnetic } from './magnetic'
 
-const state = useContinuumState()
-const open = ref(false)
-let pending = 0
-let wide: MediaQueryList | null = null
+const links = [
+  { label: 'Email', hint: PROFILE.email, href: `mailto:${PROFILE.email}` },
+  { label: 'GitHub', hint: 'aaliyann-exe', href: PROFILE.github },
+  { label: 'LinkedIn', hint: 'aaliyan-amjad', href: PROFILE.linkedin },
+  { label: 'Resume', hint: 'PDF', href: PROFILE.resumePdf },
+]
 
-const closeWhenWide = () => {
-  if (wide?.matches) open.value = false
+const state = useContinuumState()
+const act = computed(() => ACTS[state.activeActIndex] ?? ACTS[0]!)
+
+const open = ref(false)
+const condensed = ref(false)
+const isMac = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform)
+const shortcut = isMac ? '⌘K' : 'Ctrl K'
+
+const timeFormat = new Intl.DateTimeFormat('en-GB', { timeZone: PROFILE.timeZone, hour: '2-digit', minute: '2-digit', hourCycle: 'h23' })
+const time = ref(timeFormat.format(new Date()))
+
+const pill = ref<HTMLElement | null>(null)
+const list = ref<HTMLElement | null>(null)
+const ring = ref<SVGCircleElement | null>(null)
+const marker = ref({ x: 0, width: 0 })
+
+let pending = 0
+let sinceClock = 0
+let unregister: (() => void) | null = null
+let resizeObserver: ResizeObserver | null = null
+
+/** offsets are layout values, so the magnetic translate on a button does not move the marker */
+function place() {
+  const item = list.value?.querySelectorAll<HTMLElement>('li')[state.activeActIndex]
+  if (item) marker.value = { x: item.offsetLeft, width: item.offsetWidth }
+}
+watch(() => state.activeActIndex, () => { void nextTick(place) })
+
+function frame(_time: number, deltaMs: number) {
+  condensed.value = state.rawScrollY > 48
+  ring.value?.setAttribute('stroke-dashoffset', (1 - state.scrollProgress).toFixed(4))
+  sinceClock += deltaMs
+  if (sinceClock >= 1000) {
+    sinceClock = 0
+    time.value = timeFormat.format(new Date())
+  }
 }
 
-function jumpFromSheet(id: ActId) {
+function sheen(event: PointerEvent) {
+  const el = pill.value
+  if (!el) return
+  const rect = el.getBoundingClientRect()
+  el.style.setProperty('--sheen-x', `${(event.clientX - rect.left).toFixed(0)}px`)
+  el.style.setProperty('--sheen-y', `${(event.clientY - rect.top).toFixed(0)}px`)
+}
+
+function onShortcut(event: KeyboardEvent) {
+  if ((event.metaKey || event.ctrlKey) && !event.altKey && event.key.toLowerCase() === 'k') {
+    event.preventDefault()
+    open.value = !open.value
+  }
+}
+
+const rows = (root: EventTarget | null) =>
+  Array.from((root as HTMLElement | null)?.querySelectorAll<HTMLElement>('[data-row]') ?? [])
+
+function onOpenFocus(event: Event) {
+  event.preventDefault()
+  rows(event.target)[state.activeActIndex]?.focus()
+}
+
+function onRowKeys(event: KeyboardEvent) {
+  const items = rows(event.currentTarget)
+  const at = items.indexOf(document.activeElement as HTMLElement)
+  const next = event.key === 'ArrowDown' ? at + 1
+    : event.key === 'ArrowUp' ? (at < 0 ? items.length - 1 : at - 1)
+    : event.key === 'Home' ? 0
+    : event.key === 'End' ? items.length - 1
+    : null
+  if (next === null) return
+  event.preventDefault()
+  items[(next + items.length) % items.length]?.focus()
+}
+
+function jump(id: ActId) {
   open.value = false
   // let the dialog release its scroll lock before travelling
   pending = window.setTimeout(() => scrollToAct(id), 60)
 }
 
 onMounted(() => {
-  wide = window.matchMedia('(min-width: 64rem)')
-  wide.addEventListener('change', closeWhenWide)
+  unregister = registerTickerCallback(frame)
+  window.addEventListener('keydown', onShortcut)
+  resizeObserver = new ResizeObserver(place)
+  if (list.value) resizeObserver.observe(list.value)
+  void document.fonts?.ready.then(place)
 })
 onUnmounted(() => {
-  wide?.removeEventListener('change', closeWhenWide)
+  unregister?.()
+  resizeObserver?.disconnect()
+  window.removeEventListener('keydown', onShortcut)
   window.clearTimeout(pending)
 })
 </script>
 
 <template>
-  <header class="fixed inset-x-0 top-0 z-40 px-3 pt-3 pl-9 lg:px-6 lg:pl-16">
-    <div class="bar flex h-14 items-center justify-between gap-3 px-3 lg:px-4">
-      <div class="flex items-center gap-2">
-        <span class="avatar proximity-card" data-proximity role="img" aria-label="Aaliyan, social / GitHub signature" title="Aaliyan — social / GitHub signature">
-          <img :src="CAT_AVATARS.pfp" alt="" width="30" height="30" draggable="false" />
-          <img :src="CAT_AVATARS.github" alt="" width="30" height="30" draggable="false" class="alt" />
-        </span>
-        <button type="button" class="wordmark tactile font-display" :aria-label="PROFILE.fullName" @click="scrollToAct('hero')">
-          <RippleHeading tag="span" :text="PROFILE.fullName" :radius="100" />
+  <header class="pointer-events-none fixed inset-x-0 top-0 z-40 flex justify-center px-3 pt-3">
+    <DialogRoot v-model:open="open">
+      <div ref="pill" class="island pointer-events-auto flex w-full items-center justify-between gap-2" :class="{ 'is-condensed': condensed }" @pointermove="sheen">
+        <button type="button" class="badge tactile flex items-center gap-2" :aria-label="`${PROFILE.fullName}, act ${act.roman} of VII. Back to top`" @click="scrollToAct('hero')">
+          <span class="relative grid size-11 place-items-center">
+            <svg class="absolute inset-0 size-full -rotate-90" viewBox="0 0 44 44" aria-hidden="true">
+              <circle cx="22" cy="22" r="20" fill="none" stroke="var(--ds-border)" stroke-width="2" />
+              <circle ref="ring" cx="22" cy="22" r="20" fill="none" stroke="var(--ds-accent)" stroke-width="2" pathLength="1" stroke-dasharray="1" stroke-dashoffset="1" />
+            </svg>
+            <img :src="CAT_AVATARS.pfp" alt="" width="32" height="32" draggable="false" class="size-8 rounded-full object-cover" />
+          </span>
+          <span class="numeral data-text" aria-hidden="true">{{ act.roman }}</span>
         </button>
+
+        <nav aria-label="Sections" class="hidden lg:block">
+          <ul ref="list" class="relative flex items-center">
+            <span class="marker absolute left-0" aria-hidden="true" :style="{ width: `${marker.width}px`, transform: `translateX(${marker.x}px)` }" />
+            <li v-for="(item, i) in ACTS" :key="item.id">
+              <button
+                v-magnetic
+                type="button"
+                class="link tactile"
+                :class="{ 'is-active': state.activeActIndex === i }"
+                :aria-current="state.activeActIndex === i ? 'location' : undefined"
+                :aria-label="item.label"
+                @click="scrollToAct(item.id)"
+              >
+                <span class="roll" aria-hidden="true">
+                  <span>{{ item.label }}</span>
+                  <span>{{ item.label }}</span>
+                </span>
+              </button>
+            </li>
+          </ul>
+        </nav>
+
+        <div class="flex items-center gap-3">
+          <span class="data-text text-muted whitespace-nowrap" :title="PROFILE.timeZoneLabel">
+            <time class="text-ink">{{ time }}</time> PKT
+          </span>
+          <span class="availability data-text text-muted" :title="PROFILE.availability">Open to work</span>
+          <DialogTrigger class="trigger tactile" aria-keyshortcuts="Control+K Meta+K">
+            <span class="lg:hidden">Menu</span>
+            <span class="hidden lg:inline">Index</span>
+            <kbd class="data-text text-muted hidden lg:inline">{{ shortcut }}</kbd>
+          </DialogTrigger>
+        </div>
       </div>
 
-      <nav aria-label="Sections" class="hidden lg:block">
-        <ul class="flex items-center">
-          <li v-for="(act, i) in ACTS" :key="act.id">
-            <button
-              v-magnetic
-              type="button"
-              class="link tactile"
-              :class="{ 'is-active': state.activeActIndex === i }"
-              :aria-current="state.activeActIndex === i ? 'location' : undefined"
-              @click="scrollToAct(act.id)"
-            >
-              {{ act.label }}
-            </button>
-          </li>
-        </ul>
-      </nav>
-
-      <div class="flex items-center gap-2">
-        <button v-magnetic type="button" class="cta proximity-card" data-proximity @click="scrollToAct('contact')">Contact</button>
-
-        <DialogRoot v-model:open="open">
-          <DialogTrigger class="menu tactile lg:hidden">Menu</DialogTrigger>
-          <DialogPortal>
-            <DialogOverlay class="overlay fixed inset-0 z-50" />
-            <DialogContent class="sheet fixed inset-x-0 top-0 z-50 max-h-dvh overflow-y-auto p-5" data-lenis-prevent :aria-describedby="undefined">
-              <div class="flex items-center justify-between">
-                <DialogTitle class="font-display text-lg">Sections</DialogTitle>
-                <DialogClose class="menu tactile">Close</DialogClose>
-              </div>
-              <ul class="mt-4">
-                <li v-for="(act, i) in ACTS" :key="act.id" class="border-t border-line">
-                  <button
-                    type="button"
-                    class="row tactile"
-                    :class="{ 'is-active': state.activeActIndex === i }"
-                    :aria-current="state.activeActIndex === i ? 'location' : undefined"
-                    @click="jumpFromSheet(act.id)"
-                  >
-                    <span>{{ act.label }}</span>
-                    <span class="data-text text-muted">{{ act.roman }}</span>
-                  </button>
-                </li>
-              </ul>
-            </DialogContent>
-          </DialogPortal>
-        </DialogRoot>
-      </div>
-    </div>
+      <DialogPortal>
+        <DialogOverlay class="overlay fixed inset-0 z-50" />
+        <DialogContent class="palette fixed z-50 overflow-y-auto" data-lenis-prevent :aria-describedby="undefined" @open-auto-focus="onOpenFocus" @keydown="onRowKeys">
+          <div class="flex items-center justify-between gap-4">
+            <DialogTitle class="font-display text-lg">Quick jump</DialogTitle>
+            <DialogClose class="trigger tactile">Close</DialogClose>
+          </div>
+          <ul class="mt-3" aria-label="Sections">
+            <li v-for="(item, i) in ACTS" :key="item.id">
+              <button
+                type="button"
+                data-row
+                class="row tactile"
+                :class="{ 'is-active': state.activeActIndex === i }"
+                :aria-current="state.activeActIndex === i ? 'location' : undefined"
+                @click="jump(item.id)"
+              >
+                <span>{{ item.label }}</span>
+                <span class="data-text text-muted">{{ item.roman }}</span>
+              </button>
+            </li>
+          </ul>
+          <ul class="mt-3 border-t border-line pt-3" aria-label="Direct links">
+            <li v-for="link in links" :key="link.label">
+              <a data-row class="row tactile" :href="link.href" :target="link.href.startsWith('http') ? '_blank' : undefined" rel="noopener noreferrer">
+                <span>{{ link.label }}</span>
+                <span class="data-text text-muted truncate">{{ link.hint }}</span>
+              </a>
+            </li>
+          </ul>
+        </DialogContent>
+      </DialogPortal>
+    </DialogRoot>
   </header>
 </template>
 
 <style scoped>
-.bar,
-.sheet {
-  background: color-mix(in srgb, var(--ds-surface) 72%, transparent);
-  border: 1px solid var(--ds-border);
-  border-radius: 2px;
-  backdrop-filter: blur(12px);
-  -webkit-backdrop-filter: blur(12px);
-}
-.sheet { background: color-mix(in srgb, var(--ds-surface) 94%, transparent); }
-.overlay { background: color-mix(in srgb, var(--ds-surface) 60%, transparent); }
-
-.avatar {
-  display: block;
-  width: 30px;
-  height: 30px;
-  flex: none;
-  border-radius: 6px;
-}
-.avatar img {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-  border-radius: inherit;
-  transition: opacity 180ms steps(4), scale 180ms steps(3);
-}
-.avatar .alt { opacity: 0; scale: 1.14; }
-.avatar:hover img { scale: 1.08; }
-.avatar:hover .alt { opacity: 1; scale: 1; }
-
-.wordmark {
-  min-height: 2.75rem;
-  white-space: nowrap;
-  font-size: 1.15rem;
-  color: var(--ds-text);
-}
-
-.link {
+.island {
+  --sheen-x: 50%;
+  --sheen-y: 0px;
   position: relative;
-  min-height: 2.75rem;
-  padding: 0 0.7rem;
-  font-size: 0.875rem;
-  white-space: nowrap;
-  color: var(--ds-text-muted);
-  transition: color 180ms var(--ease-out-quint), filter 180ms var(--ease-out-quint), translate 320ms var(--ease-out-quint), scale 160ms var(--ease-out-quint);
+  max-width: 76rem;
+  min-height: 4rem;
+  padding: 0.5rem 0.6rem;
+  border: 1px solid color-mix(in srgb, var(--ds-text) 12%, transparent);
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--ds-surface-elevated) 62%, transparent);
+  backdrop-filter: blur(18px) saturate(140%);
+  -webkit-backdrop-filter: blur(18px) saturate(140%);
+  box-shadow: 0 10px 30px color-mix(in srgb, var(--ds-surface) 60%, transparent);
+  transition:
+    max-width 520ms var(--ease-out-quint),
+    min-height 520ms var(--ease-out-quint),
+    padding 520ms var(--ease-out-quint),
+    background-color 320ms var(--ease-out-quint);
 }
-.link::after {
+.island.is-condensed {
+  min-height: 3.5rem;
+  padding: 0.3rem 0.4rem;
+  background: color-mix(in srgb, var(--ds-surface) 80%, transparent);
+}
+@media (min-width: 64rem) {
+  .island.is-condensed { max-width: 63rem; }
+}
+/* specular hairline that follows the cursor */
+.island::after {
   content: '';
   position: absolute;
-  inset: auto 0.7rem 0.4rem;
-  height: 2px;
-  background: var(--ds-accent);
-  transform: scaleX(0);
-  transform-origin: left;
-  transition: transform 320ms var(--ease-out-quint);
+  inset: -1px;
+  border-radius: inherit;
+  padding: 1px;
+  background: radial-gradient(180px circle at var(--sheen-x) var(--sheen-y), color-mix(in srgb, var(--ds-text) 75%, transparent), transparent 70%);
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor;
+  mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 240ms var(--ease-out-quint);
+}
+.island:hover::after { opacity: 1; }
+
+.badge { min-height: 2.75rem; padding-right: 0.4rem; border-radius: 999px; }
+.numeral { min-width: 2.2em; text-align: left; color: var(--ds-text); }
+
+.marker {
+  top: 0.25rem;
+  bottom: 0.25rem;
+  border-radius: 999px;
+  border: 1px solid color-mix(in srgb, var(--ds-accent) 70%, transparent);
+  background: color-mix(in srgb, var(--ds-accent) 16%, transparent);
+  transition: transform 520ms var(--ease-out-quint), width 520ms var(--ease-out-quint);
+}
+.link {
+  position: relative;
+  display: grid;
+  place-items: center;
+  min-height: 2.75rem;
+  padding: 0 0.7rem;
+  border-radius: 999px;
+  font-size: 0.85rem;
+  white-space: nowrap;
+  color: var(--ds-text-muted);
+  transition: color 180ms var(--ease-out-quint), translate 320ms var(--ease-out-quint), scale 160ms var(--ease-out-quint);
 }
 .link:hover,
 .link.is-active { color: var(--ds-text); }
-.link:hover { filter: brightness(1.2); }
-.link.is-active::after { transform: scaleX(1); }
+.roll { display: block; height: 1.4em; line-height: 1.4; overflow: clip; }
+.roll > span { display: block; transition: transform 360ms var(--ease-out-quint); }
+.link:hover .roll > span,
+.link:focus-visible .roll > span { transform: translateY(-100%); }
 
-.cta,
-.menu {
-  min-height: 2.5rem;
+.availability { display: none; white-space: nowrap; }
+.availability::before {
+  content: '';
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  margin-right: 0.45rem;
+  border-radius: 50%;
+  background: var(--ds-particle-gold);
+  vertical-align: middle;
+}
+@media (min-width: 80rem) {
+  .availability { display: inline; }
+}
+@media (min-width: 64rem) and (max-width: 71.9375rem) {
+  .link { padding: 0 0.45rem; }
+  .island time, .island span:has(> time) { display: none; }
+}
+
+.trigger {
+  display: inline-flex;
+  min-height: 2.75rem;
+  align-items: center;
+  gap: 0.5rem;
   padding: 0 0.9rem;
-  border-radius: 2px;
-  font-size: 0.875rem;
+  border: 1px solid var(--ds-text-muted);
+  border-radius: 999px;
+  font-size: 0.85rem;
   font-weight: 600;
+  white-space: nowrap;
+  color: var(--ds-text);
 }
-.cta {
-  background: var(--ds-accent);
-  color: var(--ds-on-accent);
-  transition: translate 320ms var(--ease-out-quint), scale 160ms var(--ease-out-quint), border-color 180ms var(--ease-out-quint);
+.trigger:hover { border-color: var(--ds-accent); }
+
+.overlay {
+  background: color-mix(in srgb, var(--ds-surface) 62%, transparent);
+  backdrop-filter: blur(6px);
+  -webkit-backdrop-filter: blur(6px);
 }
-.cta:active { scale: 0.97; }
-@media (max-width: 40rem) {
-  .wordmark { font-size: 0.95rem; }
-  .cta, .menu { padding: 0 0.6rem; }
+.palette {
+  top: 0.75rem;
+  left: 0.75rem;
+  right: 0.75rem;
+  max-height: calc(100dvh - 1.5rem);
+  padding: 1rem;
+  border: 1px solid color-mix(in srgb, var(--ds-text) 14%, transparent);
+  border-radius: 20px;
+  background: color-mix(in srgb, var(--ds-surface-elevated) 88%, transparent);
+  backdrop-filter: blur(18px) saturate(140%);
+  -webkit-backdrop-filter: blur(18px) saturate(140%);
 }
-.menu { border: 1px solid var(--ds-text-muted); color: var(--ds-text); }
+.palette[data-state='open'] { animation: drop 320ms var(--ease-out-quint); }
+@keyframes drop {
+  from { opacity: 0; translate: 0 -0.75rem; }
+}
+@media (min-width: 64rem) {
+  .palette { top: 12dvh; left: 0; right: 0; width: 32rem; max-height: 80dvh; margin-inline: auto; }
+}
 
 .row {
   display: flex;
   width: 100%;
-  min-height: 3.25rem;
+  min-height: 2.75rem;
   align-items: center;
   justify-content: space-between;
+  gap: 1rem;
+  padding: 0 0.75rem;
+  border-radius: 10px;
   color: var(--ds-text);
 }
+.row:hover,
+.row:focus-visible { background: var(--ds-surface-interactive); }
 .row.is-active { color: var(--ds-accent); }
-
-/* keeps passing text from showing above the floating bar */
-header::before {
-  content: '';
-  position: absolute;
-  inset: 0 0 -0.5rem;
-  z-index: -1;
-  pointer-events: none;
-  background: linear-gradient(var(--ds-surface) 60%, transparent);
-}
 </style>
