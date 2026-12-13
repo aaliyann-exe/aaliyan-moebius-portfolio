@@ -1,12 +1,31 @@
 import {
   AmbientLight, CanvasTexture, DirectionalLight, LinearFilter, MathUtils, Mesh,
-  PerspectiveCamera, PointLight, Scene, SRGBColorSpace, Vector3, WebGLRenderer,
+  PerspectiveCamera, PointLight, Raycaster, Scene, SRGBColorSpace, Vector2, Vector3, WebGLRenderer,
   type Material, type Texture,
 } from 'three'
-import { PORTRAITS, PROFILE } from '@/data/portfolio'
+import { ACTS, PORTRAITS, PROFILE } from '@/data/portfolio'
 import { makeThinkPad, screenHeight, screenWidth } from './ThinkPadT16Model'
 
 const { degToRad, lerp, smoothstep } = MathUtils
+
+const TAU = Math.PI * 2
+const pkt = new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Karachi', hour: '2-digit', minute: '2-digit', second: '2-digit' })
+
+function sprite(rgb: string) {
+  const dot = document.createElement('canvas')
+  dot.width = dot.height = 24
+  const ink = dot.getContext('2d')!
+  const fade = ink.createRadialGradient(12, 12, 0, 12, 12, 12)
+  fade.addColorStop(0, `rgba(${rgb},1)`)
+  fade.addColorStop(0.22, `rgba(${rgb},0.8)`)
+  fade.addColorStop(1, `rgba(${rgb},0)`)
+  ink.fillStyle = fade
+  ink.fillRect(0, 0, 24, 24)
+  return dot
+}
+
+// Deterministic hash in 0..1, so the nebula is identical on every visit.
+const noise = (n: number) => { const x = Math.sin(n * 127.1) * 43758.5453; return x - Math.floor(x) }
 
 function heroDisplay() {
   const canvas = document.createElement('canvas')
@@ -20,86 +39,233 @@ function heroDisplay() {
   map.minFilter = LinearFilter
   map.generateMipmaps = false
   const portrait = new Image()
+  const torso = document.createElement('canvas')
+  const gold = sprite('229,192,123'), vermilion = sprite('255,106,69')
+  const stars = Array.from({ length: 620 }, (_, i) => ({
+    radius: 0.06 + Math.pow(noise(i + 1), 0.7), angle: noise(i + 2.3) * TAU,
+    lift: (noise(i + 4.7) - 0.5) * 90, size: i % 23 ? 2.5 + noise(i + 7.1) * 5 : 13,
+    speed: 0.012 + noise(i + 9.9) * 0.03, alpha: 0.2 + noise(i + 11.3) * 0.6,
+  }))
   let dirty = true
   let alive = true
   let lastFrame = -Infinity
-  const font = getComputedStyle(document.documentElement).getPropertyValue('--ds-font-display').trim() || 'Georgia, serif'
-  portrait.onload = () => { dirty = true }
-  portrait.src = PORTRAITS.standing.webp
+  let typed = ''
+  let status = ''
+  let lit = -Infinity
+  let now = 0
+  // Visible part of the canvas once the panel covers the viewport.
+  const view = { x: 0, y: 0, w: 1280, h: 800 }
+  const rootStyle = getComputedStyle(document.documentElement)
+  const font = rootStyle.getPropertyValue('--ds-font-display').trim() || 'Georgia, serif'
+  portrait.onload = () => {
+    // Upper torso only, dissolving into the void at the bottom edge.
+    const crop = portrait.naturalHeight * 0.52
+    torso.width = 600
+    torso.height = Math.round(600 * crop / portrait.naturalWidth)
+    const pen = torso.getContext('2d')!
+    pen.drawImage(portrait, 0, 0, portrait.naturalWidth, crop, 0, 0, torso.width, torso.height)
+    pen.globalCompositeOperation = 'destination-in'
+    const fade = pen.createLinearGradient(0, 0, 0, torso.height)
+    fade.addColorStop(0.62, '#000')
+    fade.addColorStop(1, '#0000')
+    pen.fillStyle = fade
+    pen.fillRect(0, 0, torso.width, torso.height)
+    dirty = true
+  }
+  portrait.src = PORTRAITS.standing.png
   void document.fonts.ready.then(() => { if (alive) dirty = true })
 
   function drawArtwork() {
     ink.clearRect(0, 0, 1280, 800)
     const hero = document.querySelector<HTMLElement>('[data-loop-clone] > :first-child')
     const frame = hero?.getBoundingClientRect()
-    const scale = frame?.width && frame.height ? Math.min(1280/frame.width, 800/frame.height) : 1
-    const dx = (1280 - (frame?.width ?? 1280)*scale)/2
-    const dy = (800 - (frame?.height ?? 800)*scale)/2
-    const left = (x: number) => dx + (x - (frame?.left ?? 0))*scale
-    const top = (y: number) => dy + (y - (frame?.top ?? 0))*scale
-    const glow = ink.createRadialGradient(923, 445, 12, 923, 445, 340)
-    glow.addColorStop(0, '#ff6a4521')
+    const fw = frame?.width || innerWidth, fh = frame?.height || innerHeight
+    const scale = Math.min(1280 / fw, 800 / fh)
+    view.w = fw * scale
+    view.h = fh * scale
+    view.x = (1280 - view.w) / 2
+    view.y = (800 - view.h) / 2
+    const left = (x: number) => view.x + (x - (frame?.left ?? 0)) * scale
+    const top = (y: number) => view.y + (y - (frame?.top ?? 0)) * scale
+
+    const figureX = view.x + view.w * (view.w > 700 ? 0.76 : 0.72)
+    const glow = ink.createRadialGradient(figureX, view.y + view.h * 0.55, 12, figureX, view.y + view.h * 0.55, 360)
+    glow.addColorStop(0, '#ff6a4533')
+    glow.addColorStop(0.55, '#e5c07b10')
     glow.addColorStop(1, '#e5c07b00')
     ink.fillStyle = glow
-    ink.fillRect(572, 96, 700, 704)
-    if (portrait.complete && portrait.naturalWidth) {
-      const box = hero?.querySelector('picture img')?.getBoundingClientRect()
-      const ratio = portrait.naturalWidth / portrait.naturalHeight
-      const height = box ? Math.min(box.height, box.width / ratio) * scale : 702
-      const width = height * ratio
-      ink.drawImage(portrait, (box ? left(box.left + box.width/2) : 960) - width/2,
-        (box ? top(box.bottom) : 800) - height, width, height)
+    ink.fillRect(0, 0, 1280, 800)
+    if (torso.width && portrait.complete && portrait.naturalWidth) {
+      const height = view.h * 0.86
+      const width = height * torso.width / torso.height
+      ink.shadowColor = '#ff6a4566'
+      ink.shadowBlur = 24
+      ink.drawImage(torso, figureX - width / 2, view.y + view.h - height, width, height)
+      ink.shadowBlur = 0
     }
+
     ink.fillStyle = '#f3f1ec'
     // Measure the live opening once per layout/font change, including each wrapped word.
     const titleWords = hero?.querySelectorAll<HTMLElement>('.glyph-word')
     if (titleWords?.length) {
       for (const word of titleWords) {
         const box = word.getBoundingClientRect(), style = getComputedStyle(word)
-        const size = parseFloat(style.fontSize)*scale
-        const label = word.textContent?.trim().toUpperCase() ?? ''
+        const size = parseFloat(style.fontSize) * scale
         ink.font = `${style.fontWeight} ${size}px ${style.fontFamily}`
-        ink.letterSpacing = `${(parseFloat(style.letterSpacing) || 0)*scale}px`
-        ink.fillText(label, left(box.left), top(box.top + box.height/2) + size*0.34, box.width*scale)
+        ink.letterSpacing = `${(parseFloat(style.letterSpacing) || 0) * scale}px`
+        ink.fillText(word.textContent?.trim().toUpperCase() ?? '', left(box.left), top(box.top + box.height / 2) + size * 0.34, box.width * scale)
       }
     } else {
       ink.font = `420 132px ${font}`
-      PROFILE.fullName.toUpperCase().split(' ').forEach((word, i) => ink.fillText(word, 68, 202+i*134))
+      PROFILE.fullName.toUpperCase().split(' ').forEach((word, i) => ink.fillText(word, view.x + 80, view.y + 202 + i * 128))
     }
     ink.letterSpacing = '0px'
-    const copy = [PROFILE.headline, PROFILE.standing, PROFILE.role]
-    const lines = hero ? Array.from(hero.querySelectorAll('p')) : []
-    copy.forEach((line, i) => {
-      const el = lines.find(item => item.textContent?.trim() === line)
+
+    const paragraphs = hero ? Array.from(hero.querySelectorAll('p')) : []
+    let barTop = Infinity, barBottom = -Infinity, barLeft = 0
+    ;[PROFILE.headline, PROFILE.standing, PROFILE.role].forEach((line, i) => {
+      const el = paragraphs.find(item => item.textContent?.trim() === line)
       const box = el?.getBoundingClientRect(), style = el && getComputedStyle(el)
-      const size = style ? parseFloat(style.fontSize)*scale : i ? 15 : 26
+      const size = style ? parseFloat(style.fontSize) * scale : i ? 15 : 24
+      const x = box ? left(box.left) : view.x + 80
+      const y = box ? top(box.top) : view.y + view.h - 190 + i * 30
+      const height = box ? box.height * scale : size * 1.4
       ink.font = `${size}px ${style?.fontFamily ?? (i ? 'sans-serif' : font)}`
-      ink.fillStyle = style?.color ?? '#f3f1ec'
-      ink.fillText(line, box ? left(box.left) : 70, box ? top(box.top+box.height/2)+size*0.34 : 709+i*29)
+      ink.fillStyle = style?.color ?? (i === 2 ? '#9a989e' : '#f3f1ec')
+      // Wrap inside the measured box, as the DOM paragraph does.
+      const limit = box ? box.width * scale + 1 : 480
+      const leading = style ? (parseFloat(style.lineHeight) * scale || size * 1.45) : size * 1.45
+      let row = '', baseline = y + leading / 2 + size * 0.34
+      for (const word of line.split(' ')) {
+        const next = row ? `${row} ${word}` : word
+        if (row && ink.measureText(next).width > limit) {
+          ink.fillText(row, x, baseline)
+          row = word
+          baseline += leading
+        } else row = next
+      }
+      ink.fillText(row, x, baseline)
+      barTop = Math.min(barTop, y)
+      barBottom = Math.max(barBottom, y + height)
+      barLeft = x - 14
     })
-    ink.fillStyle = '#57504a'
-    ink.fillRect(68, 54, 1144, 1)
+    ink.fillStyle = '#ff6a45'
+    ink.fillRect(barLeft, barTop + 3, 2, barBottom - barTop - 6)
+
+    const buttons = hero ? Array.from(hero.querySelectorAll<HTMLElement>('.cta')) : []
+    const ctas = buttons.length ? buttons.map(el => {
+      const box = el.getBoundingClientRect()
+      return { text: el.textContent?.trim() ?? '', x: left(box.left), y: top(box.top), w: box.width * scale, h: box.height * scale }
+    }) : [{ text: 'Explore Work', x: view.x + 470, y: view.y + view.h - 140, w: 140, h: 44 }]
+    ctas.forEach((cta, i) => {
+      ink.beginPath()
+      ink.roundRect(cta.x, cta.y, cta.w, cta.h, 2)
+      ink.fillStyle = i ? '#111115cc' : '#ff6a45'
+      ink.fill()
+      ink.fillStyle = i ? '#f3f1ec' : '#08080a'
+      ink.font = `600 ${15 * scale}px ${getComputedStyle(document.body).fontFamily}`
+      ink.textAlign = 'center'
+      ink.fillText(cta.text, cta.x + cta.w / 2, cta.y + cta.h / 2 + 5 * scale)
+      ink.textAlign = 'left'
+    })
     dirty = false
   }
-  function tick(time: number) {
-    if (!dirty && time >= lastFrame && time - lastFrame < 1/15) return
+
+  function drawStars(time: number) {
+    const cx = view.x + view.w * 0.66, cy = view.y + view.h * 0.48
+    ctx.globalCompositeOperation = 'lighter'
+    stars.forEach((star, i) => {
+      const angle = star.angle + time * star.speed
+      const x = cx + Math.cos(angle) * star.radius * view.w * 0.46
+      const y = cy + Math.sin(angle) * star.radius * view.h * 0.34 + (x - cx) * 0.17 + star.lift
+      ctx.globalAlpha = star.alpha * (0.8 + 0.2 * Math.sin(time * 1.4 + i))
+      ctx.drawImage(i % 3 ? vermilion : gold, x - star.size / 2, y - star.size / 2, star.size, star.size)
+    })
+    ctx.globalAlpha = 1
+    ctx.globalCompositeOperation = 'source-over'
+  }
+
+  function drawChrome(time: number) {
+    // Signal spine with its travelling pulse.
+    const spine = view.x + 30
+    ctx.fillStyle = '#f3f1ec1f'
+    ctx.fillRect(spine, view.y, 1, view.h)
+    const pulse = view.y + 20 + (time * 46 % (view.h - 40))
+    ctx.drawImage(vermilion, spine - 9, pulse - 9, 18, 18)
+
+    const x = view.x + 56, y = view.y + 14, w = view.w - 80
+    ctx.beginPath()
+    ctx.roundRect(x, y, w, 46, 23)
+    ctx.fillStyle = '#111115c7'
+    ctx.fill()
+    ctx.strokeStyle = '#f3f1ec24'
+    ctx.stroke()
+    ctx.textBaseline = 'middle'
+    ctx.fillStyle = '#f3f1ec'
+    ctx.font = `600 17px ${font}`
+    ctx.fillText(PROFILE.shortName.toUpperCase(), x + 22, y + 24)
+    ctx.textAlign = 'right'
+    ctx.font = '13px ui-monospace, Consolas, monospace'
+    ctx.fillStyle = '#9a989e'
+    ctx.fillText(`${pkt.format(new Date())} PKT`, x + w - 22, y + 24)
+    ctx.textAlign = 'left'
+    if (w > 760) {
+      ctx.font = `13px ${getComputedStyle(document.body).fontFamily}`
+      const widths = ACTS.map(act => ctx.measureText(act.label).width)
+      let at = x + (w - widths.reduce((sum, width) => sum + width + 26, -26)) / 2
+      ACTS.forEach((act, i) => {
+        ctx.fillStyle = i ? '#9a989e' : '#f3f1ec'
+        ctx.fillText(act.label, at, y + 24)
+        if (!i) { ctx.fillStyle = '#ff6a45'; ctx.fillRect(at, y + 35, widths[i], 2) }
+        at += widths[i] + 26
+      })
+    }
+
+    // Terminal echo line: quiet until the deck is used.
+    const heat = Math.max(0, 1 - (time - lit) / 2.4)
+    const line = view.y + view.h - 24
+    ctx.fillStyle = `rgba(255,106,69,${0.12 + heat * 0.7})`
+    ctx.fillRect(x, line - 17, Math.min(560, w), 1)
+    ctx.font = '15px ui-monospace, Consolas, monospace'
+    ctx.fillStyle = heat > 0 || typed ? '#e5c07b' : '#9a989e99'
+    const caret = Math.floor(time * 2) % 2 ? '' : '▍'
+    const text = typed ? `> ${typed.slice(-48)}${caret}` : status || `> click the keys ${caret}`
+    ctx.fillText(text, x, line)
+    ctx.textBaseline = 'alphabetic'
+  }
+
+  /** `live` is false while the lid is shut: the panel is black, so nothing needs uploading. */
+  function tick(time: number, live: boolean) {
+    now = time
+    if (!dirty && (!live || (time >= lastFrame && time - lastFrame < 1 / 24))) return
     lastFrame = time
     if (dirty) drawArtwork()
     ctx.fillStyle = '#08080a'
     ctx.fillRect(0, 0, 1280, 800)
-    for (let i = 0; i < 164; i++) {
-      const angle = i * 2.39996 + time * 0.012
-      const radius = 64 + (i * 93 % 350)
-      const x = 849 + Math.cos(angle) * radius * 1.68
-      const y = 414 + Math.sin(angle) * radius * 0.64 + (x-849)*0.16
-      ctx.fillStyle = i % 3 ? '#ff6a4547' : '#e5c07b75'
-      ctx.fillRect(x, y, i % 5 ? 1.5 : 2.5, 1.5)
-    }
+    drawStars(time)
     ctx.drawImage(artwork, 0, 0)
+    drawChrome(time)
     map.needsUpdate = true
   }
-  tick(0)
-  return { map, tick, resize() { dirty = true }, dispose() { alive = false; portrait.onload = null; map.dispose() } }
+
+  function type(label: string) {
+    status = ''
+    if (label === 'Back') typed = typed.slice(0, -1)
+    else if (label === 'Esc') typed = ''
+    else if (label === 'Enter' || label === 'Ent') {
+      const said = typed.trim()
+      status = said ? `> ${said.slice(-32)} · received` : '> ready'
+      typed = ''
+    } else if (label === 'Space') typed += ' '
+    else if (label.length === 1 && !'❖↑↓←→'.includes(label)) typed += label === '’' ? "'" : label.toLowerCase()
+    else status = typed ? '' : `> ${label}`
+    typed = typed.slice(-64)
+    lit = now
+    lastFrame = -Infinity
+  }
+
+  tick(0, true)
+  return { map, tick, type, resize() { dirty = true }, dispose() { alive = false; portrait.onload = null; map.dispose() } }
 }
 
 export class ThinkPadT16Scene {
@@ -115,6 +281,9 @@ export class ThinkPadT16Scene {
   private readonly target = new Vector3()
   private tiltX = 0
   private tiltY = 0
+  private readonly ray = new Raycaster()
+  private readonly ndc = new Vector2()
+  private typable = false
 
   constructor(private readonly canvas: HTMLCanvasElement, context: WebGL2RenderingContext) {
     this.renderer = new WebGLRenderer({ canvas, context, alpha: true, antialias: true })
@@ -140,6 +309,28 @@ export class ThinkPadT16Scene {
     this.artwork.resize()
   }
 
+  /** True while the deck is open enough, and still in frame, to be used. */
+  get interactive() { return this.typable }
+
+  /** Key under the pointer (canvas NDC), or null. */
+  pick(x: number, y: number): number | null {
+    if (!this.typable) return null
+    this.ray.setFromCamera(this.ndc.set(x, y), this.camera)
+    return this.model.keys.hit(this.ray, this.model.lid)
+  }
+
+  hover(key: number | null): string {
+    this.model.keys.hover(key)
+    return key === null ? '' : this.model.keys.label(key)
+  }
+
+  press(key: number): string {
+    const label = this.model.keys.label(key)
+    this.model.keys.press(key)
+    this.artwork.type(label)
+    return label
+  }
+
   render(progress: number, time: number, dt: number, nx: number, ny: number) {
     const opening = smoothstep(progress, 0, 0.32)
     const orbit = smoothstep(progress, 0.32, 0.68)
@@ -150,7 +341,9 @@ export class ThinkPadT16Scene {
     base.updateMatrixWorld(true)
     display.color.setScalar(lerp(0.008, 1, opening))
     backlight.emissiveIntensity = opening * 0.48
-    this.artwork.tick(time)
+    this.artwork.tick(time, opening > 0.02)
+    this.typable = opening > 0.25 && zoom < 0.6
+    this.model.keys.update(dt)
 
     const damp = 1 - Math.exp(-Math.min(dt, 100) * 0.009)
     this.tiltX = lerp(this.tiltX, nx, damp)

@@ -1,7 +1,8 @@
 import {
   BoxGeometry, CanvasTexture, CircleGeometry, CylinderGeometry, Group,
   InstancedMesh, Mesh, MeshBasicMaterial, MeshStandardMaterial, Object3D, PlaneGeometry,
-  SphereGeometry, SRGBColorSpace, type BufferGeometry, type Material,
+  AdditiveBlending, BufferGeometry, Float32BufferAttribute, SphereGeometry, SRGBColorSpace,
+  TextureLoader, type Material, type Raycaster,
 } from 'three'
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
@@ -31,7 +32,10 @@ function decal(parent: Group, canvas: HTMLCanvasElement, x: number, y: number, z
 }
 
 type Key = [string, number, number, number, number]
-function keyboard(base: Group) {
+const nubX = -2.84 + 6.8 * 0.282
+const nubZ = -0.416
+
+function keyboard(base: Group, trackPoint: Group) {
   const keys: Key[] = []
   const pitch = 0.282
   const rows = [
@@ -78,6 +82,11 @@ function keyboard(base: Group) {
   ctx.textAlign = 'center'
   ctx.textBaseline = 'middle'
   ctx.fillStyle = '#e0dcd4'
+  // One legend quad per key in a single geometry, so a legend travels with its cap.
+  const positions: number[] = [], uvs: number[] = [], indices: number[] = []
+  const group = new Group()
+  group.name = 'keysGroup'
+  const objects: Object3D[] = []
   keys.forEach(([label, x, z, w, h], i) => {
     matrix.position.set(x, 0.21, z)
     matrix.scale.set(w, 0.20, h)
@@ -89,10 +98,125 @@ function keyboard(base: Group) {
     sockets.setMatrixAt(i, matrix.matrix)
     ctx.font = `${label.length > 1 ? 17 : 22}px Arial`
     if (label !== 'Space') ctx.fillText(label, (x + 3) * labels.width / 6, (z + 1.55) * labels.height / 1.9)
+    for (const [cx, cz] of [[-1, -1], [-1, 1], [1, 1], [1, -1]]) {
+      const px = x + cx * w / 2, pz = z + cz * h / 2
+      positions.push(px, 0.241, pz)
+      uvs.push((px + 3) / 6, 1 - (pz + 1.55) / 1.9)
+    }
+    const v = i * 4
+    indices.push(v, v + 1, v + 2, v, v + 2, v + 3)
+    const key = new Object3D()
+    key.position.set(x, 0.21, z)
+    key.scale.set(w, 0.20, h)
+    key.userData = { keyLabel: label, baseY: 0.21 }
+    objects.push(key)
   })
-  base.add(caps, sockets)
-  decal(base, labels, 0, 0.241, -0.60, 6, 1.9).rotation.x = -Math.PI / 2
-  return light
+  const legendGeo = new BufferGeometry()
+  legendGeo.setAttribute('position', new Float32BufferAttribute(positions, 3))
+  legendGeo.setAttribute('uv', new Float32BufferAttribute(uvs, 2))
+  legendGeo.setIndex(indices)
+  const map = new CanvasTexture(labels)
+  map.colorSpace = SRGBColorSpace
+  map.anisotropy = 4
+  const legends = new Mesh(legendGeo, new MeshBasicMaterial({
+    map, transparent: true, depthWrite: false, toneMapped: false,
+  }))
+  const glow = new Mesh(new PlaneGeometry(1, 1), new MeshBasicMaterial({
+    color: 0xff6a45, transparent: true, opacity: 0.3, depthWrite: false,
+    blending: AdditiveBlending, toneMapped: false,
+  }))
+  glow.rotation.x = -Math.PI / 2
+  glow.visible = false
+  legends.raycast = () => {}
+  glow.raycast = () => {}
+  const nubIndex = objects.length
+  trackPoint.userData = { keyLabel: 'TrackPoint', baseY: 0 }
+  objects.push(trackPoint)
+  group.add(caps, legends, glow, trackPoint, ...objects.slice(0, nubIndex))
+  base.add(group, sockets)
+
+  const springs = new Map<number, { y: number, v: number }>()
+  let hovered: number | null = null
+  const placeGlow = () => {
+    if (hovered === null) return
+    const drop = springs.get(hovered)?.y ?? 0
+    if (hovered === nubIndex) {
+      glow.position.set(nubX, 0.297 + drop, nubZ)
+      glow.scale.set(0.15, 0.15, 1)
+    } else {
+      const [, x, z, w, h] = keys[hovered]
+      glow.position.set(x, 0.243 + drop, z)
+      glow.scale.set(w * 0.9, h * 0.86, 1)
+    }
+  }
+  const sink = (i: number, y: number) => {
+    const key = objects[i]
+    key.position.y = key.userData.baseY + y
+    if (i === nubIndex) return
+    key.updateMatrix()
+    caps.setMatrixAt(i, key.matrix)
+    caps.instanceMatrix.needsUpdate = true
+    const attr = legendGeo.getAttribute('position')
+    for (let v = i * 4; v < i * 4 + 4; v++) attr.setY(v, 0.241 + y)
+    attr.needsUpdate = true
+  }
+  const rig = {
+    group,
+    /** Nearest key under the ray; anything in `blockers` hides the keys behind it. */
+    hit(ray: Raycaster, blockers: Object3D): number | null {
+      const found = ray.intersectObjects([group, blockers], true)[0]
+      if (!found) return null
+      if (found.object === caps) return found.instanceId ?? null
+      return found.object.parent === trackPoint ? nubIndex : null
+    },
+    label: (i: number): string => objects[i].userData.keyLabel,
+    hover(i: number | null) {
+      hovered = i
+      glow.visible = i !== null
+      placeGlow()
+    },
+    press(i: number) { springs.set(i, { y: -0.036, v: 0 }) },
+    update(dtMs: number) {
+      if (!springs.size) return
+      const step = Math.min(dtMs, 48) / 3000
+      for (const [i, s] of springs) {
+        for (let n = 0; n < 3; n++) {
+          s.v += (-520 * s.y - 26 * s.v) * step
+          s.y += s.v * step
+        }
+        const done = Math.abs(s.y) < 0.0004 && Math.abs(s.v) < 0.01
+        sink(i, done ? 0 : s.y)
+        if (done) springs.delete(i)
+      }
+      placeGlow()
+    },
+  }
+  return { light, rig }
+}
+
+// Closed lid as the viewer sees it: u runs left to right, v from the hinge (top) to the front edge.
+// Art turned by PI about X faces up out of the shut lid and reads upright from the front.
+const lidX = (u: number) => (u - 0.5) * 6.14
+const lidY = (v: number) => 0.015 + v * 3.97
+
+function stickers(lid: Group) {
+  const loader = new TextureLoader()
+  const specs = [
+    ['/assets/crumble-red.png', 0.11, 0.12, 0.55, 0.55],
+    ['/assets/crumble-blue.png', 0.11, 0.85, 0.55, 0.55],
+    ['/assets/sticker-frieren.png', 0.52, 0.50, 0.86, 0.86 * 440 / 736],
+  ] as const
+  for (const [url, u, v, w, h] of specs) {
+    const map = loader.load(url)
+    map.colorSpace = SRGBColorSpace
+    map.anisotropy = 4
+    const sticker = part(lid, new PlaneGeometry(w, h), new MeshStandardMaterial({
+      map, color: 0xbdbdbd, transparent: true, depthWrite: false, roughness: 0.48, metalness: 0,
+      polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2,
+    }), lidX(u), lidY(v), -0.066)
+    // No in-plane tilt.
+    sticker.rotation.x = Math.PI
+  }
 }
 
 // Batch rigid hardware by material while keeping the moving lid independent.
@@ -135,7 +259,8 @@ export function makeThinkPad(screenMap: CanvasTexture) {
   slab(base, carbon, 0, 0.105, 0, 6.16, 0.14, 3.98, 0.063)
   slab(base, inset, 0, 0.172, 0.96, 5.89, 0.013, 1.64)
   slab(base, rubber, -0.04, 0.176, -0.66, 5.83, 0.014, 1.69)
-  const backlight = keyboard(base)
+  const trackPoint = new Group()
+  const { light: backlight, rig: keys } = keyboard(base, trackPoint)
   for (const x of [-2.48, 2.48]) {
     const hinge = part(base, new CylinderGeometry(0.115, 0.115, 0.56, 24), titanium, x, 0.19, -1.82)
     hinge.rotation.z = Math.PI / 2
@@ -148,16 +273,15 @@ export function makeThinkPad(screenMap: CanvasTexture) {
     slab(base, shell, x, 0.207, 0.27, 0.70, 0.063, 0.22)
     if (i !== 1) slab(base, accent, x, 0.238, 0.215, 0.61, 0.006, 0.024)
   }
-  const nubX = -2.84 + 6.8 * 0.282
-  const nubZ = -0.416
-  const nub = part(base, new SphereGeometry(0.091, 24, 12), accent, nubX, 0.245, nubZ)
+  const nub = part(trackPoint, new SphereGeometry(0.091, 24, 12), accent, nubX, 0.245, nubZ)
   nub.scale.y = 0.53
   const grain = solid(0xa73221)
   for (let i = 0; i < 26; i++) {
     const r = 0.074 * Math.sqrt(i / 26), a = i * 2.4
-    part(base, new SphereGeometry(0.006, 6, 4), grain, nubX + r * Math.cos(a),
+    part(trackPoint, new SphereGeometry(0.006, 6, 4), grain, nubX + r * Math.cos(a),
       0.245 + 0.049 * Math.sqrt(1 - (r / 0.091) ** 2), nubZ + r * Math.sin(a))
   }
+  batch(trackPoint)
   // Recesses with conductive shells and tongues on the two sidewalls.
   for (const [side, z, length, height] of [[-1,-1.43,0.23,0.076],[-1,-1.03,0.23,0.076],
     [-1,-0.49,0.40,0.105],[-1,0.13,0.36,0.112],[1,0.19,0.36,0.112]]) {
@@ -193,11 +317,12 @@ export function makeThinkPad(screenMap: CanvasTexture) {
   ink.beginPath()
   ink.arc(119, 39, 8, 0, 2*Math.PI)
   ink.fill()
-  const logo = decal(lid, badge, 2.06, 3.36, -0.064, 1.18, 0.277)
-  logo.rotation.set(0, Math.PI, -0.18)
+  const logo = decal(lid, badge, lidX(0.165), lidY(0.29), -0.064, 1.18, 0.277)
+  logo.rotation.set(Math.PI, 0, 0.14)
   const palmLogo = decal(base, badge, 2.28, 0.185, 1.42, 0.86, 0.202)
   palmLogo.rotation.set(-Math.PI/2, 0, 0.14)
+  stickers(lid)
   batch(base)
   batch(lid)
-  return { base, lid, screen, display, backlight }
+  return { base, lid, screen, display, backlight, keys }
 }
