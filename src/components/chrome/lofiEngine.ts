@@ -4,6 +4,13 @@ const FILE_URL = '/audio/lofi.mp3'
 const LOOKAHEAD_S = 1.4
 const TIMER_MS = 120
 
+/** the live player's analyser, for visualizers outside the deck */
+let activeSpectrum: ((out: Uint8Array) => boolean) | null = null
+
+export function readActiveSpectrum(target: Uint8Array): boolean {
+  return activeSpectrum ? activeSpectrum(target) : false
+}
+
 interface Mood {
   bpm: number
   /** MIDI notes, one chord per bar, root first */
@@ -315,6 +322,8 @@ export function createLofiPlayer(hooks: Hooks) {
     return true
   }
 
+  activeSpectrum = getFrequencyData
+
   return {
     async play(index: number, volume: number) {
       wanted = true
@@ -375,6 +384,7 @@ export function createLofiPlayer(hooks: Hooks) {
     destroy() {
       dead = true
       wanted = false
+      if (activeSpectrum === getFrequencyData) activeSpectrum = null
       window.clearTimeout(sleeper)
       window.clearInterval(timer)
       timer = 0

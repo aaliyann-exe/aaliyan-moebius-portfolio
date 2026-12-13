@@ -4,6 +4,8 @@ import { DialogClose, DialogContent, DialogOverlay, DialogPortal, DialogRoot, Di
 import { registerTickerCallback, scrollToAct, useContinuumState } from '@/composables/useMasterTicker'
 import { ACTS, CAT_AVATARS, PROFILE, type ActId } from '@/data/portfolio'
 import { vMagnetic } from './magnetic'
+import MusicVisualizer from '@/components/chrome/MusicVisualizer.vue'
+import { readActiveSpectrum } from '@/components/chrome/lofiEngine'
 
 const links = [
   { label: 'Email', hint: PROFILE.email, href: `mailto:${PROFILE.email}` },
@@ -20,16 +22,12 @@ const condensed = ref(false)
 const isMac = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform)
 const shortcut = isMac ? '⌘K' : 'Ctrl K'
 
-const timeFormat = new Intl.DateTimeFormat('en-GB', { timeZone: PROFILE.timeZone, hour: '2-digit', minute: '2-digit', hourCycle: 'h23' })
-const time = ref(timeFormat.format(new Date()))
-
 const pill = ref<HTMLElement | null>(null)
 const list = ref<HTMLElement | null>(null)
 const ring = ref<SVGCircleElement | null>(null)
 const marker = ref({ x: 0, width: 0 })
 
 let pending = 0
-let sinceClock = 0
 let unregister: (() => void) | null = null
 let resizeObserver: ResizeObserver | null = null
 
@@ -40,14 +38,9 @@ function place() {
 }
 watch(() => state.activeActIndex, () => { void nextTick(place) })
 
-function frame(_time: number, deltaMs: number) {
+function frame() {
   condensed.value = state.rawScrollY > 48
   ring.value?.setAttribute('stroke-dashoffset', (1 - state.scrollProgress).toFixed(4))
-  sinceClock += deltaMs
-  if (sinceClock >= 1000) {
-    sinceClock = 0
-    time.value = timeFormat.format(new Date())
-  }
 }
 
 function sheen(event: PointerEvent) {
@@ -145,10 +138,9 @@ onUnmounted(() => {
         </nav>
 
         <div class="flex items-center gap-3">
-          <span class="data-text text-muted whitespace-nowrap" :title="PROFILE.timeZoneLabel">
-            <time class="text-ink">{{ time }}</time> PKT
-          </span>
-          <span class="availability data-text text-muted" :title="PROFILE.availability">Open to work</span>
+          <div class="header-wave" aria-hidden="true">
+            <MusicVisualizer :read-spectrum="readActiveSpectrum" mode="compact" />
+          </div>
           <DialogTrigger class="trigger tactile" aria-keyshortcuts="Control+K Meta+K">
             <span class="lg:hidden">Menu</span>
             <span class="hidden lg:inline">Index</span>
@@ -268,23 +260,13 @@ onUnmounted(() => {
 .link:hover .roll > span,
 .link:focus-visible .roll > span { transform: translateY(-100%); }
 
-.availability { display: none; white-space: nowrap; }
-.availability::before {
-  content: '';
-  display: inline-block;
-  width: 6px;
-  height: 6px;
-  margin-right: 0.45rem;
-  border-radius: 50%;
-  background: var(--ds-particle-gold);
-  vertical-align: middle;
-}
-@media (min-width: 80rem) {
-  .availability { display: inline; }
+.header-wave { display: flex; width: 4.5rem; align-items: center; }
+.header-wave :deep(canvas) { height: 1.5rem; }
+@media (min-width: 48rem) {
+  .header-wave { width: 7.5rem; }
 }
 @media (min-width: 64rem) and (max-width: 71.9375rem) {
   .link { padding: 0 0.45rem; }
-  .island time, .island span:has(> time) { display: none; }
 }
 
 .trigger {

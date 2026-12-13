@@ -278,12 +278,6 @@ onUnmounted(() => {
   >
     <div v-if="!open" class="console glass proximity-card" data-proximity data-no-blackhole role="group" aria-label="Music Deck">
       <span class="emblem vinyl" aria-hidden="true" />
-      <div class="meta">
-        <span class="data-text tag">MUSIC DECK</span>
-        <span class="track">{{ title }}</span>
-        <span class="data-text tempo">{{ tempo }}</span>
-      </div>
-      <div class="scope"><MusicVisualizer :read-spectrum="readSpectrum" mode="compact" /></div>
       <div class="controls">
         <button type="button" class="key tactile" aria-label="Previous track" :disabled="override && !customName" @click="skip(-1)">
           <svg viewBox="0 0 16 16" aria-hidden="true"><path :d="ICON.prev" /></svg>
@@ -424,37 +418,18 @@ onUnmounted(() => {
 }
 
 .console {
-  display: grid;
-  width: min(44rem, calc(100vw - 2rem));
-  grid-template-columns: auto minmax(0, 1fr) auto;
-  grid-template-areas:
-    'scope scope scope'
-    'emblem meta controls';
+  display: flex;
+  width: fit-content;
+  max-width: calc(100vw - 2rem);
   align-items: center;
-  gap: 0.35rem 0.5rem;
-  padding: 0.45rem 0.5rem;
+  gap: 0.45rem;
+  padding: 0.4rem 0.5rem;
 }
-.emblem { grid-area: emblem; width: 2.25rem; }
-.meta { grid-area: meta; display: grid; min-width: 0; line-height: 1.25; }
-.tag { font-size: 0.68rem; color: var(--ds-text-muted); }
-.track { overflow: hidden; font-size: 0.85rem; font-weight: 600; color: var(--ds-text); text-overflow: ellipsis; white-space: nowrap; }
-.tempo { font-size: 0.68rem; color: var(--disc); }
-.scope { grid-area: scope; min-width: 0; }
-.scope :deep(canvas) { height: 1rem; }
-.controls { grid-area: controls; display: flex; gap: 0.25rem; }
-.console .key { width: 2rem; }
+.emblem { width: 2.25rem; }
+.controls { display: flex; gap: 0.25rem; }
+.console .key { width: 2.15rem; }
 
 @media (min-width: 40rem) {
-  /* leave the bottom-right corner to the loop progress ring */
-  .console {
-    width: min(44rem, calc(100vw - 10rem));
-    grid-template-columns: auto minmax(8rem, 12rem) minmax(0, 1fr) auto;
-    grid-template-areas: 'emblem meta scope controls';
-    gap: 0.75rem;
-    padding: 0.55rem 0.65rem;
-  }
-  .emblem { width: 2.75rem; }
-  .scope :deep(canvas) { height: 1.75rem; }
   .console .key { width: 2.25rem; }
 }
 
