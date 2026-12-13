@@ -66,6 +66,8 @@ function frame(_time: number, deltaMs: number) {
   const bounds = host.getBoundingClientRect()
   if (bounds.bottom < 0 || bounds.top > window.innerHeight) return
   elevate(bounds.top)
+  // the marquees arrive at speed out of the hero aperture and settle as the act lands
+  const rush = state.isReducedMotion ? 0 : Math.min(1, Math.max(0, bounds.top / window.innerHeight)) * 14
 
   if (!isStatic.value) {
     const rect = line.getBoundingClientRect()
@@ -88,7 +90,7 @@ function frame(_time: number, deltaMs: number) {
       return
     }
     const direction = i === 0 ? -1 : 1
-    const travel = (0.6 + Math.min(Math.abs(velocity), 80) * 0.18) * direction * step
+    const travel = (0.6 + rush + Math.min(Math.abs(velocity), 80) * 0.18) * direction * step
     offsets[i] = (((offsets[i] ?? 0) + travel) % width - width) % width
     el.style.transform = `translate3d(${(offsets[i] ?? 0).toFixed(2)}px, 0, 0) skewX(${(skew * -direction).toFixed(2)}deg)`
   })
