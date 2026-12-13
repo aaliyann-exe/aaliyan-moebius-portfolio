@@ -128,7 +128,6 @@ function releaseScene() {
   setHover(null)
   clearHandoff()
   stage.value?.style.removeProperty('--scene-alpha')
-  stage.value?.style.removeProperty('--caption-alpha')
   // Remove the loss handler before releasing our own context.
   surfaceWithContext?.removeEventListener('webglcontextlost', loseContext)
   surfaceWithContext = null
@@ -146,7 +145,6 @@ function frame(time: number, dt: number) {
   const blend = t * t * (3 - 2*t)
   // dip through dark: the screen texture and the live hero never overlap, so no double image
   const heroAlpha = Math.max(0, blend * 2 - 1)
-  view.style.setProperty('--caption-alpha', String(Math.max(0, Math.min(1, (0.64-p)/0.12))))
   if (blend > 0 && state.isInfiniteEnabled) {
     clone ??= document.querySelector<HTMLElement>('[data-loop-clone]')
     if (clone) {
@@ -203,11 +201,9 @@ onUnmounted(() => {
     <div ref="stage" class="portal-stage">
       <template v-if="!still">
         <div class="studio" aria-hidden="true"><canvas ref="canvas" /></div>
-        <p class="caption data-text">ThinkPad T16 · Loop back to the opening</p>
       </template>
       <div v-else class="still-portal">
         <div class="still-panel">
-          <p class="data-text">ThinkPad T16 · Loop back to the opening</p>
           <button type="button" class="return" @click="state.scrollToTop()">Return to opening ↑</button>
         </div>
       </div>
@@ -224,13 +220,6 @@ onUnmounted(() => {
   background: radial-gradient(ellipse at 48% 55%, #242125df, #08080ad9 76%);
 }
 .studio canvas { display: block; }
-.caption {
-  position: absolute;
-  inset: max(5rem, 12dvh) 1rem auto;
-  text-align: center;
-  color: var(--ds-text-muted);
-  opacity: var(--caption-alpha, 1);
-}
 .still-portal { display: grid; place-items: center; padding: 1.25rem; }
 .still-panel {
   width: min(100%, 38rem);

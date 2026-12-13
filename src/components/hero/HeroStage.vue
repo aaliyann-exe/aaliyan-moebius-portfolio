@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, onUnmounted, ref } from 'vue'
+import { onMounted, onUnmounted, ref } from 'vue'
 import RippleHeading from '@/components/ui/RippleHeading.vue'
 import { registerTickerCallback, scrollToAct, useContinuumState } from '@/composables/useMasterTicker'
 import { initSectionTransitions } from '@/composables/useSectionTransitions'
@@ -19,7 +19,6 @@ const ghost = ref<HTMLElement | null>(null)
 const copy = ref<HTMLElement | null>(null)
 
 const risen = ref(props.isLoopClone)
-const showHint = computed(() => !state.isCoarsePointer && !state.isReducedMotion)
 
 let driftX = 0
 let driftY = 0
@@ -121,7 +120,6 @@ onUnmounted(() => {
           <p class="text-sm text-muted">{{ PROFILE.role }}</p>
         </div>
         <div class="flex flex-col items-start gap-3">
-          <p v-if="showHint" class="hint data-text interactive-text text-muted">Move to stir · Click for shockwave · Hold for blackhole</p>
           <div class="flex flex-wrap gap-3">
             <component
               :is="isLoopClone ? 'span' : 'button'"
@@ -225,8 +223,6 @@ onUnmounted(() => {
   .ghost { top: 34dvh; font-size: 21vw; }
   .scrim { display: none; }
 }
-
-.hint:hover { color: var(--ds-accent); }
 
 .cta {
   display: inline-flex;
