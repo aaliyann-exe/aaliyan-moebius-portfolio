@@ -37,6 +37,21 @@ export interface ParticleControls {
   shockwaveSeq: number
   /** normalised device coords */
   shockwaveOrigin: { x: number; y: number }
+  /** 1 = click, up to 3.2 after a full hold */
+  shockwavePower: number
+  blackholeActive: boolean
+  /** 0..1, ramps while the primary pointer is held */
+  blackholeStrength: number
+  /** normalised device coords, follows the held pointer */
+  blackholeOrigin: { x: number; y: number }
+}
+
+export interface AudioState {
+  playing: boolean
+  trackIndex: number
+  /** 0..1 */
+  volume: number
+  togglePlay: () => void
 }
 
 export interface ContinuumState {
@@ -53,13 +68,21 @@ export interface ContinuumState {
   cursorMode: CursorMode
   setCursor: (mode: CursorMode, label?: string) => void
   particleControls: ParticleControls
-  triggerShockwave: (nx?: number, ny?: number) => void
+  triggerShockwave: (nx?: number, ny?: number, power?: number) => void
+  audio: AudioState
+  selectedProjectSlug: string | null
+  selectProject: (slug: string | null) => void
   scrollToAct: (idOrIndex: ActId | number) => void
   scrollToTop: () => void
 }
 
 const REDUCED_QUERY = '(prefers-reduced-motion: reduce)'
 const COARSE_QUERY = '(pointer: coarse)'
+const MAX_POWER = 3.2
+/** hold this long before the pull starts, so a click stays a click */
+const HOLD_DELAY_MS = 180
+const HOLD_RAMP_MS = 1600
+const INTERACTIVE = 'a, button, input, select, textarea, label, summary, [role="slider"], [data-no-blackhole]'
 const matches = (query: string) => typeof window !== 'undefined' && window.matchMedia(query).matches
 
 const state: ContinuumState = reactive<ContinuumState>({
@@ -85,8 +108,20 @@ const state: ContinuumState = reactive<ContinuumState>({
     webglActive: false,
     shockwaveSeq: 0,
     shockwaveOrigin: { x: 0, y: 0 },
+    shockwavePower: 1,
+    blackholeActive: false,
+    blackholeStrength: 0,
+    blackholeOrigin: { x: 0, y: 0 },
   },
   triggerShockwave,
+  audio: {
+    playing: false,
+    trackIndex: 0,
+    volume: 0.6,
+    togglePlay: () => { state.audio.playing = !state.audio.playing },
+  },
+  selectedProjectSlug: null,
+  selectProject,
   scrollToAct,
   scrollToTop,
 })
@@ -112,7 +147,8 @@ export function setCursor(mode: CursorMode, label = ''): void {
   state.cursorLabel = label
 }
 
-export function triggerShockwave(nx = state.pointer.nx, ny = state.pointer.ny): void {
+export function triggerShockwave(nx = state.pointer.nx, ny = state.pointer.ny, power = 1): void {
+  state.particleControls.shockwavePower = Math.min(MAX_POWER, Math.max(0, power))
   state.particleControls.shockwaveOrigin = { x: nx, y: ny }
   state.particleControls.shockwaveSeq += 1
 }
@@ -121,6 +157,32 @@ function actElement(id: ActId): HTMLElement | null {
   // the loop clone repeats the hero, so it is skipped
   return Array.from(document.querySelectorAll<HTMLElement>(`[data-act="${id}"]`))
     .find((el) => !el.closest('[data-loop-clone]')) ?? null
+}
+
+export function selectProject(slug: string | null): void {
+  state.selectedProjectSlug = slug
+}
+
+/** ms the primary pointer has been held on open space; null when not holding */
+let held: number | null = null
+
+function endHold(release: boolean): void {
+  if (held === null) return
+  held = null
+  const controls = state.particleControls
+  if (release) triggerShockwave(state.pointer.nx, state.pointer.ny, 1 + (MAX_POWER - 1) * controls.blackholeStrength)
+  controls.blackholeActive = false
+  controls.blackholeStrength = 0
+}
+
+function rampHold(deltaMs: number): void {
+  if (held === null) return
+  held += deltaMs
+  if (held < HOLD_DELAY_MS) return
+  const controls = state.particleControls
+  controls.blackholeActive = true
+  controls.blackholeStrength = Math.min(1, (held - HOLD_DELAY_MS) / HOLD_RAMP_MS)
+  controls.blackholeOrigin = { x: state.pointer.nx, y: state.pointer.ny }
 }
 
 /** Re-reads loop length and act offsets. */
@@ -165,6 +227,7 @@ function readScroll(deltaMs: number): void {
 function tick(time: number, deltaMs: number): void {
   lenis?.raf(time * 1000)
   readScroll(deltaMs)
+  rampHold(deltaMs)
   callbacks.forEach((fn) => fn(time, deltaMs))
 }
 
@@ -202,11 +265,19 @@ export function initMasterTicker(): void {
     p.active = true
     if (event.type === 'pointerdown') p.down = true
   }
+  const onHoldStart = (event: PointerEvent) => {
+    if (!event.isPrimary || event.button !== 0 || state.isReducedMotion) return
+    if (event.composedPath().some((node) => node instanceof Element && node.matches(INTERACTIVE))) return
+    held = 0
+  }
   const onPointerEnd = (event: PointerEvent) => {
+    endHold(event.type === 'pointerup')
     state.pointer.down = false
     if (event.type === 'pointercancel' || event.pointerType === 'touch') state.pointer.active = false
   }
+  const onBlur = () => endHold(false)
   const onPointerLeave = () => {
+    endHold(false)
     state.pointer.active = false
     state.pointer.down = false
   }
@@ -219,6 +290,8 @@ export function initMasterTicker(): void {
   coarseQuery.addEventListener('change', onPreferenceChange)
   window.addEventListener('pointermove', onPointer, { passive: true })
   window.addEventListener('pointerdown', onPointer, { passive: true })
+  window.addEventListener('pointerdown', onHoldStart, { passive: true })
+  window.addEventListener('blur', onBlur)
   window.addEventListener('pointerup', onPointerEnd, { passive: true })
   window.addEventListener('pointercancel', onPointerEnd, { passive: true })
   document.documentElement.addEventListener('pointerleave', onPointerLeave)
@@ -243,6 +316,9 @@ export function initMasterTicker(): void {
     coarseQuery.removeEventListener('change', onPreferenceChange)
     window.removeEventListener('pointermove', onPointer)
     window.removeEventListener('pointerdown', onPointer)
+    window.removeEventListener('pointerdown', onHoldStart)
+    window.removeEventListener('blur', onBlur)
+    endHold(false)
     window.removeEventListener('pointerup', onPointerEnd)
     window.removeEventListener('pointercancel', onPointerEnd)
     document.documentElement.removeEventListener('pointerleave', onPointerLeave)

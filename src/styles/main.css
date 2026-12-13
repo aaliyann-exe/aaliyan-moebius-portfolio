@@ -73,6 +73,28 @@
     position: relative;
     border: 1px solid var(--ds-border);
   }
+  /* useProximityTilt writes --spot-x, --spot-y and --prox-alpha on [data-proximity]. */
+  .proximity-card {
+    --spot-x: 50%;
+    --spot-y: 50%;
+    --prox-alpha: 0;
+    position: relative;
+    border: 1px solid var(--ds-border);
+  }
+  .spotlight-surface,
+  .proximity-card {
+    border-color: color-mix(in oklab, var(--ds-accent) calc(var(--prox-alpha, 0) * 100%), var(--ds-border));
+  }
+  .proximity-card::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    background: radial-gradient(320px circle at var(--spot-x) var(--spot-y), color-mix(in oklab, var(--ds-text) 9%, transparent), transparent 65%);
+    opacity: var(--prox-alpha);
+    pointer-events: none;
+  }
+  .proximity-card::after,
   .spotlight-surface::after {
     content: '';
     position: absolute;
@@ -83,10 +105,16 @@
     -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
     -webkit-mask-composite: xor;
     mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0);
-    opacity: 0;
+    opacity: var(--prox-alpha, 0);
     pointer-events: none;
     transition: opacity 240ms var(--ease-out-quint);
   }
+  .proximity-card:hover,
+  .proximity-card:focus-within,
+  .spotlight-surface:hover,
+  .spotlight-surface:focus-within { border-color: color-mix(in oklab, var(--ds-accent) 70%, var(--ds-border)); }
+  .proximity-card:hover::after,
+  .proximity-card:focus-within::after,
   .spotlight-surface:hover::after,
   .spotlight-surface:focus-within::after { opacity: 1; }
 
@@ -108,13 +136,50 @@
   }
   .draw-rule.is-in { transform: scaleX(1); }
 
-  .tactile { transition: transform 160ms var(--ease-out-quint); }
-  .tactile:active { transform: scale(0.97); }
+  /* useProximityTilt writes --tilt-*; do not set `transform` on the same element. */
+  [data-tilt] {
+    transform: perspective(1100px) rotateX(var(--tilt-rx, 0deg)) rotateY(var(--tilt-ry, 0deg)) translateZ(var(--tilt-z, 0px));
+    transform-style: preserve-3d;
+  }
+
+  .interactive-chip {
+    transition:
+      translate 180ms var(--ease-out-quint),
+      scale 160ms var(--ease-out-quint),
+      border-color 180ms var(--ease-out-quint),
+      color 180ms var(--ease-out-quint),
+      background-color 180ms var(--ease-out-quint);
+  }
+  .interactive-chip:hover { translate: 0 -2px; border-color: var(--ds-accent); color: var(--ds-text); }
+  .interactive-chip:active { scale: 0.97; }
+
+  .interactive-text {
+    text-decoration: underline 1px transparent;
+    text-underline-offset: 0.28em;
+    transition:
+      color 180ms var(--ease-out-quint),
+      text-decoration-color 180ms var(--ease-out-quint),
+      text-underline-offset 180ms var(--ease-out-quint);
+  }
+  .interactive-text:hover { color: var(--ds-accent); text-decoration-color: currentcolor; text-underline-offset: 0.2em; }
+
+  .tactile { transition: scale 160ms var(--ease-out-quint); }
+  .tactile:active { scale: 0.97; }
 
   .glyph-text { user-select: text; }
   .glyph-word { display: inline-block; white-space: nowrap; }
   .glyph-char { display: inline; user-select: text; }
+  /* straight-stem J: Newsreader, cap height matched to Fraunces */
+  .glyph-clean-j {
+    font-family: 'Newsreader', Georgia, serif;
+    font-size-adjust: cap-height 0.7;
+    font-variation-settings: 'opsz' 72, 'wght' 420;
+  }
 }
+
+/* added by the custom cursor component while it is rendering */
+html.has-custom-cursor,
+html.has-custom-cursor * { cursor: none !important; }
 
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after {

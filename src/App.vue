@@ -1,9 +1,10 @@
 <script setup lang="ts">
 import { onMounted, onUnmounted, ref } from 'vue'
+import LofiDeck3D from '@/components/chrome/LofiDeck3D.vue'
 import AboutAndTrajectory from '@/components/craft/AboutAndTrajectory.vue'
 import EmployerContactPortal from '@/components/craft/EmployerContactPortal.vue'
-import InteractiveCraftLab from '@/components/craft/InteractiveCraftLab.vue'
-import SeamlessWarpBridge from '@/components/craft/SeamlessWarpBridge.vue'
+import PersonalWorlds from '@/components/craft/PersonalWorlds.vue'
+import TechStackGrid from '@/components/craft/TechStackGrid.vue'
 import HeroStage from '@/components/hero/HeroStage.vue'
 import LoopProgressRing from '@/components/hero/LoopProgressRing.vue'
 import MagneticCursor from '@/components/hero/MagneticCursor.vue'
@@ -11,9 +12,10 @@ import NavigationBar from '@/components/hero/NavigationBar.vue'
 import PhilosophyStatement from '@/components/hero/PhilosophyStatement.vue'
 import SignalSpine from '@/components/hero/SignalSpine.vue'
 import ParticleContinuumCanvas from '@/components/webgl/ParticleContinuumCanvas.vue'
-import ClientArchitectureTrack from '@/components/work/ClientArchitectureTrack.vue'
-import FlagshipShowcasePinned from '@/components/work/FlagshipShowcasePinned.vue'
+import ThinkPadLoopPortal from '@/components/webgl/ThinkPadLoopPortal.vue'
+import WorkCarousel from '@/components/work/WorkCarousel.vue'
 import { destroyMasterTicker, initMasterTicker, useContinuumState } from '@/composables/useMasterTicker'
+import { destroyProximityTilt, initProximityTilt } from '@/composables/useProximityTilt'
 
 const state = useContinuumState()
 const main = ref<HTMLElement | null>(null)
@@ -23,8 +25,14 @@ function skipToContent() {
   main.value?.focus()
 }
 
-onMounted(initMasterTicker)
-onUnmounted(destroyMasterTicker)
+onMounted(() => {
+  initMasterTicker()
+  initProximityTilt()
+})
+onUnmounted(() => {
+  destroyProximityTilt()
+  destroyMasterTicker()
+})
 </script>
 
 <template>
@@ -34,15 +42,16 @@ onUnmounted(destroyMasterTicker)
   <NavigationBar />
   <LoopProgressRing />
   <MagneticCursor />
+  <LofiDeck3D />
   <main id="main-content" ref="main" tabindex="-1" class="relative z-10">
     <HeroStage />
     <PhilosophyStatement />
-    <FlagshipShowcasePinned />
-    <ClientArchitectureTrack />
-    <InteractiveCraftLab />
+    <WorkCarousel />
+    <TechStackGrid />
+    <PersonalWorlds />
     <AboutAndTrajectory />
     <EmployerContactPortal />
-    <SeamlessWarpBridge />
+    <ThinkPadLoopPortal />
   </main>
   <div v-if="state.isInfiniteEnabled" data-loop-clone aria-hidden="true" inert class="relative z-10 h-dvh overflow-hidden">
     <HeroStage is-loop-clone />

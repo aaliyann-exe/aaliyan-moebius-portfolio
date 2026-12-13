@@ -8,12 +8,17 @@ export interface GlyphRippleOptions {
   radius?: number
   rest?: Partial<GlyphAxes>
   peak?: Partial<GlyphAxes>
+  /** true holds every glyph at rest */
+  disabled?: MaybeRefOrGetter<boolean>
 }
 
 export interface GlyphWord { key: number; chars: string[] }
 
+/** Characters rendered with .glyph-clean-j (Fraunces draws a curled J). */
+export const isCleanJ = (char: string): boolean => char === 'J' || char === 'j'
+
 const REST: GlyphAxes = { opsz: 144, wght: 420, SOFT: 0, WONK: 0 }
-const PEAK: GlyphAxes = { opsz: 72, wght: 780, SOFT: 100, WONK: 1 }
+const PEAK: GlyphAxes = { opsz: 60, wght: 780, SOFT: 100, WONK: 0 }
 
 const format = (a: GlyphAxes) =>
   `'opsz' ${a.opsz.toFixed(1)}, 'wght' ${a.wght.toFixed(1)}, 'SOFT' ${a.SOFT.toFixed(1)}, 'WONK' ${a.WONK.toFixed(2)}`
@@ -29,8 +34,9 @@ export function useGlyphRipple(
 ) {
   const state = useContinuumState()
   const radius = options.radius ?? 180
-  const rest: GlyphAxes = { ...REST, ...options.rest }
-  const peak: GlyphAxes = { ...PEAK, ...options.peak }
+  // WONK stays 0 whatever the caller passes
+  const rest: GlyphAxes = { ...REST, ...options.rest, WONK: 0 }
+  const peak: GlyphAxes = { ...PEAK, ...options.peak, WONK: 0 }
 
   const words = computed<GlyphWord[]>(() =>
     toValue(text).split(/\s+/).filter(Boolean).map((word, key) => ({ key, chars: Array.from(word) })),
@@ -56,7 +62,7 @@ export function useGlyphRipple(
   function frame(_time: number, deltaMs: number): void {
     const host = root.value
     if (!host || !visible) return
-    const enabled = state.pointer.active && !state.isReducedMotion && !state.isCoarsePointer
+    const enabled = !toValue(options.disabled) && state.pointer.active && !state.isReducedMotion && !state.isCoarsePointer
     const origin = host.getBoundingClientRect()
     const px = state.pointer.x - origin.left
     const py = state.pointer.y - origin.top

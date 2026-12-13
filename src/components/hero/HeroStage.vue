@@ -8,7 +8,7 @@ import { vMagnetic } from './magnetic'
 const props = withDefaults(defineProps<{ isLoopClone?: boolean }>(), { isLoopClone: false })
 
 const state = useContinuumState()
-const portrait = PORTRAITS.hero
+const portrait = PORTRAITS.standing
 const section = ref<HTMLElement | null>(null)
 const title = ref<HTMLElement | null>(null)
 const cutout = ref<HTMLElement | null>(null)
@@ -115,7 +115,7 @@ onUnmounted(() => {
               :type="isLoopClone ? undefined : 'button'"
               :tabindex="isLoopClone ? -1 : undefined"
               class="cta primary"
-              @click="scrollToAct('flagship')"
+              @click="scrollToAct('work')"
             >Explore Selected Work</component>
             <component
               :is="isLoopClone ? 'span' : 'button'"

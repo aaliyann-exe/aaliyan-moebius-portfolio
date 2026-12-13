@@ -188,6 +188,40 @@ export const CLIENT_PROJECTS: readonly ClientProject[] = [
   },
 ]
 
+export interface UnifiedProject {
+  number: FlagshipProject['number'] | ClientProject['number']
+  slug: string
+  title: string
+  year: string
+  role: string
+  blurb: string
+  tech: readonly string[]
+  links: readonly Link[]
+  kind: 'personal' | 'client'
+  tagline: string
+  accentTag: string
+  /** personal only */
+  description?: FlagshipProject['description']
+  /** personal only */
+  whatIDoDifferently?: string
+  /** client only */
+  hisPart?: string
+}
+
+const PROJECT_TAGS: Record<string, { tagline: string; accentTag: string }> = {
+  'coding-survival-roadmap': { tagline: 'The next step, and why it comes next.', accentTag: 'Learning paths' },
+  'zeen-crochet': { tagline: 'Photographs first, then one question.', accentTag: 'Made to order' },
+  'this-site': { tagline: 'Every word is still real text.', accentTag: 'WebGL and type' },
+  ruggedyann: { tagline: 'Designer area rugs in every size.', accentTag: 'Catalogue' },
+  'alluring-rugs': { tagline: 'The price updates as you type.', accentTag: 'Made to measure' },
+  'world-life-education-centre': { tagline: 'Programs, admissions and community.', accentTag: 'Private high school' },
+}
+
+export const ALL_PROJECTS: readonly UnifiedProject[] = [
+  ...FLAGSHIP_PROJECTS.map((p) => ({ ...p, kind: 'personal' as const, ...PROJECT_TAGS[p.slug] })),
+  ...CLIENT_PROJECTS.map((p) => ({ ...p, kind: 'client' as const, ...PROJECT_TAGS[p.slug] })),
+]
+
 export type SkillLevel = 'learning' | 'working in it' | 'comfortable'
 export interface Skill { name: string; level: SkillLevel; note: string }
 
@@ -208,7 +242,61 @@ export const TOOL_CATEGORIES: readonly ToolCategory[] = [
   { name: 'Shipping', detail: 'hosting', tools: ['Vercel'] },
 ]
 
-export type ActId = 'hero' | 'philosophy' | 'flagship' | 'client' | 'craft' | 'about' | 'contact'
+export type TechCategory = 'Writing' | 'Building' | '3D & Motion' | 'Client & QA' | 'Shipping'
+
+export interface TechItem {
+  id: string
+  name: string
+  category: TechCategory
+  /** lookup key for the icon set owned by the stack grid */
+  icon: string
+  skillLevel?: SkillLevel
+  skillNote?: string
+}
+
+function tech(id: string, name: string, category: TechCategory, skillName = name): TechItem {
+  const skill = SKILLS.find((s) => s.name === skillName)
+  return { id, name, category, icon: id, ...(skill && { skillLevel: skill.level, skillNote: skill.note }) }
+}
+
+export const TECH_STACK: readonly TechItem[] = [
+  tech('html', 'HTML', 'Writing', 'HTML and CSS'),
+  tech('css', 'CSS', 'Writing', 'HTML and CSS'),
+  tech('javascript', 'JavaScript', 'Writing'),
+  tech('typescript', 'TypeScript', 'Writing'),
+  tech('vue', 'Vue 3', 'Writing'),
+  tech('python', 'Python', 'Writing'),
+  tech('vite', 'Vite', 'Building'),
+  tech('tailwind', 'Tailwind CSS', 'Building'),
+  tech('threejs', 'Three.js', '3D & Motion'),
+  tech('gsap', 'GSAP', '3D & Motion'),
+  tech('blender', 'Blender', '3D & Motion'),
+  tech('wordpress', 'WordPress', 'Client & QA'),
+  tech('woocommerce', 'WooCommerce', 'Client & QA'),
+  tech('elementor', 'Elementor', 'Client & QA'),
+  tech('playwright', 'Playwright', 'Client & QA'),
+  tech('vercel', 'Vercel', 'Shipping'),
+]
+
+export interface PersonalWorld {
+  id: 'coffee' | 'minecraft' | 'blender' | 'anime' | 'perfumes' | 'music'
+  name: string
+  line: string
+  detail: string
+}
+
+export const PERSONAL_WORLDS: readonly PersonalWorld[] = [
+  { id: 'coffee', name: 'Coffee', line: 'Slow pour, short pause.', detail: 'Something warm beside the keyboard while a stubborn bug waits its turn.' },
+  { id: 'minecraft', name: 'Minecraft', line: 'One block, then the next.', detail: 'A flat patch of ground, a rough plan, and the freedom to tear it down and build it better.' },
+  { id: 'blender', name: 'Blender', line: 'Start with the default cube.', detail: 'Vertices, lights and camera angles: the same patience as layout, with one more axis.' },
+  { id: 'anime', name: 'Anime', line: 'One more episode.', detail: 'Bold framing, held silences and openings worth not skipping.' },
+  { id: 'perfumes', name: 'Perfumes', line: 'The part a screen cannot carry.', detail: 'Top notes leave first. What stays on the collar an hour later is the real answer.' },
+  { id: 'music', name: 'Music', line: 'Hit play and stay a while.', detail: 'A steady loop to work to. The control here is the same one as the deck.' },
+]
+
+export const CAT_AVATARS = { pfp: '/cats/cat-pfp.jpg', github: '/cats/cat-github.jpg' } as const
+
+export type ActId = 'hero' | 'philosophy' | 'work' | 'stack' | 'worlds' | 'about' | 'contact'
 
 export interface Act {
   id: ActId
@@ -223,12 +311,12 @@ export interface Act {
 
 const ACT_SOURCE: readonly Omit<Act, 'scrollStart' | 'scrollEnd'>[] = [
   { id: 'hero', roman: 'I', label: 'Hero', slug: 'hero', heightDvh: 115 },
-  { id: 'philosophy', roman: 'II', label: 'Philosophy', slug: 'philosophy', heightDvh: 160 },
-  { id: 'flagship', roman: 'III', label: 'Flagship', slug: 'flagship', heightDvh: 390 },
-  { id: 'client', roman: 'IV', label: 'Client', slug: 'client', heightDvh: 280 },
-  { id: 'craft', roman: 'V', label: 'Craft lab', slug: 'craft', heightDvh: 210 },
-  { id: 'about', roman: 'VI', label: 'About', slug: 'about', heightDvh: 210 },
-  { id: 'contact', roman: 'VII', label: 'Contact', slug: 'contact', heightDvh: 220 },
+  { id: 'philosophy', roman: 'II', label: 'Philosophy', slug: 'philosophy', heightDvh: 145 },
+  { id: 'work', roman: 'III', label: 'Work', slug: 'work', heightDvh: 320 },
+  { id: 'stack', roman: 'IV', label: 'Stack', slug: 'stack', heightDvh: 150 },
+  { id: 'worlds', roman: 'V', label: 'Off-screen', slug: 'worlds', heightDvh: 240 },
+  { id: 'about', roman: 'VI', label: 'About', slug: 'about', heightDvh: 175 },
+  { id: 'contact', roman: 'VII', label: 'Contact', slug: 'contact', heightDvh: 340 },
 ]
 
 const LOOP_DVH = ACT_SOURCE.reduce((sum, act) => sum + act.heightDvh, 0)
@@ -240,7 +328,6 @@ export const ACTS: readonly Act[] = ACT_SOURCE.map((act, i) => {
 
 export interface Portrait { png: string; webp: string; width: number; height: number; alt: string }
 
-export const PORTRAITS: Record<'hero' | 'standing', Portrait> = {
-  hero: { png: '/portraits/hero-cutout.png', webp: '/portraits/hero-cutout.webp', width: 1161, height: 1400, alt: 'Aaliyan Amjad, seated' },
-  standing: { png: '/portraits/standing-cutout.png', webp: '/portraits/standing-cutout.webp', width: 358, height: 1400, alt: 'Aaliyan Amjad, standing' },
+export const PORTRAITS: Record<'standing', Portrait> = {
+  standing: { png: '/portraits/standing-cutout.png', webp: '/portraits/standing-cutout.webp', width: 358, height: 1400, alt: 'Aaliyan Amjad' },
 }

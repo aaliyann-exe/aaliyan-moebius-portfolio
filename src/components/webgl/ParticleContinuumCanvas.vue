@@ -41,20 +41,9 @@ function resize() {
   if (visible.value) engine.value?.resize()
 }
 
-function onPointerDown(event: PointerEvent) {
-  const interactive = 'a, button, input, select, textarea, label, [role="slider"]'
-  if (!event.isPrimary || event.button !== 0 ||
-    event.composedPath().some(node => node instanceof Element && node.matches(interactive))) return
-  const rect = surface?.getBoundingClientRect()
-  if (!rect?.width || !rect.height) return
-  state.triggerShockwave(2 * (event.clientX - rect.left) / rect.width - 1,
-    1 - 2 * (event.clientY - rect.top) / rect.height)
-}
-
 onMounted(() => {
   surface = canvas.value
   if (!surface) return
-  window.addEventListener('pointerdown', onPointerDown, { passive: true })
   try {
     const gl = surface.getContext('webgl2', { alpha: false, antialias: false, depth: false, stencil: false })
     if (!gl) return
@@ -82,7 +71,6 @@ onUnmounted(() => {
   untick?.()
   observer?.disconnect()
   window.removeEventListener('resize', resize)
-  window.removeEventListener('pointerdown', onPointerDown)
   surface?.removeEventListener('webglcontextlost', onLost)
   surface?.removeEventListener('webglcontextrestored', onRestored)
   engine.value?.dispose()
