@@ -1,0 +1,115 @@
+import type { FormationName } from '@/composables/useMasterTicker'
+
+export const formationNames: readonly FormationName[] = [
+  'nebula', 'filaments', 'constellations', 'frequency', 'timeline', 'aperture',
+]
+
+const anchors = formationNames.map((_, index) =>
+  Float32Array.from(formationNames, (_, slot) => Number(slot === index)),
+)
+const boundaries = [0.16, 0.32, 0.58, 0.72, 0.85, 0.94]
+const distance = [10, 9.7, 10.4, 9.85, 10.2, 9.5]
+
+export function attractor(progress: number, mix = new Float32Array(6)): Float32Array {
+  const p = Math.max(0, Math.min(1, progress))
+  const shoulder = 0.024
+  for (let i = 0; i < boundaries.length; i++) {
+    const start = boundaries[i] - shoulder
+    if (p <= start) return anchors[i]
+    if (p < start + 2 * shoulder) {
+      const t = (p - start) / (2 * shoulder)
+      const eased = t * t * t * (t * (t * 6 - 15) + 10)
+      mix.fill(0)
+      mix[i] = 1 - eased
+      mix[(i + 1) % anchors.length] = eased
+      return mix
+    }
+  }
+  return anchors[0]
+}
+
+export function pose(progress: number | Float32Array): number {
+  const weights = typeof progress === 'number' ? attractor(progress) : progress
+  return distance.reduce((total, z, i) => total + z * weights[i], 0)
+}
+
+const tau = 2 * Math.PI
+const nodes = [
+  [-4.15, 1.85, -0.4], [3.65, 0.75, 0.9], [-2.9, -2.15, 0.2],
+  [1.75, -2.4, -1.1], [5.75, -1.65, -1.4], [0.3, 2.85, -1.8],
+]
+
+// Coordinates are authored in a 16:10 frame. The GPU adapts the layout to the viewport.
+export function generateFormations(count: number) {
+  let seed = 0x5ac3201
+  const random = () => {
+    seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0
+    return seed / 4294967296
+  }
+  const signed = () => random() * 2 - 1
+  const positions = formationNames.map(() => new Float32Array(count * 3))
+  const grains = new Float32Array(count * 4)
+  const [nebula, streams, clusters, lattice, helix, portal] = positions
+
+  for (let i = 0; i < count; i++) {
+    const offset = i * 3
+    const angle = random() * tau
+    const c = Math.cos(angle), s = Math.sin(angle)
+    const scatter = (signed() + signed() + signed()) / 3
+    const depth = signed()
+    const band = i % 5
+    const grain = random()
+    grains.set([grain, random(), random(), random()], i * 4)
+
+    // Folded dust fronts encircle an off-centre pocket of negative space.
+    const radius = 1.73 + band * 0.28 + 0.33 * Math.sin(3 * angle + band * 0.38)
+      + 0.18 * Math.cos(5 * angle) + scatter * (grain < 0.62 ? 0.22 : 1.05 + 0.4 * c)
+    const nx = 1.63 * radius * c
+    nebula.set([1.7 + nx, radius * s * 0.76 + nx * 0.22,
+      0.85 * Math.sin(2 * angle + band * 0.3) + depth * 0.65], offset)
+
+    const x = signed() * 7.5, lane = i % 13
+    const course = lane * 0.51 - 3.1
+    streams.set([x, course + 0.49 * Math.sin(x * 0.68 + lane * 0.72)
+      + x * (lane % 3 - 1) * 0.18 + scatter * 0.22, depth * 0.42 + Math.cos(lane) * 1.45], offset)
+
+    const node = nodes[i % nodes.length]
+    const orbit = 0.67 + (i % 4) * 0.28
+    const along = signed(), edge = signed() > 0 ? 1 : -1
+    const edge2 = signed() > 0 ? 1 : -1
+    const axis = Math.floor(random() * 3)
+    const box = [axis === 0 ? along : edge, axis === 1 ? along : axis === 0 ? edge : edge2,
+      axis === 2 ? along : edge2]
+    const orbital = grain > 0.6
+    clusters.set([node[0] + (orbital ? orbit * c * 1.48 : box[0] * 0.88 + box[2] * 0.38),
+      node[1] + (orbital ? orbit * (s * 0.48 + c * 0.33) : box[1] * 0.86 + box[2] * 0.27),
+      node[2] + (orbital ? orbit * s : box[2] * 0.84)], offset)
+    for (let k = 0; k < 3; k++) clusters[offset + k] += signed() * 0.046
+
+    const row = i % 39
+    const z = (row / 38 - 0.5) * 4.8
+    lattice.set([x, z * 0.55 + 0.87 * Math.sin(x * 0.96 + z * 0.81)
+      + 0.30 * Math.cos(x * 1.8 - z) + scatter * 0.07, z], offset)
+
+    const y = signed() * 4.8
+    const winding = y * 1.72 + (i % 3) * tau / 3 + scatter * 0.27
+    const side = grain < 0.24 ? -1 : 1
+    helix.set([side * (3.65 + 0.34 * Math.sin(y * 0.87)) + Math.cos(winding) * (0.84 + scatter * 0.29),
+      y, Math.sin(winding) * 1.25 + scatter * 0.22], offset)
+
+    const throat = random() ** 1.7
+    const rim = 1.16 + throat * 2.75 + scatter * (0.06 + throat * 0.14)
+    const twist = grain < 0.73
+      ? (i % 9) * tau / 9 + throat * 3.9 + scatter * (0.11 + throat * 0.24)
+      : angle + throat * 2.65
+    portal.set([Math.cos(twist) * rim + 0.5 * throat, Math.sin(twist) * rim * 0.76
+      + Math.cos(twist) * rim * 0.21, -2.6 + Math.sqrt(throat) * 4 + scatter * 0.18], offset)
+
+    // Distant motes persist across every transformation, anchoring the moving foreground.
+    if (i % 5 === 0) {
+      const far = [signed() * 9.8, signed() * 6.4, -1.9 - random() * 4]
+      for (const field of positions) field.set(far, offset)
+    }
+  }
+  return { positions, grains }
+}

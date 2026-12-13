@@ -1,0 +1,195 @@
+import {
+  AdditiveBlending, BufferAttribute, BufferGeometry, Color, PerspectiveCamera, Points,
+  Scene, ShaderMaterial, Vector2, Vector3, WebGLRenderer,
+} from 'three'
+import type { ContinuumState, FormationName } from '@/composables/useMasterTicker'
+import { attractor, formationNames, generateFormations, pose } from './formations'
+import { fragmentShader, vertexShader } from './shaders'
+
+const desktopCount = 10_240
+const coarseCount = 6_144
+const halfFov = Math.tan(20 * Math.PI / 180)
+const damp = (rate: number, dt: number) => 1 - Math.exp(-rate * dt)
+
+function createUniforms() {
+  return {
+    weights: { value: new Float32Array(attractor(0)) },
+    alabaster: { value: new Color('#F3F1EC') }, vermilion: { value: new Color('#FF6A45') },
+    gold: { value: new Color('#E5C07B') },
+    clockTime: { value: 0 }, scrollSpeed: { value: 0 }, cameraDistance: { value: pose(0) },
+    aspectScale: { value: 1 }, pixelRatio: { value: 1 }, viewHeight: { value: 1 },
+    turbulence: { value: 1 }, vortex: { value: 0 }, radius: { value: 1 }, presence: { value: 0 },
+    cursor: { value: new Vector2() }, wake: { value: new Vector2() }, velocity: { value: new Vector2() },
+    waves: { value: Array.from({ length: 3 }, () => new Vector3(0, 0, 4)) },
+  }
+}
+
+// This controller is kept raw by its Vue owner. Three objects never enter the reactive graph.
+export class ParticleContinuumEngine {
+  private readonly scene = new Scene()
+  private readonly camera = new PerspectiveCamera(40, 1, 0.1, 50)
+  private readonly geometry = new BufferGeometry()
+  private readonly uniforms = createUniforms()
+  private readonly material = new ShaderMaterial({
+    uniforms: this.uniforms, vertexShader, fragmentShader,
+    transparent: true, blending: AdditiveBlending, depthWrite: false, depthTest: false,
+  })
+  private readonly renderer: WebGLRenderer
+  private readonly blend = new Float32Array(6)
+  private readonly previousWeights = new Float32Array(6)
+  private readonly target = new Vector2()
+  private readonly movement = new Vector2()
+  private override: FormationName | null = null
+  private transition = 1
+  private tracking = false
+  private lastSeq: number
+  private waveIndex = 0
+  private dirty = true
+  private staticPose = false
+  private frameMs = 0
+  private sampleMs = 0
+
+  constructor(private readonly canvas: HTMLCanvasElement, context: WebGL2RenderingContext, state: ContinuumState) {
+    this.renderer = new WebGLRenderer({ canvas, context, alpha: false, antialias: false })
+    this.lastSeq = state.particleControls.shockwaveSeq
+    try {
+      this.renderer.setClearColor(0x08080a)
+      const { positions, grains } = generateFormations(desktopCount)
+      positions.forEach((data, i) => {
+        this.geometry.setAttribute(i === 0 ? 'position' : formationNames[i], new BufferAttribute(data, 3))
+      })
+      this.geometry.setAttribute('grain', new BufferAttribute(grains, 4))
+      const points = new Points(this.geometry, this.material)
+      points.frustumCulled = false
+      this.scene.add(points)
+      this.resize()
+    } catch (error) {
+      this.dispose()
+      throw error
+    }
+  }
+
+  resize() {
+    const width = Math.max(1, this.canvas.clientWidth)
+    const height = Math.max(1, this.canvas.clientHeight)
+    const dpr = Math.min(window.devicePixelRatio || 1, 2)
+    this.renderer.setDrawingBufferSize(width, height, dpr)
+    this.camera.aspect = width / height
+    this.camera.updateProjectionMatrix()
+    this.uniforms.aspectScale.value = this.camera.aspect / 1.6
+    this.uniforms.pixelRatio.value = dpr
+    this.uniforms.viewHeight.value = height
+    this.dirty = true
+  }
+
+  private updateFormation(state: ContinuumState, dt: number) {
+    const forced = state.particleControls.formationOverride
+    const weights = this.uniforms.weights.value
+    if (this.override !== forced) {
+      this.previousWeights.set(weights)
+      this.transition = 0
+      this.override = forced
+    }
+    this.transition = Math.min(1, this.transition + dt / 0.48)
+    const t = this.transition * this.transition * (3 - 2 * this.transition)
+    const target = attractor(state.scrollProgress, this.blend)
+    for (let i = 0; i < weights.length; i++) {
+      const w = forced === null ? target[i] : Number(formationNames[i] === forced)
+      weights[i] = this.transition === 1 ? w : this.previousWeights[i] * (1 - t) + w * t
+    }
+  }
+
+  private project(target: Vector2 | Vector3, nx: number, ny: number) {
+    const height = this.uniforms.cameraDistance.value * halfFov
+    target.x = nx * height * this.camera.aspect
+    target.y = ny * height
+  }
+
+  private updatePhysics(state: ContinuumState, dt: number) {
+    const u = this.uniforms
+    const controls = state.particleControls
+    u.clockTime.value += dt
+    u.radius.value = 1.12 * Math.max(0, controls.repulsionRadius)
+    u.turbulence.value = Math.max(0, controls.turbulence)
+    u.vortex.value = controls.vortexStrength
+    // Lenis can report a non-finite velocity before the acts establish a scroll extent.
+    const speed = Number.isFinite(state.scrollVelocity) ? Math.tanh(state.scrollVelocity / 38) : 0
+    u.scrollSpeed.value += (speed - u.scrollSpeed.value) * damp(12, dt)
+    u.presence.value += (Number(state.pointer.active) - u.presence.value) * damp(18, dt)
+
+    if (state.pointer.active) {
+      this.project(this.target, state.pointer.nx, state.pointer.ny)
+      if (!this.tracking) {
+        u.wake.value.copy(this.target)
+        u.cursor.value.copy(this.target)
+        u.velocity.value.set(0, 0)
+      }
+    }
+    this.tracking = state.pointer.active
+    this.movement.copy(this.target).sub(u.cursor.value)
+      .multiplyScalar(1 / Math.max(dt, 1 / 240)).clampLength(0, 22)
+    u.velocity.value.lerp(this.movement, damp(10, dt))
+    u.cursor.value.copy(this.target)
+    u.wake.value.lerp(this.target, damp(5, dt))
+
+    for (const wave of u.waves.value) wave.z = Math.min(4, wave.z + dt)
+    if (controls.shockwaveSeq !== this.lastSeq) {
+      const wave = u.waves.value[this.waveIndex]
+      this.project(wave, controls.shockwaveOrigin.x, controls.shockwaveOrigin.y)
+      wave.z = 0
+      this.waveIndex = (this.waveIndex + 1) % u.waves.value.length
+      this.lastSeq = controls.shockwaveSeq
+    }
+  }
+
+  private resetPose() {
+    const u = this.uniforms
+    u.weights.value.set(attractor(0))
+    u.clockTime.value = u.presence.value = u.scrollSpeed.value = u.vortex.value = 0
+    u.turbulence.value = 1
+    for (const wave of u.waves.value) wave.z = 4
+    this.tracking = false
+    this.override = null
+    this.transition = 1
+  }
+
+  tick(state: ContinuumState, deltaMs: number) {
+    const controls = state.particleControls
+    const fixed = state.isReducedMotion || state.isCoarsePointer
+    const count = state.isCoarsePointer ? coarseCount : desktopCount
+    if (fixed !== this.staticPose || this.geometry.drawRange.count !== count) this.dirty = true
+    this.staticPose = fixed
+    this.geometry.setDrawRange(0, count)
+    controls.particleCount = count
+    if (fixed || controls.paused) {
+      controls.fps = this.frameMs = this.sampleMs = 0
+      this.lastSeq = controls.shockwaveSeq
+      if (!this.dirty) return
+      if (fixed) this.resetPose()
+    } else {
+      const dt = Math.max(0, Math.min(deltaMs / 1000, 0.064))
+      this.updateFormation(state, dt)
+      this.uniforms.cameraDistance.value = pose(this.uniforms.weights.value)
+      this.updatePhysics(state, dt)
+      if (deltaMs > 0) {
+        this.frameMs = this.frameMs ? this.frameMs + (deltaMs - this.frameMs) * damp(3, dt) : deltaMs
+        this.sampleMs += deltaMs
+        if (this.sampleMs >= 250) {
+          controls.fps = Math.round(1000 / this.frameMs)
+          this.sampleMs = 0
+        }
+      }
+    }
+    this.camera.position.z = this.uniforms.cameraDistance.value = pose(this.uniforms.weights.value)
+    this.renderer.render(this.scene, this.camera)
+    this.dirty = false
+  }
+
+  dispose() {
+    this.scene.clear()
+    this.geometry.dispose()
+    this.material.dispose()
+    this.renderer.dispose()
+    this.renderer.forceContextLoss()
+  }
+}
