@@ -1,125 +1,141 @@
 <script setup lang="ts">
-import { onMounted, onUnmounted, reactive, ref } from 'vue'
+import { ref } from 'vue'
 import RippleHeading from '@/components/ui/RippleHeading.vue'
-import { BIO_PARAGRAPHS, EDUCATION, EXPERIENCE, PRINCIPLES, TIMELINE } from '@/data/portfolio'
-import { registerTickerCallback, useContinuumState } from '@/composables/useMasterTicker'
+import { BIO_PARAGRAPHS, CAT_AVATARS, EDUCATION, EXPERIENCE, PRINCIPLES, PROFILE, TIMELINE } from '@/data/portfolio'
 import PrincipleDemo from './PrincipleDemo.vue'
 import './craft.css'
-
-const state = useContinuumState()
 
 const entries = TIMELINE.map((entry) => ({
   ...entry,
   extra: entry.id === 'sideline' ? [EXPERIENCE[0].type, EXPERIENCE[0].note]
     : entry.id === 'air-university' ? [EDUCATION[0].organisation] : [],
 }))
-
-const open = reactive(new Set<string>())
-/** opened by hover alone: the first click keeps it open instead of closing it */
-const peeked = new Set<string>()
-function toggle(id: string) {
-  if (peeked.delete(id)) return
-  if (open.has(id)) open.delete(id)
-  else open.add(id)
-}
-// hover only opens: closing on leave would move the cards under the pointer
-function peek(event: PointerEvent, id: string) {
-  if (event.pointerType !== 'mouse' || open.has(id)) return
-  peeked.add(id)
-  open.add(id)
+// opens on the most recent milestone
+const active = ref(entries.length - 1)
+function hover(event: PointerEvent, i: number) {
+  if (event.pointerType === 'mouse') active.value = i
 }
 
-const root = ref<HTMLElement | null>(null)
-const left = ref<HTMLElement | null>(null)
-const right = ref<HTMLElement | null>(null)
-let visible = false
-let last = ''
-let unregister: (() => void) | null = null
-let observer: IntersectionObserver | null = null
-
-onMounted(() => {
-  const host = root.value
-  if (!host) return
-  observer = new IntersectionObserver(([e]) => { visible = e.isIntersecting })
-  observer.observe(host)
-  const split = window.matchMedia('(min-width: 1024px)')
-  unregister = registerTickerCallback(() => {
-    if (!visible || !left.value || !right.value) return
-    const still = state.isReducedMotion || !split.matches
-    const t = still ? 1 : Math.min(1, Math.max(0, (window.innerHeight - host.getBoundingClientRect().top) / window.innerHeight))
-    const gap = ((1 - t) ** 2 * 96).toFixed(1)
-    if (gap === last) return
-    last = gap
-    left.value.style.translate = `-${gap}px 0`
-    right.value.style.translate = `${gap}px 0`
-  })
-})
-
-onUnmounted(() => {
-  unregister?.()
-  observer?.disconnect()
-})
+const BEATS = ['Origin', 'Practice', 'Craft'] as const
+const beat = ref(0)
+const all = ref(false)
+function showBeat(i: number) {
+  beat.value = i
+  all.value = false
+}
 </script>
 
 <template>
-  <section id="about" ref="root" data-act="about" class="relative z-10 overflow-x-clip" style="min-height: 175dvh" aria-labelledby="about-title">
-    <div class="cx-shell grid gap-16 lg:grid-cols-[5fr_7fr]">
-      <div ref="left" class="grid min-w-0 content-start gap-16">
-        <div>
-          <RippleHeading id="about-title" tag="h2" text="About" :radius="180" class="cx-title" />
-          <p v-for="(paragraph, i) in BIO_PARAGRAPHS" :key="i" class="interactive-text mb-4 max-w-[62ch]">{{ paragraph }}</p>
-        </div>
+  <section id="about" data-act="about" class="relative z-10 overflow-x-clip" style="min-height: 100dvh" aria-labelledby="about-title">
+    <div class="cx-shell grid grid-cols-[minmax(0,1fr)] gap-12">
+      <RippleHeading id="about-title" tag="h2" text="About" :radius="180" class="cx-title" />
 
-        <div>
-          <RippleHeading tag="h3" text="Trajectory" class="cx-sub" />
-          <ol class="signal m-0 grid list-none gap-4 p-0 pl-6">
-            <li v-for="entry in entries" :key="entry.id" class="relative">
-              <span class="node" aria-hidden="true" />
-              <article class="milestone proximity-card" :class="{ 'is-open': open.has(entry.id) }" data-proximity data-tilt="6" @pointerenter="peek($event, entry.id)">
-                <h4 class="m-0">
-                  <button type="button" class="head tactile" :aria-expanded="open.has(entry.id)" :aria-controls="`time-${entry.id}`" @click="toggle(entry.id)">
-                    <span class="data-text text-muted">{{ entry.date }}</span>
-                    <span class="font-display text-xl">{{ entry.title }}</span>
-                  </button>
-                </h4>
-                <div :id="`time-${entry.id}`" class="more" :inert="!open.has(entry.id)">
-                  <div class="overflow-hidden">
-                    <p class="m-0 px-4">{{ entry.detail }}</p>
-                    <p v-for="line in entry.extra" :key="line" class="m-0 mt-1 px-4 text-muted">{{ line }}</p>
-                    <div class="h-4" />
-                  </div>
-                </div>
+      <div class="dossier">
+        <div class="grid min-w-0 content-start gap-6">
+          <div class="identity cx-obsidian">
+            <img :src="CAT_AVATARS.pfp" alt="Aaliyan's cat avatar" width="72" height="72" loading="lazy" decoding="async">
+            <ul class="data-text m-0 grid min-w-0 list-none gap-1 p-0">
+              <li :title="PROFILE.location">Islamabad · PKT</li>
+              <li>Air University · BS CS</li>
+              <li class="text-accent">Sideline Tech · Intern</li>
+            </ul>
+          </div>
+
+          <div class="cx-obsidian grid gap-4">
+            <h3 class="m-0 font-display text-2xl">Trajectory</h3>
+            <ol class="track">
+              <li v-for="(entry, i) in entries" :key="entry.id" :class="{ reached: i <= active }">
+                <span class="segment" aria-hidden="true" />
+                <button
+                  type="button" class="stop tactile" :aria-pressed="active === i" aria-controls="about-milestone"
+                  @click="active = i" @focus="active = i" @pointerenter="hover($event, i)"
+                >
+                  <span class="data-text">{{ entry.date }}</span>
+                </button>
+              </li>
+            </ol>
+            <div id="about-milestone" class="stack">
+              <article v-for="(entry, i) in entries" :key="entry.id" class="detail" :class="{ on: active === i }">
+                <p class="data-text m-0 flex justify-between gap-3 text-muted">
+                  <span>{{ entry.date }}</span><span class="tabular-nums">{{ i + 1 }} of {{ entries.length }}</span>
+                </p>
+                <h4 class="m-0 font-display text-xl">{{ entry.title }}</h4>
+                <p class="m-0">{{ entry.detail }}</p>
+                <p v-for="line in entry.extra" :key="line" class="m-0 text-sm text-muted">{{ line }}</p>
               </article>
-            </li>
-          </ol>
+            </div>
+          </div>
         </div>
-      </div>
 
-      <div ref="right" class="min-w-0">
-        <RippleHeading tag="h3" text="Engineering principles" class="cx-sub" />
-        <ol class="m-0 grid list-none grid-cols-[minmax(0,1fr)] gap-5 p-0 md:grid-cols-2">
-          <li v-for="(principle, i) in PRINCIPLES" :key="principle" class="grid min-w-0 grid-cols-[minmax(0,1fr)]" :class="{ 'md:translate-y-10': i % 2 }">
-            <article class="proximity-card cx-panel grid min-w-0 grid-cols-[minmax(0,1fr)] content-between gap-4" data-proximity data-tilt="8">
-              <div>
-                <span class="font-display text-4xl text-accent tabular-nums" aria-hidden="true">0{{ i + 1 }}</span>
-                <p class="m-0 mt-2">{{ principle }}</p>
-              </div>
-              <PrincipleDemo :index="i" />
-            </article>
-          </li>
-        </ol>
+        <div class="grid min-w-0 content-start gap-6">
+          <div class="grid gap-4">
+            <div class="flex flex-wrap gap-2" role="group" aria-label="Story">
+              <button
+                v-for="(name, i) in BEATS" :key="name" type="button" class="cx-btn interactive-chip tabular-nums"
+                :aria-pressed="!all && beat === i" @click="showBeat(i)"
+              >0{{ i + 1 }} / {{ name }}</button>
+              <button type="button" class="cx-btn interactive-chip ml-auto" :aria-pressed="all" @click="all = !all">Expand all</button>
+            </div>
+            <div class="story" :class="{ 'story--all': all }">
+              <p v-for="(paragraph, i) in BIO_PARAGRAPHS" v-show="all || beat === i" :key="i" class="beat">{{ paragraph }}</p>
+            </div>
+          </div>
+
+          <div>
+            <RippleHeading tag="h3" text="Engineering principles" class="cx-sub" />
+            <ol class="labs">
+              <li v-for="(principle, i) in PRINCIPLES" :key="principle" class="cx-obsidian grid min-w-0 grid-cols-[minmax(0,1fr)] content-between gap-4">
+                <p class="m-0 font-display text-lg leading-snug">{{ principle }}</p>
+                <PrincipleDemo :index="i" />
+              </li>
+            </ol>
+          </div>
+        </div>
       </div>
     </div>
   </section>
 </template>
 
 <style scoped>
-/* craft.css zeroes .cx-title margins, which beats a utility */
-.cx-title { margin-bottom: 2rem; }
-.signal { border-left: 2px solid var(--ds-accent); }
-.node { position: absolute; left: calc(-1.5rem - 6px); top: 1.4rem; width: 10px; height: 10px; border-radius: 50%; background: var(--ds-accent); }
-.milestone { border-radius: 0.5rem; background: var(--ds-surface-elevated); }
-.head { display: grid; gap: 0.25rem; width: 100%; padding: 1rem; border: 0; background: none; color: var(--ds-text); font: inherit; text-align: left; cursor: pointer; }
-.more { display: grid; grid-template-rows: 0fr; transition: grid-template-rows 320ms var(--ease-out-quint); }
-.is-open .more { grid-template-rows: 1fr; }
+.dossier { display: grid; grid-template-columns: minmax(0, 1fr); gap: 2rem; }
+.identity { display: flex; align-items: center; gap: 1rem; }
+.identity img { width: 4.5rem; height: 4.5rem; flex: none; border-radius: 0.5rem; object-fit: cover; border: 1px solid var(--ds-accent); }
+
+.track { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0.35rem; margin: 0; padding: 0; list-style: none; }
+.track li { display: grid; grid-template-rows: auto 1fr; gap: 0.5rem; }
+.segment { position: relative; height: 0.35rem; border-radius: 999px; background: var(--ds-border); overflow: hidden; }
+.segment::after { content: ''; position: absolute; inset: 0; background: var(--ds-accent); transform: scaleX(0); transform-origin: left; }
+.reached .segment::after { transform: none; }
+.stop {
+  min-height: 3.25rem; padding: 0.35rem 0.5rem; border: 1px solid transparent; border-radius: 0.375rem;
+  background: none; color: var(--ds-text-muted); font: inherit; text-align: left; cursor: pointer;
+}
+.stop span { font-size: 0.72rem; }
+.stop[aria-pressed='true'] { border-color: var(--ds-accent); background: var(--ds-surface-interactive); color: var(--ds-text); }
+
+/* every panel shares one cell, so switching never moves the page */
+.stack { display: grid; }
+.detail { grid-area: 1 / 1; display: grid; align-content: start; gap: 0.5rem; visibility: hidden; }
+.detail.on { visibility: visible; }
+
+.story { min-height: 9.5rem; }
+.beat { margin: 0; max-width: 62ch; font-size: 1.125rem; line-height: 1.65; }
+.story--all { display: grid; gap: 1rem; }
+
+.labs { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0.875rem; margin: 0; padding: 0; list-style: none; }
+
+@media (min-width: 768px) {
+  .labs { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (min-width: 1024px) {
+  .dossier { grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .segment::after { transition: transform 500ms var(--ease-out-expo); }
+  .detail.on { animation: rise 420ms var(--ease-out-expo); }
+  .beat { animation: unmask 620ms var(--ease-out-expo); }
+}
+@keyframes rise { from { opacity: 0; translate: 0 0.75rem; } }
+@keyframes unmask { from { clip-path: inset(0 0 100% 0); translate: 0 0.75rem; } to { clip-path: inset(0); } }
 </style>
