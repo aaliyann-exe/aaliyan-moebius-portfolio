@@ -18,9 +18,9 @@ Standalone reference. Facts are verbatim from the portfolio's source data unless
 | Time zone | Asia/Karachi (PKT, UTC+5) |
 | Email | aaliyanamjad6663@gmail.com |
 | Phone | Not provided |
-| Website | https://aaliyan-portfolio-2.vercel.app/ |
-| Résumé (web) | https://aaliyan-portfolio-2.vercel.app/resume |
-| Résumé (PDF) | https://aaliyan-portfolio-2.vercel.app/resume.pdf |
+| Website | https://aaliyan.vercel.app/ |
+| Résumé (web) | https://aaliyan.vercel.app/resume |
+| Résumé (PDF) | https://aaliyan.vercel.app/resume.pdf |
 | GitHub | https://github.com/aaliyann-exe |
 | LinkedIn | https://www.linkedin.com/in/aaliyan-amjad/ |
 | X / Twitter | Not provided |
@@ -171,9 +171,9 @@ Total: 6 rated skills · 3 tool categories · 8 distinct listed technologies (HT
 ## 6. Links Summary
 
 **Personal & professional**
-- Website: https://aaliyan-portfolio-2.vercel.app/
-- Résumé (web): https://aaliyan-portfolio-2.vercel.app/resume
-- Résumé (PDF): https://aaliyan-portfolio-2.vercel.app/resume.pdf
+- Website: https://aaliyan.vercel.app/
+- Résumé (web): https://aaliyan.vercel.app/resume
+- Résumé (PDF): https://aaliyan.vercel.app/resume.pdf
 - GitHub: https://github.com/aaliyann-exe
 - LinkedIn: https://www.linkedin.com/in/aaliyan-amjad/
 - Email: mailto:aaliyanamjad6663@gmail.com

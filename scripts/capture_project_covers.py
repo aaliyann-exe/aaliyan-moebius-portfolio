@@ -13,7 +13,7 @@ OUT = Path(__file__).resolve().parent.parent / "public" / "projects"
 SITES = {
     "coding-survival-roadmap": "https://coding-survival-roadmap.vercel.app",
     "zeen-crochet": "https://zeen-crochet.vercel.app",
-    "this-site": "https://aaliyan-portfolio-2.vercel.app/",
+    "this-site": "https://aaliyan.vercel.app/",
     "ruggedyann": "https://ruggedyann.com/",
     "alluring-rugs": "https://alluringrugs.com/",
     "world-life-education-centre": "https://www.worldlifeedu.ca/",

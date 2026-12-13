@@ -14,9 +14,9 @@ export const PROFILE = {
   timeZone: 'Asia/Karachi',
   timeZoneLabel: 'Asia/Karachi (PKT, UTC+5)',
   email: 'aaliyanamjad6663@gmail.com',
-  website: 'https://aaliyan-portfolio-2.vercel.app/',
-  resumeWeb: 'https://aaliyan-portfolio-2.vercel.app/resume',
-  resumePdf: 'https://aaliyan-portfolio-2.vercel.app/resume.pdf',
+  website: 'https://aaliyan.vercel.app/',
+  resumeWeb: 'https://aaliyan.vercel.app/resume',
+  resumePdf: 'https://aaliyan.vercel.app/resume.pdf',
   github: 'https://github.com/aaliyann-exe',
   linkedin: 'https://www.linkedin.com/in/aaliyan-amjad/',
 } as const
