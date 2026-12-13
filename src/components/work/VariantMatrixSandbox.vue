@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import RippleHeading from '@/components/ui/RippleHeading.vue'
 import { computed, reactive } from 'vue'
 
 const groups = [
@@ -31,14 +32,15 @@ const toggle = (key: Key, value: string) => { picked[key] = picked[key] === valu
 
 <template>
   <div class="box">
+    <RippleHeading tag="h3" text="Filter the variations" :radius="120" class="box-title" />
     <fieldset v-for="g in groups" :key="g.key">
       <legend>{{ g.label }}</legend>
       <div class="chips">
-        <button v-for="o in g.options" :key="o" type="button" class="chip" :aria-pressed="picked[g.key] === o" @click="toggle(g.key, o)">{{ o }}</button>
+        <button v-for="o in g.options" :key="o" type="button" class="chip interactive-chip" data-proximity :aria-pressed="picked[g.key] === o" @click="toggle(g.key, o)">{{ o }}</button>
       </div>
     </fieldset>
     <p class="count" aria-live="polite"><strong class="tabular-nums">{{ total }}</strong> {{ total === 1 ? 'variation' : 'variations' }} in this filter</p>
-    <div class="scroll" tabindex="0" role="region" aria-label="Sample export row">
+    <div class="scroll proximity-card" data-proximity tabindex="0" role="region" aria-label="Sample export row">
       <table class="data-text">
         <thead><tr><th v-for="[k] in row" :key="k" scope="col">{{ k }}</th></tr></thead>
         <tbody><tr><td v-for="[k, v] in row" :key="k">{{ v }}</td></tr></tbody>
@@ -52,7 +54,7 @@ const toggle = (key: Key, value: string) => { picked[key] = picked[key] === valu
 .box { display: grid; gap: 1rem; min-width: 0; }
 .count { margin: 0; }
 .count strong { color: var(--ds-accent); font-family: var(--ds-font-display); font-size: 2.5rem; }
-.scroll { overflow-x: auto; min-width: 0; border: 1px solid var(--ds-border); }
+.scroll { overflow-x: auto; min-width: 0; }
 table { width: 100%; border-collapse: collapse; white-space: nowrap; text-align: left; }
 th, td { padding: 0.5rem 0.75rem; }
 th { color: var(--ds-text-muted); font-weight: 400; border-bottom: 1px solid var(--ds-border); }

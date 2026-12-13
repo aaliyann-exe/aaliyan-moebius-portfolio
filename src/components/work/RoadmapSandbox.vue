@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import RippleHeading from '@/components/ui/RippleHeading.vue'
 import { computed, ref } from 'vue'
 
 interface Node { name: string; why: string }
@@ -49,21 +50,22 @@ function pick(i: number) {
 
 <template>
   <div class="box">
+    <RippleHeading tag="h3" text="Pick your next step" :radius="120" class="box-title" />
     <fieldset>
       <legend>Where are you now?</legend>
       <div class="chips">
-        <button v-for="(s, i) in starts" :key="s.label" type="button" class="chip" :aria-pressed="i === startIndex" @click="pick(i)">{{ s.label }}</button>
+        <button v-for="(s, i) in starts" :key="s.label" type="button" class="chip interactive-chip" data-proximity :aria-pressed="i === startIndex" @click="pick(i)">{{ s.label }}</button>
       </div>
     </fieldset>
     <ol class="path">
       <li v-for="(n, i) in start.nodes" :key="n.name">
-        <button type="button" class="chip node" :aria-pressed="i === step" @click="step = i">
+        <button type="button" class="node interactive-chip" data-proximity :aria-pressed="i === step" @click="step = i">
           <span class="data-text">{{ i + 1 }}</span>{{ n.name }}
         </button>
       </li>
     </ol>
-    <p class="why" aria-live="polite">{{ start.nodes[step].why }}</p>
-    <button type="button" class="action" @click="step = (step + 1) % start.nodes.length">
+    <p class="why proximity-card" data-proximity aria-live="polite">{{ start.nodes[step].why }}</p>
+    <button type="button" class="action interactive-chip" data-proximity @click="step = (step + 1) % start.nodes.length">
       {{ step === start.nodes.length - 1 ? 'Back to step 1' : 'Next step' }}
     </button>
     <p class="note">Skip for now: {{ start.skip.join(', ') }}.</p>
@@ -75,5 +77,5 @@ function pick(i: number) {
 .box { display: grid; gap: 0.8rem; justify-items: start; }
 .path { display: grid; gap: 0.35rem; width: 100%; margin: 0; padding: 0; list-style: none; }
 .node { width: 100%; justify-content: flex-start; }
-.why { margin: 0; min-height: 3.3em; font-size: 0.95rem; }
+.why { width: 100%; margin: 0; padding: 0.6rem 0.75rem; min-height: 4.6em; font-size: 0.95rem; }
 </style>

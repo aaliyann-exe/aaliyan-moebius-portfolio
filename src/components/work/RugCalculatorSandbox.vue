@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import RippleHeading from '@/components/ui/RippleHeading.vue'
 import { computed, reactive, ref, useId } from 'vue'
 
 type Shape = 'Rectangle' | 'Runner' | 'Round' | 'Square'
@@ -55,20 +56,21 @@ const preview = computed(() => ({
 
 <template>
   <div class="box">
+    <RippleHeading tag="h3" text="Size a rug to the inch" :radius="120" class="box-title full" />
     <div class="controls">
       <fieldset>
         <legend>Shape</legend>
         <div class="chips">
-          <button v-for="s in shapes" :key="s" type="button" class="chip" :aria-pressed="s === shape" @click="shape = s">{{ s }}</button>
+          <button v-for="s in shapes" :key="s" type="button" class="chip interactive-chip" data-proximity :aria-pressed="s === shape" @click="shape = s">{{ s }}</button>
         </div>
       </fieldset>
       <div v-for="f in fields" :key="f.key" class="dim">
         <label class="label" :for="`${id}-${f.key}`">{{ f.label }} in inches ({{ feet(inches[f.key]) }})</label>
-        <input :id="`${id}-${f.key}`" class="field tabular-nums" type="number" inputmode="numeric" :min="MIN" :max="MAX" step="1" :value="inches[f.key]" @input="type(f.key, $event)" @change="commit(f.key, $event)" />
+        <input :id="`${id}-${f.key}`" class="field tabular-nums" data-proximity type="number" inputmode="numeric" :min="MIN" :max="MAX" step="1" :value="inches[f.key]" @input="type(f.key, $event)" @change="commit(f.key, $event)" />
         <input type="range" :min="MIN" :max="MAX" step="1" :value="inches[f.key]" :aria-label="`${f.label} slider, inches`" @input="type(f.key, $event)" />
       </div>
     </div>
-    <div class="result">
+    <div class="result proximity-card" data-proximity>
       <div class="floor" aria-hidden="true"><div class="rug" :style="preview" /></div>
       <dl class="tabular-nums">
         <div><dt>Area</dt><dd>{{ dims.area.toFixed(2) }} sq ft</dd></div>
@@ -82,6 +84,8 @@ const preview = computed(() => ({
 
 <style scoped>
 .box { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr)); gap: 1.5rem; }
+.full { grid-column: 1 / -1; }
+.result { padding: 0.75rem; }
 .controls, .result { display: grid; gap: 1rem; align-content: start; min-width: 0; }
 .dim input[type='range'] { width: 100%; margin-top: 0.6rem; accent-color: var(--ds-accent); }
 .floor { display: grid; place-items: center; aspect-ratio: 1; max-height: 14rem; width: 14rem; max-width: 100%; justify-self: center; border: 1px solid var(--ds-border); background: var(--ds-surface); }

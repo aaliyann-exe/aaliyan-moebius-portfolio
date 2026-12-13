@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import RippleHeading from '@/components/ui/RippleHeading.vue'
 import { computed, ref, useId } from 'vue'
 
 const pieces = ['Tote bag', 'Cardigan', 'Plush toy', 'Blanket']
@@ -20,23 +21,24 @@ const message = computed(
 
 <template>
   <div class="box">
+    <RippleHeading tag="h3" text="Ask for a piece" :radius="120" class="box-title" />
     <fieldset>
       <legend>What do you want made?</legend>
       <div class="chips">
-        <button v-for="p in pieces" :key="p" type="button" class="chip" :aria-pressed="p === piece" @click="piece = p">{{ p }}</button>
+        <button v-for="p in pieces" :key="p" type="button" class="chip interactive-chip" data-proximity :aria-pressed="p === piece" @click="piece = p">{{ p }}</button>
       </div>
     </fieldset>
     <fieldset>
       <legend>Yarn palette</legend>
       <div class="chips">
-        <button v-for="p in palettes" :key="p.name" type="button" class="chip" :aria-pressed="p.name === palette.name" @click="palette = p">{{ p.name }}</button>
+        <button v-for="p in palettes" :key="p.name" type="button" class="chip interactive-chip" data-proximity :aria-pressed="p.name === palette.name" @click="palette = p">{{ p.name }}</button>
       </div>
     </fieldset>
     <div>
       <label class="label" :for="id">Size note</label>
-      <input :id="id" v-model="size" class="field" type="text" maxlength="80" placeholder="e.g. fits a 13 inch laptop" />
+      <input :id="id" v-model="size" class="field" data-proximity type="text" maxlength="80" placeholder="e.g. fits a 13 inch laptop" />
     </div>
-    <div class="card">
+    <div class="card proximity-card" data-proximity>
       <div class="swatch" aria-hidden="true">
         <span v-for="c in palette.colors" :key="c" :style="{ background: c }" />
       </div>
@@ -48,7 +50,7 @@ const message = computed(
 
 <style scoped>
 .box { display: grid; gap: 0.9rem; }
-.card { display: grid; grid-template-columns: 3rem 1fr; gap: 0.8rem; padding: 0.8rem; border: 1px solid var(--ds-border); background: var(--ds-surface); }
+.card { display: grid; grid-template-columns: 3rem 1fr; gap: 0.8rem; padding: 0.8rem; background: var(--ds-surface); }
 .swatch { display: grid; }
 .card p { margin: 0; font-size: 0.95rem; overflow-wrap: anywhere; }
 </style>

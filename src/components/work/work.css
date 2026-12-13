@@ -1,10 +1,7 @@
-/* Shared controls for the work acts. Every selector is scoped under .work. */
-.work .panel {
-  background: color-mix(in srgb, var(--ds-surface-elevated) 90%, transparent);
-  border-radius: 2px;
-}
+/* Shared controls for the carousel and project detail. Every selector is scoped under .work. */
 .work .chip,
-.work .action {
+.work .action,
+.work .node {
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -17,18 +14,37 @@
   color: var(--ds-text);
   font-size: 0.9rem;
   line-height: 1.3;
+  text-decoration: none;
   cursor: pointer;
   transition:
     background-color 180ms var(--ease-out-quint),
     border-color 180ms var(--ease-out-quint),
-    transform 160ms var(--ease-out-quint);
+    translate 180ms var(--ease-out-quint),
+    scale 160ms var(--ease-out-quint);
+}
+/* useProximityTilt writes --prox-alpha on [data-proximity] */
+.work .chip[data-proximity],
+.work .action[data-proximity],
+.work .node[data-proximity],
+.work .field[data-proximity],
+.work .tag[data-proximity] {
+  --prox-alpha: 0;
+  border-color: color-mix(in oklab, var(--ds-accent) calc(var(--prox-alpha) * 100%), var(--ds-text-muted));
 }
 .work .chip:hover,
-.work .action:hover { border-color: var(--ds-accent); }
+.work .action:hover,
+.work .node:hover,
+.work .field:hover,
+.work .tag:hover { border-color: var(--ds-accent); }
+.work .chip:hover,
+.work .action:hover,
+.work .node:hover { translate: 0 -2px; }
 .work .chip:active,
-.work .action:active { transform: scale(0.97); }
+.work .action:active,
+.work .node:active { scale: 0.97; }
 .work .chip[aria-pressed='true'],
 .work .chip[aria-selected='true'],
+.work .node[aria-pressed='true'],
 .work .action.primary {
   background: var(--ds-accent);
   border-color: var(--ds-accent);
@@ -53,5 +69,5 @@
   color: var(--ds-text);
   font: inherit;
 }
-.work .tags { display: flex; flex-wrap: wrap; gap: 0.35rem 1rem; margin: 0; padding: 0; list-style: none; color: var(--ds-text-muted); }
+.work .box-title { margin: 0; font-size: 1.5rem; line-height: 1.15; }
 .work .note { margin: 0; color: var(--ds-text-muted); font-size: 0.85rem; }
