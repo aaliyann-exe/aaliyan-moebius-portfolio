@@ -10,69 +10,99 @@ const props = withDefaults(defineProps<{ isLoopClone?: boolean }>(), { isLoopClo
 
 const state = useContinuumState()
 const portrait = PORTRAITS.standing
-const section = ref<HTMLElement | null>(null)
 const stage = ref<HTMLElement | null>(null)
 const title = ref<HTMLElement | null>(null)
 const figure = ref<HTMLElement | null>(null)
-const glow = ref<HTMLElement | null>(null)
 const ghost = ref<HTMLElement | null>(null)
+const titleAnchor = ref<HTMLElement | null>(null)
+const topBar = ref<HTMLElement | null>(null)
+const bottomBar = ref<HTMLElement | null>(null)
 const copy = ref<HTMLElement | null>(null)
-
+const letters = [...'AALIYAN']
+const proximity = letters.map(() => 0)
 const risen = ref(props.isLoopClone)
-
-let driftX = 0
-let driftY = 0
+let lensX = 0
+let lensY = 0
+let lensR = 0
 let intro = 0
 let unregister: (() => void) | null = null
 let stopTransitions: (() => void) | null = null
 
-const shift = (el: HTMLElement | null, x: number, y: number) => {
-  if (el) el.style.transform = `translate3d(${x.toFixed(2)}px, ${y.toFixed(2)}px, 0)`
+const clamp = (n: number) => Math.max(0, Math.min(1, n))
+
+function frame(_time: number, deltaMs: number) {
+  if (props.isLoopClone || !stage.value || !ghost.value || !figure.value || !titleAnchor.value) return
+  const plane = stage.value.getBoundingClientRect()
+  if (plane.bottom <= 0 || plane.top >= window.innerHeight) return
+
+  const depth = state.isReducedMotion ? 0 : clamp(state.rawScrollY / (0.55 * window.innerHeight))
+  const e = depth * depth * (3 - 2 * depth)
+  const active = !state.isReducedMotion && !state.isCoarsePointer && state.pointer.active
+  const { x, y } = state.pointer
+  const ease = 1 - Math.exp(-deltaMs / 85)
+  const anchor = titleAnchor.value.getBoundingClientRect()
+  const word = ghost.value.getBoundingClientRect()
+  const near = active && x >= word.left - 220 && x <= word.right + 220 &&
+    y >= word.top - 220 && y <= word.bottom + 220
+  const glyphs = Array.from(ghost.value.children) as HTMLElement[]
+  const targets = glyphs.map(glyph => {
+    if (!near) return 0
+    const box = glyph.getBoundingClientRect()
+    const dx = x - (box.left + box.width / 2)
+    const dy = Math.max(box.top - y, 0, y - box.bottom)
+    return clamp(1 - Math.hypot(dx, dy) / 220)
+  })
+
+  const person = figure.value
+  const box = person.getBoundingClientRect()
+  const upper = topBar.value!.getBoundingClientRect().top
+  const lower = bottomBar.value!.getBoundingClientRect().bottom
+  const shift = e * box.height * 0.10
+  const hover = active && lower - upper > 2 && x >= box.left && x <= box.right && y >= upper && y <= lower
+  if (hover) {
+    const follow = lensR < 0.1 ? 1 : ease
+    lensX += (x - box.left - lensX) * follow
+    lensY += (y - box.top - shift - lensY) * follow
+  }
+  lensR += ((hover ? 150 : 0) - lensR) * ease
+  person.style.setProperty('--lens-r', `${lensR.toFixed(2)}px`)
+  person.style.setProperty('--lens-x', `${lensX.toFixed(2)}px`)
+  person.style.setProperty('--lens-y', `${lensY.toFixed(2)}px`)
+  person.style.setProperty('--depth', String(e))
+  person.style.setProperty('--shift', `${shift}px`)
+  person.style.setProperty('--bar-strength', String(1 - clamp((e - 0.85) / 0.15)))
+  ghost.value.style.setProperty('--stroke', `${24 + e * 12}%`)
+  glyphs.forEach((glyph, i) => {
+    proximity[i] += (targets[i] - proximity[i]) * ease
+    glyph.style.setProperty('--p', proximity[i].toFixed(3))
+  })
+  const tx = word.left + word.width / 2 - anchor.left - anchor.width / 2
+  const ty = word.top + word.height / 2 - anchor.top - anchor.height / 2
+  title.value!.style.translate = `${tx * e}px ${ty * e}px`
+  copy.value!.style.translate = `0 ${e * 24}px`
+  copy.value!.style.setProperty('--copy-opacity', String(1 - e))
+  copy.value!.inert = e > 0.99
 }
 
-// the clone runs the same pointer drift so the wrap has no visible seam
-function frame(_time: number, deltaMs: number) {
-  const host = section.value
-  const plane = stage.value
-  const person = figure.value
-  if (!host || !plane || !person) return
-  const rect = host.getBoundingClientRect()
-  if (rect.bottom < 0 || rect.top > window.innerHeight) return
-
-  const active = !state.isReducedMotion && !state.isCoarsePointer && state.pointer.active
-  const ease = 1 - Math.pow(0.92, deltaMs / (1000 / 60))
-  driftX += ((active ? state.pointer.nx * 18 : 0) - driftX) * ease
-  driftY += ((active ? -state.pointer.ny * 18 : 0) - driftY) * ease
-
-  // 0 = rest pose; the loop clone and reduced motion never leave it
-  const depth = state.isReducedMotion || props.isLoopClone ? 0 : Math.min(1, Math.max(0, state.rawScrollY / window.innerHeight))
-  const out = depth < 0.001 ? 0 : depth
-  const part = out * window.innerWidth * 0.16
-
-  shift(glow.value, driftX * 2.4, driftY * 1.6)
-  shift(ghost.value, driftX * -0.6 + part, driftY * -0.3)
-  shift(title.value, driftX * -0.25 - part, driftY * -0.25)
-  shift(copy.value, -part * 0.55, 0)
-
-  person.style.transform = `translate3d(${driftX.toFixed(2)}px, ${(driftY * 0.5 + out * window.innerHeight * 0.35).toFixed(2)}px, 0) scale(${(1 + out * 0.12).toFixed(4)})`
-  const aperture = out ? `radial-gradient(circle at 55% 24%, #000 ${(100 - out * 90).toFixed(1)}%, transparent ${(130 - out * 96).toFixed(1)}%)` : ''
-  // raises the dissolve so the parallax never carries a hard edge past the stage
-  person.style.setProperty('--lift', `${(out * 50).toFixed(1)}%`)
-  person.style.maskImage = aperture
-  person.style.webkitMaskImage = aperture
-  person.style.opacity = out ? (1 - out * 0.9).toFixed(3) : ''
-  plane.style.opacity = out ? (1 - out * 0.35).toFixed(3) : ''
+function reveal() {
+  risen.value = true
+  window.clearTimeout(intro)
 }
 
 onMounted(() => {
-  unregister = registerTickerCallback(frame)
   if (props.isLoopClone) return
+  unregister = registerTickerCallback(frame)
   stopTransitions = initSectionTransitions()
-  intro = window.setTimeout(() => { risen.value = true }, 60)
+  if (state.isReducedMotion || ['entering', 'done'].includes(document.documentElement.dataset.introPhase ?? '')) reveal()
+  else {
+    window.addEventListener('continuum:intro-ready', reveal, { once: true })
+    intro = window.setTimeout(reveal, 2600)
+  }
 })
 onUnmounted(() => {
   unregister?.()
   stopTransitions?.()
+  window.removeEventListener('continuum:intro-ready', reveal)
   window.clearTimeout(intro)
 })
 </script>
@@ -81,39 +111,34 @@ onUnmounted(() => {
   <component
     :is="isLoopClone ? 'div' : 'section'"
     :id="isLoopClone ? undefined : 'hero'"
-    ref="section"
     :data-act="isLoopClone ? undefined : 'hero'"
     class="relative z-10"
     :class="{ 'h-dvh overflow-hidden': isLoopClone, 'is-clone': isLoopClone }"
-    :style="isLoopClone ? undefined : { minHeight: '115dvh' }"
+    :style="isLoopClone ? undefined : { minHeight: '155dvh' }"
   >
-    <div ref="stage" class="stage relative flex h-dvh flex-col overflow-clip">
-      <div ref="ghost" class="ghost font-display pointer-events-none absolute select-none" aria-hidden="true">AALIYAN</div>
-      <div ref="glow" class="glow pointer-events-none absolute" />
-      <div ref="figure" class="figure pointer-events-none absolute">
-        <span class="rim">
-          <img
-            :src="portrait.webp"
-            :width="portrait.width"
-            :height="portrait.height"
-            :alt="isLoopClone ? '' : portrait.alt"
-            class="cutout"
-            fetchpriority="high"
-            draggable="false"
-          />
-        </span>
+    <div ref="stage" class="stage flex flex-col" :class="{ ready: risen }">
+      <div ref="ghost" class="ghost font-display pointer-events-none absolute select-none" aria-hidden="true">
+        <span v-for="(letter, i) in letters" :key="i" :style="{ '--spread': i - 3 }">{{ letter }}</span>
       </div>
-      <div class="scrim pointer-events-none absolute inset-x-0 bottom-0" />
+      <div class="glow pointer-events-none absolute" />
+      <div ref="figure" class="figure portrait-aperture pointer-events-none absolute">
+        <div class="window">
+          <img :src="portrait.webp" :alt="isLoopClone ? '' : portrait.alt" class="cutout" fetchpriority="high" draggable="false" />
+          <img :src="portrait.colorPng" alt="" class="cutout color" draggable="false" />
+        </div>
+        <span ref="topBar" class="bar bar-top" />
+        <span ref="bottomBar" class="bar bar-bottom" />
+      </div>
 
-      <div ref="title" class="relative w-fit px-5 pt-24 pl-10 lg:pt-28 lg:pl-20">
-        <div class="masked-line" :class="{ 'is-in': risen }">
-          <div>
+      <div class="relative w-fit mx-5 mt-24 ml-10 lg:mt-28 lg:ml-20">
+        <div ref="titleAnchor">
+          <div ref="title" class="title">
             <RippleHeading :tag="isLoopClone ? 'p' : 'h1'" :inactive="isLoopClone" text="AALIYAN AMJAD" :radius="220" class="name" />
           </div>
         </div>
       </div>
 
-      <div ref="copy" class="relative mt-auto grid gap-4 px-5 pb-24 pl-10 lg:grid-cols-[minmax(0,26rem)_auto] lg:items-end lg:justify-start lg:gap-12 lg:pl-20">
+      <div ref="copy" class="copy relative mt-auto grid gap-4 px-5 pb-24 pl-10 lg:grid-cols-[minmax(0,26rem)_auto] lg:items-end lg:justify-start lg:gap-12 lg:pl-20">
         <div class="max-lg:pr-16">
           <p class="font-display text-xl leading-snug text-ink lg:text-2xl">{{ PROFILE.headline }}</p>
           <p class="mt-2 text-sm text-ink">{{ PROFILE.standing }}</p>
@@ -154,51 +179,81 @@ onUnmounted(() => {
   letter-spacing: -0.03em;
   color: var(--ds-text);
 }
-.is-clone .masked-line > * { transition: none; }
-
+.stage { position: sticky; top: 0; height: 100dvh; overflow: clip; }
+.ghost, .title, .figure, .copy {
+  --enter: cubic-bezier(0.16, 1, 0.3, 1);
+  opacity: 0;
+  transition: transform 800ms var(--enter) var(--delay, 0ms), opacity 600ms var(--enter) var(--delay, 0ms);
+}
 .ghost {
   left: 50%;
-  top: 30dvh;
-  translate: -50% 0;
+  top: 50%;
+  translate: -50% -50%;
+  transform: scale(0.86);
   font-size: 23vw;
   font-weight: 700;
   line-height: 1;
   letter-spacing: -0.02em;
   white-space: nowrap;
-  color: transparent;
-  -webkit-text-stroke: 1px color-mix(in srgb, var(--ds-text) 24%, transparent);
 }
-/* head, shoulders and torso: the frame ends near the watch and the mask dissolves it */
+.ghost span {
+  --p: 0;
+  --ink: var(--ds-accent);
+  display: inline-block;
+  font-variation-settings: "opsz" 144, "wght" calc(700 + 100 * var(--p)), "SOFT" calc(100 * var(--p)), "WONK" var(--p);
+  transform: translate3d(calc(var(--spread) * 2px * var(--p)), calc(-14px * var(--p)), 0);
+  color: color-mix(in srgb, var(--ink) calc(13% * var(--p)), transparent);
+  -webkit-text-stroke: 1px color-mix(in srgb, var(--ink) calc(95% * var(--p)), color-mix(in srgb, var(--ds-text) var(--stroke, 24%), transparent));
+  text-shadow: 2px 2px 0 color-mix(in srgb, var(--ink) calc(28% * var(--p)), transparent);
+}
+.ghost span:nth-child(even) { --ink: var(--ds-particle-gold); }
+.title { --delay: 120ms; transform: translateX(-72px); }
+.copy { --delay: 320ms; transform: translateY(40px); }
+@property --hero-open {
+  syntax: "<number>";
+  inherits: true;
+  initial-value: 0;
+}
 .figure {
-  right: -2.5rem;
-  bottom: 0;
+  --delay: 180ms;
+  --hero-open: 0;
+  --inset: calc(50% * (1 - var(--hero-open) * (1 - var(--depth, 0))));
+  right: 2vw;
+  bottom: 3dvh;
   height: 76dvh;
+  max-width: 74vw;
   aspect-ratio: 490 / 900;
-  transform-origin: 55% 20%;
+  transform: translateX(120px);
+  transition: transform 800ms var(--enter) var(--delay), opacity 600ms var(--enter) var(--delay),
+    --hero-open 780ms var(--enter) 440ms;
 }
-.rim {
-  display: block;
-  height: 100%;
-  /* filtered on the wrapper: a mask on the same element would crop the glow to a rectangle */
-  filter:
-    drop-shadow(-1.5px 0 0 color-mix(in srgb, var(--ds-particle-gold) 45%, transparent))
-    drop-shadow(2px 0 0 color-mix(in srgb, var(--ds-accent) 60%, transparent))
-    drop-shadow(0 0 28px color-mix(in srgb, var(--ds-accent) 26%, transparent));
-}
+.ready :is(.ghost, .title, .figure, .copy) { opacity: 1; transform: none; }
+.copy { filter: opacity(var(--copy-opacity, 1)); }
+.ready .figure { --hero-open: 1; }
+.window { position: absolute; inset: 0; clip-path: inset(var(--inset) 0); }
 .cutout {
-  display: block;
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-  object-position: top;
-  -webkit-mask-image:
-    linear-gradient(to bottom, #000 0%, #000 calc(58% - var(--lift, 0%)), transparent calc(98% - var(--lift, 0%))),
-    radial-gradient(115% 100% at 52% 35%, #000 52%, transparent 74%);
-  mask-image:
-    linear-gradient(to bottom, #000 0%, #000 calc(58% - var(--lift, 0%)), transparent calc(98% - var(--lift, 0%))),
-    radial-gradient(115% 100% at 52% 35%, #000 52%, transparent 74%);
-  -webkit-mask-composite: source-in;
-  mask-composite: intersect;
+  position: absolute; inset: 0; width: 100%; height: 100%;
+  object-fit: cover; object-position: top;
+  transform: translateY(var(--shift, 0px));
+}
+.color {
+  --lens: radial-gradient(circle var(--lens-r, 0px) at var(--lens-x, 50%) var(--lens-y, 50%), #000 0%, #000 56%, transparent 100%);
+  -webkit-mask-image: var(--lens);
+  mask-image: var(--lens);
+}
+.bar {
+  position: absolute; left: 0; right: 0; height: 1px;
+  background: var(--ds-text);
+  border-inline: 8px solid var(--ds-accent);
+  opacity: var(--bar-strength, 1);
+  transform: scaleX(calc(0.84 + 0.16 * var(--bar-strength, 1)));
+}
+.bar-top { top: var(--inset); }
+.bar-bottom { bottom: var(--inset); }
+.is-clone :is(.ghost, .title, .figure, .copy) { transition: none; }
+@media (prefers-reduced-motion: reduce) {
+  .stage :is(.ghost, .title, .figure, .copy) { transition: none; transform: none; opacity: 1; }
+  .figure { --hero-open: 1; }
 }
 .glow {
   right: -30vw;
@@ -212,16 +267,10 @@ onUnmounted(() => {
     transparent
   );
 }
-/* keeps the positioning copy readable where it crosses the torso on narrow screens */
-.scrim {
-  height: 48dvh;
-  background: linear-gradient(to top, var(--ds-surface) 18%, color-mix(in srgb, var(--ds-surface) 78%, transparent) 62%, transparent);
-}
 @media (min-width: 64rem) {
   .figure { right: 4vw; height: 89dvh; }
   .glow { right: -9vw; top: 0; width: 52vw; height: 68dvh; }
-  .ghost { top: 34dvh; font-size: 21vw; }
-  .scrim { display: none; }
+  .ghost { font-size: 21vw; }
 }
 
 .cta {

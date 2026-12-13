@@ -379,8 +379,8 @@ export const ACTS: readonly Act[] = ACT_SOURCE.map((act, i) => {
   return { ...act, scrollStart: before / LOOP_DVH, scrollEnd: (before + act.heightDvh) / LOOP_DVH }
 })
 
-export interface Portrait { png: string; webp: string; width: number; height: number; alt: string }
+export interface Portrait { png: string; colorPng: string; webp: string; width: number; height: number; alt: string }
 
 export const PORTRAITS: Record<'standing', Portrait> = {
-  standing: { png: '/portraits/standing-cutout.png', webp: '/portraits/standing-cutout.webp', width: 490, height: 1800, alt: 'Aaliyan Amjad' },
+  standing: { png: '/portraits/standing-cutout.png', colorPng: '/portraits/standing-cutout-color.png', webp: '/portraits/standing-cutout.webp', width: 490, height: 1800, alt: 'Aaliyan Amjad' },
 }
