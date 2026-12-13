@@ -1,6 +1,6 @@
 import type { Group } from 'three'
 
-export type World3DId = 'perfumes' | 'coffee' | 'blender' | 'minecraft'
+export type World3DId = 'perfumes' | 'coffee' | 'blender' | 'minecraft' | 'anime'
 
 export interface WorldModelFrameState {
   hovered: boolean
