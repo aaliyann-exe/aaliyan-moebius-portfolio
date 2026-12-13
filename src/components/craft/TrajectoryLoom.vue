@@ -66,32 +66,72 @@ const locked = ref<MilestoneId>('sideline-engineer')
 const preview = ref<MilestoneId | null>(null)
 const scrubX = ref<number | null>(null)
 const inspected = computed(() => preview.value ?? locked.value)
+const activeTrack = computed(() => byId(inspected.value).track)
 const xOfId = (id: MilestoneId) => entries.find((e) => e.id === id)!.x
 const target = computed(() => (preview.value ? xOfId(preview.value) : (scrubX.value ?? xOfId(locked.value))))
 
-/* playhead: glides on the shared ticker */
+// Each packet follows its entire branch, including the common stem.
+const STEM = 'M40 204 H170'
+const FORK_ENG = 'C245 204 245 120 320 120'
+const FORK_UNI = 'H440 C500 204 500 288 560 288'
+const routes = [
+  { track: 'engineering', d: `${STEM} ${FORK_ENG} H960` },
+  { track: 'academia', d: `${STEM} ${FORK_UNI} H960` },
+] as const
+const loom = ref<HTMLElement | null>(null)
+const visible = ref(false)
+const entered = ref(false)
 const playhead = ref<HTMLElement | null>(null)
 const month = ref(monthAt(target.value))
 let current = target.value
+let receivers: { el: HTMLElement; x: number }[] = []
 function place(x: number) {
   current = x
   if (playhead.value) playhead.value.style.transform = `translate3d(${x}%, 0, 0)`
   month.value = monthAt(x)
+  for (const { el, x: receiverX } of receivers) {
+    el.style.setProperty('--prox', Math.max(0, 1 - Math.abs(receiverX - x) / 9).toFixed(2))
+  }
 }
 let unregister: (() => void) | null = null
+let observer: IntersectionObserver | undefined
 onMounted(() => {
+  if (!loom.value) return
+  const wide = window.matchMedia('(min-width: 768px)')
+  receivers = Array.from(loom.value.querySelectorAll<HTMLElement>('[data-x]'), el => ({ el, x: Number(el.dataset.x) }))
+  const packets = Array.from(loom.value.querySelectorAll<SVGPathElement>('.packet'), (el, i) => ({ el, phase: i * 140 }))
+  if ('IntersectionObserver' in window) {
+    observer = new IntersectionObserver(([entry]) => {
+      visible.value = entry.isIntersecting
+      if (entry.isIntersecting) entered.value = true
+    })
+    observer.observe(loom.value)
+  } else {
+    entered.value = visible.value = true
+  }
   place(target.value)
   unregister = registerTickerCallback((_time, deltaMs) => {
+    if (!visible.value || state.isReducedMotion) return
+    if (wide.matches) {
+      for (const packet of packets) {
+        const speed = packet.el.dataset.track === activeTrack.value ? 0.19 : 0.105
+        packet.phase = (packet.phase + Math.min(64, deltaMs) * speed) % 500
+        packet.el.style.strokeDashoffset = String(-packet.phase)
+      }
+    }
     const gap = target.value - current
     if (gap === 0) return
-    const next = state.isReducedMotion || Math.abs(gap) < 0.05
+    const next = Math.abs(gap) < 0.05
       ? target.value
       : current + gap * (1 - Math.exp(-deltaMs / 90))
     place(next)
   })
 })
-onUnmounted(() => unregister?.())
-watch(target, (x) => { if (state.isReducedMotion) place(x) })
+onUnmounted(() => {
+  observer?.disconnect()
+  unregister?.()
+})
+watch([target, () => state.isReducedMotion], ([x, reduced]) => { if (reduced) place(x) })
 
 const readout = computed(() => `${Math.floor(month.value / 12)} · ${String((month.value % 12) + 1).padStart(2, '0')}`)
 const parallel = computed(() => month.value >= PARALLEL_FROM)
@@ -119,6 +159,13 @@ function onKey(event: KeyboardEvent) {
 }
 function hover(event: PointerEvent, id: MilestoneId) {
   if (event.pointerType === 'mouse') preview.value = id
+}
+function spotlight(event: PointerEvent) {
+  if (event.pointerType === 'touch' || state.isReducedMotion) return
+  const el = event.currentTarget as HTMLElement
+  const box = el.getBoundingClientRect()
+  el.style.setProperty('--mx', `${event.clientX - box.left}px`)
+  el.style.setProperty('--my', `${event.clientY - box.top}px`)
 }
 
 /* scrubbing, horizontal layout only */
@@ -167,7 +214,8 @@ const AXIS = [
 </script>
 
 <template>
-  <div class="loom cx-obsidian" :class="{ 'is-eng': engineering, 'is-par': parallel }" data-no-blackhole>
+  <div ref="loom" class="loom cx-obsidian" :data-track="activeTrack"
+    :class="{ 'is-eng': engineering, 'is-par': parallel, entered, visible, motion: !state.isReducedMotion }" data-no-blackhole>
     <header class="head">
       <RippleHeading tag="h3" text="Trajectory" class="title" />
       <div class="clock">
@@ -184,13 +232,14 @@ const AXIS = [
       @pointercancel="cancel" @pointerleave="leave"
     >
       <div class="field" aria-hidden="true">
-        <span v-for="(x, i) in TIES" :key="x" class="tie" :style="{ left: `${((x - 56) / 40) * 100}%`, '--i': i }"><i /></span>
+        <span v-for="(x, i) in TIES" :key="x" class="tie" :data-x="x" :style="{ left: `${((x - 56) / 40) * 100}%`, '--i': i }"><i /></span>
       </div>
-      <svg class="rails" viewBox="0 0 1000 1000" preserveAspectRatio="none" aria-hidden="true">
-        <path class="trunk" d="M40 510 H170 C245 510 245 300 320 300" />
-        <path class="trunk trunk--fine" d="M170 510 H440 C500 510 500 720 560 720" />
-        <path class="rail rail--eng" d="M320 300 H960" />
-        <path class="rail rail--uni" d="M560 720 H960" />
+      <svg class="rails" viewBox="0 0 1000 400" preserveAspectRatio="none" aria-hidden="true">
+        <path class="trunk draw" pathLength="1" :d="`${STEM} ${FORK_ENG}`" />
+        <path class="trunk trunk--fine draw" pathLength="1" :d="`M170 204 ${FORK_UNI}`" />
+        <path class="rail rail--eng draw" pathLength="1" d="M320 120 H960" />
+        <path class="rail rail--uni draw" pathLength="1" d="M560 288 H960" />
+        <path v-for="route in routes" :key="route.track" class="packet" :data-track="route.track" :d="route.d" pathLength="1000" />
       </svg>
 
       <span class="m-rail m-rail--eng" aria-hidden="true" />
@@ -201,11 +250,11 @@ const AXIS = [
       <span class="gate" aria-hidden="true" />
 
       <button
-        v-for="entry in entries" :key="entry.id" type="button" class="node tactile"
-        :class="[`node--${entry.id}`, `node--${entry.track}`]" :style="{ '--x': `${entry.x}%` }" :data-node="entry.id"
+        v-for="(entry, i) in entries" :key="entry.id" type="button" class="node tactile"
+        :class="[`node--${entry.id}`, `node--${entry.track}`]" :style="{ '--x': `${entry.x}%`, '--i': i }" :data-node="entry.id" :data-x="entry.x"
         :aria-pressed="locked === entry.id" aria-controls="about-milestone"
         @click="lock(entry.id)" @focus="lock(entry.id)"
-        @pointerenter="hover($event, entry.id)" @pointerleave="preview = null"
+        @pointerenter="hover($event, entry.id)" @pointermove="spotlight" @pointerleave="preview = null"
       >
         <span class="dot" aria-hidden="true" />
         <span class="tag">
@@ -231,7 +280,7 @@ const AXIS = [
       <p class="side side--uni m-0"><span class="data-text">Evening</span> Air University</p>
     </div>
 
-    <div id="about-milestone" class="deck">
+    <div id="about-milestone" class="deck" @pointermove="spotlight">
       <article v-for="entry in entries" :key="entry.id" class="panel" :class="[`panel--${entry.track}`, { on: inspected === entry.id }]">
         <div class="meta data-text">
           <span class="track-name">{{ TRACK_LABEL[entry.track] }}</span>
@@ -244,11 +293,12 @@ const AXIS = [
           <p class="m-0 max-w-[62ch]">{{ entry.detail }}</p>
           <ul v-if="entry.projects.length" class="projects" aria-label="Shipped projects">
             <li v-for="project in entry.projects" :key="project.slug">
-              <button type="button" class="chip tactile" aria-haspopup="dialog" @click="state.selectProject(project.slug)">{{ project.label }}</button>
+              <button type="button" class="chip tactile" aria-haspopup="dialog" @click="state.selectProject(project.slug)">{{ project.label }} <span aria-hidden="true">↗</span></button>
             </li>
           </ul>
         </div>
-        <button v-if="entry.other" type="button" class="companion tactile" :class="`companion--${entry.other.track}`" @click="jump(entry.other.id)">
+        <button v-if="entry.other" type="button" class="companion tactile" :class="`companion--${entry.other.track}`" @pointermove="spotlight" @click="jump(entry.other.id)">
+          <span class="arrow" aria-hidden="true">→</span>
           <span class="data-text">Alongside · {{ TRACK_LABEL[entry.other.track] }}</span>
           <span class="font-display text-lg">{{ entry.other.title }}</span>
           <span class="text-sm text-muted">{{ entry.other.organisation }}</span>
@@ -267,13 +317,15 @@ const AXIS = [
 .badge { min-width: 25ch; padding: 0.35rem 0.6rem; border: 1px solid var(--ds-text-muted); border-radius: 2px; text-align: center; }
 .is-eng .badge { border-color: var(--eng); }
 .is-par .badge { border-color: var(--uni); }
+.badge::before { content: ''; display: inline-block; width: 0.42rem; height: 0.42rem; margin-inline-end: 0.6rem; vertical-align: 0.09em; border-radius: 50%; background: currentColor; color: var(--ds-text-muted); }
+.is-eng .badge::before { color: var(--eng); box-shadow: 0 0 7px currentColor; }
 .readout { min-width: 6.5em; overflow: hidden; font-size: clamp(2rem, 5vw, 3.5rem); line-height: 1.05; text-align: right; }
 .tickover { display: inline-block; }
 
 /* narrow: twin vertical rails, one row per milestone */
 .stage { position: relative; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 0.5rem; row-gap: 0.625rem; }
 .rails, .field, .lane, .gate, .axis, .playhead { display: none; }
-.m-rail { width: 2px; margin-left: 0.3rem; justify-self: start; }
+.m-rail { position: relative; overflow: hidden; width: 2px; margin-left: 0.3rem; justify-self: start; }
 .m-rail--eng { grid-area: 2 / 1 / 6 / 2; background: var(--eng); }
 .m-rail--uni { grid-area: 3 / 2 / 6 / 3; background: var(--uni); }
 .node {
@@ -288,7 +340,9 @@ const AXIS = [
 .node--sideline-intern { grid-area: 2 / 1; }
 .node--sideline-engineer { grid-area: 4 / 1; }
 .node[aria-pressed='true'] { border-color: var(--c); background: var(--ds-surface-interactive); }
-.dot { flex: none; width: 0.875rem; height: 0.875rem; border: 2px solid var(--c); border-radius: 50%; background: var(--ds-surface-elevated); }
+.dot { position: relative; flex: none; width: 0.875rem; height: 0.875rem; border: 2px solid var(--c); border-radius: 50%; background: var(--ds-surface-elevated); box-shadow: 0 0 calc(var(--prox, 0) * 18px) var(--c); }
+.dot::after, .node--sideline-engineer .dot::before { content: ''; position: absolute; inset: -5px; border: 1px solid var(--c); border-radius: 50%; opacity: 0; }
+.node--sideline-engineer .dot::before { inset: -7px; border-style: dashed; opacity: 0.65; }
 .node[aria-pressed='true'] .dot { background: var(--c); }
 .node--sideline-engineer .dot { border-radius: 2px; rotate: 45deg; }
 .tag { display: grid; gap: 0.1rem; min-width: 0; }
@@ -298,7 +352,7 @@ const AXIS = [
 
 .beacon { grid-row: 5; display: flex; align-items: center; gap: 0.5rem; }
 .beacon i { position: relative; width: 0.875rem; height: 0.875rem; border-radius: 50%; }
-.beacon i::after { content: ''; position: absolute; inset: 0; border-radius: 50%; border: 1px solid; opacity: 0; }
+.beacon i::before, .beacon i::after { content: ''; position: absolute; inset: 0; border-radius: 50%; border: 1px solid; opacity: 0; }
 .beacon--eng { grid-column: 1; color: var(--eng); }
 .beacon--uni { grid-column: 2; color: var(--uni); }
 .beacon i { background: currentColor; }
@@ -306,15 +360,25 @@ const AXIS = [
 .split { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); align-items: center; gap: 0.5rem 0.75rem; visibility: hidden; }
 .split.on { visibility: visible; }
 .split > p:first-child { grid-column: 1 / -1; color: var(--ds-text-muted); }
-.side { display: grid; gap: 0.15rem; padding-block: 0.5rem; border-top: 2px solid; font-size: 0.95rem; }
-.side--eng { border-color: var(--eng); }
+.side { position: relative; overflow: hidden; display: grid; gap: 0.15rem; padding-block: 0.5rem; font-size: 0.95rem; }
+.side::before, .side::after { content: ''; position: absolute; inset: 0 0 auto; height: 2px; background: var(--c); }
+.side::before { opacity: 0.65; }
+.side::after { background: linear-gradient(90deg, transparent 35%, var(--c) 47%, var(--ds-text) 50%, transparent 56%); }
+.side--eng { --c: var(--eng); }
 .side--eng span { color: var(--eng); }
-.side--uni { border-color: var(--uni); text-align: right; }
+.side--uni { --c: var(--uni); text-align: right; }
 .side--uni span { color: var(--uni); }
 .link { color: var(--ds-text-muted); }
 
 /* panels share one cell, so switching never moves the page */
-.deck { display: grid; border-top: 1px solid var(--ds-border); padding-top: 1.25rem; }
+.deck { --c: var(--eng); position: relative; display: grid; border-top: 1px solid var(--ds-border); padding-top: 1.25rem; }
+.loom[data-track='academia'] .deck { --c: var(--uni); }
+.node::before, .deck::before, .companion::before {
+  content: ''; position: absolute; inset: 0; pointer-events: none; border-radius: inherit; opacity: 0;
+  background: radial-gradient(ellipse 11rem 7rem at var(--mx, 50%) var(--my, 50%), color-mix(in srgb, var(--c) 17%, transparent), transparent);
+}
+.deck::before { background: radial-gradient(ellipse 18rem 12rem at var(--mx, 50%) var(--my, 50%), color-mix(in srgb, var(--c) 8%, transparent), transparent); }
+.panel { position: relative; }
 .panel { grid-area: 1 / 1; display: grid; grid-template-columns: minmax(0, 1fr); align-content: start; gap: 1rem; visibility: hidden; }
 .panel.on { visibility: visible; }
 .meta { display: grid; align-content: start; gap: 0.35rem; color: var(--ds-text-muted); }
@@ -323,43 +387,64 @@ const AXIS = [
 .body { display: grid; align-content: start; gap: 0.5rem; }
 .projects { display: flex; flex-wrap: wrap; gap: 0.5rem; margin: 0.25rem 0 0; padding: 0; list-style: none; }
 .chip {
+  position: relative; isolation: isolate; overflow: hidden;
   min-height: 2.75rem; padding: 0.4rem 0.85rem; border: 1px solid var(--ds-text-muted); border-radius: 2px;
   background: var(--ds-surface-interactive); color: var(--ds-text); font: inherit; font-size: 0.9rem; cursor: pointer;
 }
-.chip:hover { border-color: var(--eng); }
+.chip::before { content: ''; position: absolute; z-index: -1; inset: 0; background: var(--eng); transform: scaleX(0); transform-origin: left; }
+.chip span { display: inline-block; margin-left: 0.12em; }
+.chip:is(:hover, :focus-visible) { border-color: var(--eng); color: var(--ds-on-accent); }
+.chip:is(:hover, :focus-visible)::before { transform: scaleX(1); }
 .companion {
-  display: grid; align-content: start; gap: 0.25rem; padding: 0.75rem 0.9rem; border: 1px solid var(--ds-border); border-top: 2px solid var(--uni);
+  --c: var(--uni); position: relative;
+  display: grid; align-content: start; gap: 0.25rem; padding: 0.75rem 2rem 0.75rem 0.9rem; border: 1px solid var(--ds-border); border-top: 2px solid var(--c);
   border-radius: 0.375rem; background: var(--ds-surface); color: var(--ds-text); font: inherit; text-align: left; cursor: pointer;
 }
-.companion--engineering { border-top-color: var(--eng); }
+.companion--engineering { --c: var(--eng); }
 .companion .data-text { color: var(--uni); }
 .companion--engineering .data-text { color: var(--eng); }
-.companion:hover { background: var(--ds-surface-interactive); }
+.companion .arrow { position: absolute; top: 0.6rem; right: 0.75rem; color: var(--c); }
+.companion:is(:hover, :focus-visible) { border-top-color: color-mix(in srgb, var(--c) 55%, var(--ds-text)); background: var(--ds-surface-interactive); }
+.node:is(:hover, :focus-visible) { border-color: var(--c); box-shadow: 0 0 14px color-mix(in srgb, var(--c) 18%, transparent); }
+@media (hover: hover) {
+  .node:hover::before, .deck:hover::before, .companion:hover::before { opacity: 1; }
+}
 
 /* wide: horizontal dual rail with playhead */
 @media (min-width: 768px) {
   .stage { display: block; height: 25rem; overflow-x: clip; cursor: ew-resize; touch-action: pan-y; }
   .m-rail { display: none; }
   .rails { display: block; position: absolute; inset: 0; width: 100%; height: 100%; }
-  .rails path { fill: none; stroke-width: 2px; vector-effect: non-scaling-stroke; }
+  .rails { pointer-events: none; }
+  .rails path { fill: none; stroke-width: 2; }
   .trunk { stroke: var(--uni); }
   .trunk--fine { stroke-width: 1px !important; opacity: 0.55; }
   .rail { opacity: 0.35; }
   .rail--eng { stroke: var(--eng); }
   .rail--uni { stroke: var(--uni); }
   .is-eng .rail--eng, .is-par .rail--uni { opacity: 1; }
+  .packet { display: none; stroke: var(--c); stroke-dasharray: 12 488; stroke-linecap: round; filter: drop-shadow(0 0 3px var(--c)); }
+  .packet[data-track='engineering'] { --c: var(--eng); }
+  .packet[data-track='academia'] { --c: var(--uni); }
+  .loom[data-track='engineering'] .rail--eng, .loom[data-track='academia'] .rail--uni { filter: drop-shadow(0 0 4px currentColor); opacity: 1; }
+  .rail--eng { color: var(--eng); }
+  .rail--uni { color: var(--uni); }
+  .loom[data-track='engineering'] .packet[data-track='engineering'], .loom[data-track='academia'] .packet[data-track='academia'] {
+    stroke: color-mix(in srgb, var(--c) 62%, var(--ds-text)); stroke-width: 3;
+  }
 
   .field {
     display: block; position: absolute; left: 56%; width: 40%; top: 30%; height: 42%;
-    background: repeating-linear-gradient(135deg, var(--ds-border) 0 1px, transparent 1px 9px); opacity: 0.5;
+    overflow: hidden; pointer-events: none; opacity: 0.5;
   }
   .is-par .field { opacity: 1; }
-  .tie { position: absolute; top: 0; bottom: 0; width: 1px; background: var(--ds-text-muted); opacity: 0.5; }
-  .tie i { position: absolute; left: -2px; top: calc(50% - 2.5px); width: 5px; height: 5px; border-radius: 50%; background: var(--ds-text); }
+  .field::before { content: ''; position: absolute; inset: 0 -16px; background: repeating-linear-gradient(135deg, var(--ds-border) 0 1px, transparent 1px 8px); }
+  .tie { position: absolute; inset-block: 0; width: 1px; opacity: calc(0.42 + 0.58 * var(--prox, 0)); background: linear-gradient(var(--eng), var(--uni)); }
+  .tie i { position: absolute; left: -2px; top: calc(50% - 2.5px); width: 5px; height: 5px; border-radius: 50%; background: currentColor; color: var(--uni); scale: calc(1 + 0.7 * var(--prox, 0)); box-shadow: 0 0 7px currentColor; }
 
   .lane { display: block; position: absolute; z-index: 2; translate: 0 -50%; padding-block: 0.15rem; background: var(--ds-surface-elevated); }
   .lane--eng { top: 30%; left: 0; color: var(--eng); }
-  .lane--uni { top: 72%; right: calc(44% + 1.25rem); color: var(--uni); }
+  .lane--uni { top: 86%; left: 0; color: var(--uni); }
   .gate { display: block; position: absolute; left: 72%; top: calc(30% - 1.1rem); width: 1px; height: 2.2rem; background: var(--eng); }
 
   /* the dot centre sits on the rail: padding 0.4rem + 1px border + half a dot */
@@ -386,7 +471,8 @@ const AXIS = [
   .axis span:last-child { translate: -70% 0; }
 
   .playhead { display: block; position: absolute; inset: 0; pointer-events: none; }
-  .playhead span { position: absolute; top: 0; bottom: 1.5rem; left: 0; width: 1px; background: var(--eng); }
+  .playhead span { position: absolute; top: 0; bottom: 1.5rem; left: 0; width: 1px; background: var(--eng); box-shadow: 0 0 6px var(--eng); }
+  .playhead::before { content: ''; position: absolute; inset: 0 auto 1.5rem -2.5rem; width: 5rem; background: linear-gradient(90deg, transparent, color-mix(in srgb, var(--eng) 9%, transparent), transparent); }
   .playhead span::before { content: ''; position: absolute; top: 0; left: -3px; width: 7px; height: 7px; background: var(--eng); rotate: 45deg; }
 
   .split { grid-template-columns: auto minmax(0, 1fr) auto minmax(0, 1fr); }
@@ -403,15 +489,59 @@ const AXIS = [
 }
 
 @media (prefers-reduced-motion: no-preference) {
-  .rail, .field { transition: opacity 400ms var(--ease-out-expo); }
-  .node, .chip, .companion { transition: border-color 200ms, background-color 200ms; }
-  .tickover { animation: tickover 260ms var(--ease-out-expo); }
-  .panel.on { animation: rise 420ms var(--ease-out-expo); }
-  .beacon i::after { animation: pulse 2.4s var(--ease-out-expo) infinite; }
-  .is-par .tie i { animation: harmonic 2.8s ease-in-out infinite alternate; animation-delay: calc(var(--i) * -0.47s); }
+  .motion { --running: paused; --settle: cubic-bezier(0.16, 1, 0.3, 1); }
+  .motion.visible { --running: running; }
+  .motion.entered .draw { stroke-dasharray: 1; animation: draw 620ms var(--settle) var(--delay, 0ms) backwards; }
+  .trunk--fine { --delay: 160ms; }
+  .rail--eng { --delay: 340ms; }
+  .rail--uni { --delay: 530ms; }
+  .motion.entered .node { animation: arrive 370ms var(--settle) calc(70ms + var(--i) * 145ms) backwards; }
+  .motion.entered .packet { display: inline; animation: ignite 450ms ease-out 680ms backwards; }
+  .motion .field::before { animation: weave 3.6s linear infinite var(--running); }
+  .motion .tie i { animation: harmonic 3.2s ease-in-out calc(var(--i) * -0.53s) infinite alternate var(--running); }
+  .motion .node--sideline-engineer .dot::before { animation: spin-slow 18s linear infinite var(--running); }
+  .motion .beacon i { box-shadow: 0 0 9px currentColor; animation: breathe 3s ease-in-out infinite var(--running); }
+  .motion .beacon i::before, .motion .beacon i::after { animation: sonar 3s ease-out infinite var(--running); }
+  .motion .beacon i::after { animation-delay: -1.5s; }
+  .motion .badge::before, .motion .split.on .link { animation: breathe 2.8s ease-in-out infinite var(--running); }
+  .motion.is-par .badge::before { animation-name: alternating-signal; }
+  .motion .split.on .side::after { animation: sweep 4.8s linear infinite var(--running); }
+  .motion .split.on .side--uni::after { animation-direction: reverse; }
+  .motion .m-rail::after { content: ''; position: absolute; inset: 0; background: linear-gradient(transparent 36%, var(--ds-text) 49%, transparent 52%); animation: descend 4s linear infinite var(--running); }
+  .motion .m-rail--uni::after { animation-delay: -1.7s; }
+  .motion[data-track='engineering'] .m-rail--eng::after, .motion[data-track='academia'] .m-rail--uni::after { animation-duration: 2.8s; }
+
+  .motion .rail, .motion .field { transition: opacity 280ms, filter 200ms; }
+  .motion :is(.node, .chip, .companion) { transition: transform 280ms var(--settle), border-color 180ms, box-shadow 180ms, background-color 180ms; }
+  .motion :is(.node, .companion, .deck)::before { transition: opacity 180ms; }
+  .motion .dot, .motion .arrow, .motion .chip span, .motion .chip::before { transition: transform 220ms var(--settle); }
+  .motion .tickover { animation: tickover 210ms var(--settle); }
+  .motion .panel.on :is(.meta, .body > *, .companion) { animation: masked-rise 340ms var(--settle) var(--delay, 0ms) backwards; }
+  .body > :nth-child(1) { --delay: 35ms; }
+  .body > :nth-child(2) { --delay: 65ms; }
+  .body > :nth-child(3) { --delay: 95ms; }
+  .body > :nth-child(4) { --delay: 125ms; }
+  .companion { --delay: 150ms; }
+  @media (hover: hover) {
+    .motion .node:hover { transform: translateY(-3px); }
+    .motion .node:hover .dot { transform: scale(1.16); }
+    .motion .node:hover .dot::after { animation: sonar 1.45s ease-out infinite var(--running); }
+    .motion :is(.companion, .chip):hover { transform: translateY(-2px); }
+    .motion .companion:hover .arrow { transform: translateX(3px); }
+    .motion .chip:hover span { transform: translate(2px, -2px); }
+  }
 }
-@keyframes tickover { from { translate: 0 45%; opacity: 0.3; } }
-@keyframes rise { from { opacity: 0; translate: 0 0.75rem; } }
-@keyframes pulse { from { scale: 1; opacity: 0.9; } to { scale: 2.6; opacity: 0; } }
-@keyframes harmonic { from { translate: 0 -3.5rem; } to { translate: 0 3.5rem; } }
+@keyframes draw { from { stroke-dashoffset: 1; } to { stroke-dashoffset: 0; } }
+@keyframes arrive { from { opacity: 0; transform: translateY(6px); } }
+@keyframes ignite { from { opacity: 0; } }
+@keyframes weave { to { transform: translateX(11.314px); } }
+@keyframes spin-slow { to { transform: rotate(1turn); } }
+@keyframes breathe { 50% { opacity: 0.65; transform: scale(0.94); } }
+@keyframes alternating-signal { 0%, 100% { color: var(--eng); } 50% { color: var(--uni); transform: scale(0.86); } }
+@keyframes sonar { from { transform: scale(0.85); opacity: 0.8; } to { transform: scale(2.7); opacity: 0; } }
+@keyframes sweep { from { transform: translateX(-100%); } 72%, to { transform: translateX(100%); } }
+@keyframes descend { from { transform: translateY(-55%); } to { transform: translateY(65%); } }
+@keyframes harmonic { from { translate: 0 -4.7rem; color: var(--eng); } to { translate: 0 4.7rem; color: var(--uni); } }
+@keyframes tickover { from { transform: translateY(16%); color: var(--eng); } }
+@keyframes masked-rise { from { opacity: 0; translate: 0 6px; clip-path: inset(0 0 22%); } to { clip-path: inset(0); } }
 </style>
