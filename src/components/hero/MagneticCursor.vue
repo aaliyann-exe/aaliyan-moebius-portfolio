@@ -1,101 +1,171 @@
 <script setup lang="ts">
-import { computed, onMounted, onUnmounted, ref } from 'vue'
+import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import { registerTickerCallback, useContinuumState } from '@/composables/useMasterTicker'
 
+const HOVER = 'a, button, [role="button"], input, [data-tilt], [data-proximity]'
+
 const state = useContinuumState()
-const root = ref<HTMLElement | null>(null)
-const visible = computed(
-  () => !state.isCoarsePointer && !state.isReducedMotion && state.pointer.active && state.cursorMode !== 'hidden',
-)
-const mode = computed(() => (state.cursorMode === 'lens' && !state.cursorLabel ? 'pointer' : state.cursorMode))
+const dot = ref<HTMLElement | null>(null)
+const halo = ref<HTMLElement | null>(null)
+const spinner = ref<SVGGElement | null>(null)
+const orbit = ref<SVGCircleElement | null>(null)
+const accretion = ref<SVGGElement | null>(null)
+const hovering = ref(false)
+
+const active = computed(() => !state.isCoarsePointer && !state.isReducedMotion && state.cursorMode !== 'hidden')
+const visible = computed(() => active.value && state.pointer.active)
+const mode = computed(() => {
+  if (state.particleControls.blackholeActive) return 'hole'
+  if (state.cursorMode === 'lens' && state.cursorLabel) return 'lens'
+  return hovering.value || state.cursorMode !== 'default' ? 'pointer' : 'default'
+})
 
 let x = 0
 let y = 0
 let vx = 0
 let vy = 0
+let radius = 15
+let angle = 0
 let placed = false
 let unregister: (() => void) | null = null
 
+const place = (el: HTMLElement | null, px: number, py: number) => {
+  if (el) el.style.transform = `translate3d(${px.toFixed(2)}px, ${py.toFixed(2)}px, 0)`
+}
+
+function move(event: PointerEvent) {
+  hovering.value = event.target instanceof Element && event.target.closest(HOVER) !== null
+  // written straight from the event so the dot never trails the pointer
+  place(dot.value, event.clientX, event.clientY)
+}
+
 function frame(_time: number, deltaMs: number) {
-  const el = root.value
-  if (!el) return
   if (!visible.value) {
     placed = false
     return
   }
+  const { pointer, particleControls } = state
   if (!placed) {
-    x = state.pointer.x
-    y = state.pointer.y
+    x = pointer.x
+    y = pointer.y
     vx = vy = 0
     placed = true
+    place(dot.value, x, y)
   }
-  const steps = Math.max(1, Math.min(4, Math.round(deltaMs / (1000 / 60))))
-  for (let i = 0; i < steps; i++) {
-    vx = (vx + (state.pointer.x - x) * 0.24) * 0.58
-    vy = (vy + (state.pointer.y - y) * 0.24) * 0.58
+  const frames = Math.max(1, Math.min(4, Math.round(deltaMs / (1000 / 60))))
+  for (let i = 0; i < frames; i++) {
+    vx = (vx + (pointer.x - x) * 0.24) * 0.58
+    vy = (vy + (pointer.y - y) * 0.24) * 0.58
     x += vx
     y += vy
   }
-  el.style.transform = `translate3d(${x.toFixed(2)}px, ${y.toFixed(2)}px, 0)`
+  place(halo.value, x, y)
+
+  const pull = particleControls.blackholeActive ? particleControls.blackholeStrength : 0
+  let target = mode.value === 'pointer' ? 25 : 15
+  if (mode.value === 'hole') target = 13 - 5 * pull
+  else if (pointer.down) target *= 0.82
+  radius += (target - radius) * (1 - Math.pow(0.78, frames))
+  const speed = mode.value === 'hole' ? 220 + 620 * pull : mode.value === 'pointer' ? 48 : 24
+  angle = (angle + (speed * deltaMs) / 1000) % 360
+
+  orbit.value?.setAttribute('r', radius.toFixed(2))
+  spinner.value?.setAttribute('transform', `rotate(${angle.toFixed(1)})`)
+  if (accretion.value) {
+    accretion.value.setAttribute('transform', `rotate(${((angle * 1.7) % 360).toFixed(1)}) scale(${(0.7 + pull * 0.6).toFixed(3)})`)
+    accretion.value.style.opacity = mode.value === 'hole' ? (0.3 + pull * 0.7).toFixed(2) : '0'
+  }
 }
 
-onMounted(() => { unregister = registerTickerCallback(frame) })
-onUnmounted(() => unregister?.())
+watch(active, (on) => document.documentElement.classList.toggle('has-custom-cursor', on), { immediate: true })
+
+onMounted(() => {
+  window.addEventListener('pointermove', move, { passive: true })
+  unregister = registerTickerCallback(frame)
+})
+onUnmounted(() => {
+  window.removeEventListener('pointermove', move)
+  unregister?.()
+  document.documentElement.classList.remove('has-custom-cursor')
+})
 </script>
 
 <template>
   <div
-    ref="root"
     class="cursor pointer-events-none fixed top-0 left-0 z-60"
-    :class="[`is-${mode}`, { 'is-visible': visible }]"
+    :class="[`is-${mode}`, { 'is-visible': visible, 'is-down': state.pointer.down }]"
     aria-hidden="true"
   >
-    <span class="part cross" />
-    <span class="part ring" />
-    <span class="part lens data-text">{{ state.cursorLabel }}</span>
+    <div ref="halo" class="anchor">
+      <svg class="orbit" width="80" height="80" viewBox="-40 -40 80 80">
+        <g ref="spinner"><circle ref="orbit" class="dotted" r="15" /></g>
+        <g ref="accretion" class="accretion">
+          <circle r="17" stroke-dasharray="34 12 16 8" />
+          <circle r="21" stroke-dasharray="3 9" />
+        </g>
+      </svg>
+      <span class="lens data-text">{{ state.cursorLabel }}</span>
+    </div>
+    <div ref="dot" class="anchor"><span class="dot" /></div>
   </div>
 </template>
 
 <style scoped>
 .cursor { opacity: 0; transition: opacity 180ms var(--ease-out-quint); }
 .cursor.is-visible { opacity: 1; }
+.anchor { position: absolute; top: 0; left: 0; }
 
-.part {
+.dot {
   position: absolute;
-  top: 0;
-  left: 0;
-  translate: -50% -50%;
-  opacity: 0;
-  transform: scale(0.6);
-  transition: opacity 180ms var(--ease-out-quint), transform 240ms var(--ease-out-quint);
-}
-
-.cross {
-  width: 18px;
-  height: 18px;
-  background:
-    radial-gradient(circle, var(--ds-accent) 2.5px, transparent 3px),
-    linear-gradient(var(--ds-text), var(--ds-text)) center / 100% 1px no-repeat,
-    linear-gradient(var(--ds-text), var(--ds-text)) center / 1px 100% no-repeat;
-  -webkit-mask: radial-gradient(circle, #000 3px, transparent 3.5px 5px, #000 5.5px);
-  mask: radial-gradient(circle, #000 3px, transparent 3.5px 5px, #000 5.5px);
-}
-.ring {
-  width: 44px;
-  height: 44px;
-  border: 1.5px solid var(--ds-accent);
+  width: 5px;
+  height: 5px;
+  margin: -2.5px 0 0 -2.5px;
   border-radius: 50%;
+  background: var(--ds-text);
+  box-shadow: 0 0 8px 1px color-mix(in srgb, var(--ds-text) 55%, transparent);
 }
-.lens {
-  padding: 0.6rem 1rem;
-  white-space: nowrap;
-  border-radius: 999px;
-  background: var(--ds-accent);
-  color: var(--ds-on-accent);
-  font-weight: 700;
+.is-pointer .dot,
+.is-hole .dot,
+.is-down .dot { background: var(--ds-accent); box-shadow: 0 0 10px 2px color-mix(in srgb, var(--ds-accent) 60%, transparent); }
+.is-lens .dot { opacity: 0; }
+
+.orbit {
+  position: absolute;
+  top: -40px;
+  left: -40px;
+  overflow: visible;
+  fill: none;
+  transition: opacity 180ms var(--ease-out-quint);
+}
+.is-lens .orbit { opacity: 0; }
+.dotted {
+  stroke: var(--ds-text);
+  stroke-width: 1.4;
+  stroke-dasharray: 2 4.5;
+  transition: stroke 180ms var(--ease-out-quint);
+}
+.is-pointer .dotted,
+.is-hole .dotted { stroke: var(--ds-accent); }
+.accretion {
+  stroke: var(--ds-accent);
+  stroke-width: 1.6;
+  opacity: 0;
+  filter: drop-shadow(0 0 5px var(--ds-accent));
 }
 
-.is-default .cross,
-.is-pointer .ring,
-.is-lens .lens { opacity: 1; transform: scale(1); }
+.lens {
+  position: absolute;
+  translate: -50% -50%;
+  padding: 0.5rem 0.95rem;
+  white-space: nowrap;
+  border: 1px solid var(--ds-accent);
+  border-radius: 999px;
+  background: var(--ds-surface);
+  color: var(--ds-text);
+  font-weight: 700;
+  opacity: 0;
+  scale: 0.6;
+  transition: opacity 180ms var(--ease-out-quint), scale 240ms var(--ease-out-quint);
+}
+.is-lens .lens { opacity: 1; scale: 1; }
 </style>

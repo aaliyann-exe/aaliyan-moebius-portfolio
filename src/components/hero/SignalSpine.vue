@@ -1,41 +1,81 @@
 <script setup lang="ts">
-import { useContinuumState } from '@/composables/useMasterTicker'
+import RippleHeading from '@/components/ui/RippleHeading.vue'
+import { scrollToAct, useContinuumState } from '@/composables/useMasterTicker'
 import { ACTS } from '@/data/portfolio'
 
 const state = useContinuumState()
 </script>
 
 <template>
+  <!-- pointer shortcut only; the navigation bar is the accessible route -->
   <div class="pointer-events-none fixed inset-y-0 left-5 z-20 w-px lg:left-8" aria-hidden="true">
     <div class="absolute inset-0 bg-line" />
     <div class="trail absolute inset-0" :style="{ transform: `scaleY(${state.scrollProgress})` }" />
-    <span
-      v-for="act in ACTS"
-      :key="act.id"
-      class="tick"
-      :class="{ 'is-lit': state.scrollProgress >= act.scrollStart - 0.001 }"
-      :style="{ top: `calc(${act.scrollStart * 100}% + ${act.scrollStart ? 0 : 8}px)` }"
-    />
     <div class="absolute inset-0" :style="{ transform: `translateY(${state.scrollProgress * 100}%)` }">
       <span class="pulse" />
       <span class="head" />
     </div>
+    <button
+      v-for="(act, i) in ACTS"
+      :key="act.id"
+      type="button"
+      tabindex="-1"
+      class="stop"
+      :class="{ 'is-lit': state.scrollProgress >= act.scrollStart - 0.001, 'is-active': state.activeActIndex === i }"
+      :style="{ top: `calc(${act.scrollStart * 100}% + ${act.scrollStart ? 0 : 8}px)` }"
+      @click="scrollToAct(act.id)"
+    >
+      <span class="tick" />
+      <span class="tip proximity-card" data-proximity>
+        <RippleHeading tag="span" :text="act.label" :radius="80" />
+      </span>
+    </button>
   </div>
 </template>
 
 <style scoped>
 .trail { background: color-mix(in srgb, var(--ds-accent) 45%, transparent); transform-origin: top; }
 
+.stop {
+  position: absolute;
+  left: -10px;
+  width: 21px;
+  height: 20px;
+  margin-top: -10px;
+  pointer-events: auto;
+}
 .tick {
   position: absolute;
-  left: -4px;
+  top: 10px;
+  left: 6px;
   width: 9px;
   height: 1px;
   background: var(--ds-text-muted);
   opacity: 0.45;
-  transition: opacity 240ms var(--ease-out-quint), transform 240ms var(--ease-out-quint);
+  transition: opacity 240ms var(--ease-out-quint), scale 240ms var(--ease-out-quint);
 }
-.tick.is-lit { background: var(--ds-accent); opacity: 1; transform: scaleX(1.6); }
+.is-lit .tick { background: var(--ds-accent); opacity: 1; scale: 1.6 1; }
+.is-active .tick { height: 2px; }
+.stop:hover .tick { opacity: 1; scale: 2.4 2; }
+
+.tip {
+  position: absolute;
+  top: -5px;
+  left: 26px;
+  padding: 0.25rem 0.6rem;
+  white-space: nowrap;
+  border-radius: 2px;
+  background: var(--ds-surface-elevated);
+  font-size: 0.85rem;
+  color: var(--ds-text);
+  opacity: 0;
+  translate: -6px 0;
+  pointer-events: none;
+  transition: opacity 180ms var(--ease-out-quint), translate 180ms var(--ease-out-quint);
+}
+.stop:hover .tip { opacity: 1; translate: 0 0; }
+/* .proximity-card sets position: relative */
+.tip.proximity-card { position: absolute; }
 
 .pulse {
   position: absolute;

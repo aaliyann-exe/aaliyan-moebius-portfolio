@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import { computed, onMounted, onUnmounted, ref } from 'vue'
+import { computed, onMounted, onUnmounted, ref, watchPostEffect } from 'vue'
+import RippleHeading from '@/components/ui/RippleHeading.vue'
 import { registerTickerCallback, useContinuumState } from '@/composables/useMasterTicker'
 import { BIO_PARAGRAPHS, HERO_METRICS, PROFILE } from '@/data/portfolio'
 
@@ -13,6 +14,7 @@ const sentences = (BIO_PARAGRAPHS[2] ?? '').split(/(?<=\.)\s+/)
 const thesis = [sentences[0], sentences[2]].filter(Boolean).join(' ')
 const highlight = new Set(['stay', 'readable.', 'layout,', 'type,', 'real', 'text'])
 const headlineWords = PROFILE.headline.split(' ')
+const headline = ref<InstanceType<typeof RippleHeading> | null>(null)
 const thesisWords = thesis.split(' ')
 const total = headlineWords.length + thesisWords.length
 
@@ -25,6 +27,26 @@ const track = ref<HTMLElement | null>(null)
 const metrics = ref<HTMLElement | null>(null)
 const marquees = ref<HTMLElement[]>([])
 const drawn = ref(false)
+const slab = ref<HTMLElement | null>(null)
+
+// word-by-word lighting of the RippleHeading's own word spans
+watchPostEffect(() => {
+  const root = headline.value?.$el as HTMLElement | undefined
+  root?.querySelectorAll('.glyph-word').forEach((el, i) => {
+    el.classList.toggle('is-lit', isLit(i))
+    el.classList.toggle('is-accent', highlight.has(headlineWords[i] ?? ''))
+  })
+})
+
+/** tilted back while entering, flat once the act has arrived */
+function elevate(top: number) {
+  const el = slab.value
+  if (!el) return
+  const rest = isStatic.value ? 0 : Math.min(1, Math.max(0, (top / window.innerHeight - 0.08) / 0.92))
+  el.style.transform = rest < 0.001
+    ? ''
+    : `perspective(1200px) translate3d(0, ${(rest * 36).toFixed(2)}px, 0) rotateX(${(rest * 16).toFixed(2)}deg)`
+}
 
 let widths: number[] = []
 const offsets = [0, 0]
@@ -43,6 +65,7 @@ function frame(_time: number, deltaMs: number) {
   if (!host || !line) return
   const bounds = host.getBoundingClientRect()
   if (bounds.bottom < 0 || bounds.top > window.innerHeight) return
+  elevate(bounds.top)
 
   if (!isStatic.value) {
     const rect = line.getBoundingClientRect()
@@ -71,13 +94,6 @@ function frame(_time: number, deltaMs: number) {
   })
 }
 
-function spotlight(event: PointerEvent) {
-  const el = event.currentTarget as HTMLElement
-  const r = el.getBoundingClientRect()
-  el.style.setProperty('--spot-x', `${event.clientX - r.left}px`)
-  el.style.setProperty('--spot-y', `${event.clientY - r.top}px`)
-}
-
 onMounted(() => {
   measure()
   void document.fonts?.ready.then(measure)
@@ -97,7 +113,7 @@ onUnmounted(() => {
 </script>
 
 <template>
-  <section id="philosophy" ref="section" data-act="philosophy" class="relative z-10" style="min-height: 160dvh">
+  <section id="philosophy" ref="section" data-act="philosophy" class="relative z-10" style="min-height: 145dvh">
     <div class="flex min-h-[24dvh] flex-col justify-center gap-2 overflow-clip py-8">
       <ul class="sr-only">
         <li v-for="term in terms" :key="term">{{ term }}</li>
@@ -110,13 +126,10 @@ onUnmounted(() => {
     </div>
 
     <div ref="track" class="track" :class="{ 'is-static': isStatic }">
-      <div class="pin flex flex-col justify-center gap-8 px-5 py-20 pl-10 lg:gap-12 lg:pr-12 lg:pl-20">
+      <div class="pin flex flex-col justify-center px-5 py-20 pl-10 lg:pr-12 lg:pl-20">
+      <div ref="slab" class="slab flex flex-col gap-8 lg:gap-12">
         <div>
-          <h2 class="headline font-display">
-            <template v-for="(word, i) in headlineWords" :key="i">
-              <span class="word" :class="{ 'is-lit': isLit(i), 'is-accent': highlight.has(word) }">{{ word }}</span>{{ ' ' }}
-            </template>
-          </h2>
+          <RippleHeading ref="headline" :text="PROFILE.headline" :radius="200" class="headline" />
           <p class="thesis font-display">
             <template v-for="(word, i) in thesisWords" :key="i">
               <span class="word" :class="{ 'is-lit': isLit(headlineWords.length + i), 'is-accent': highlight.has(word) }">{{ word }}</span>{{ ' ' }}
@@ -128,15 +141,17 @@ onUnmounted(() => {
           <div
             v-for="(metric, i) in HERO_METRICS"
             :key="metric.label"
-            class="spotlight-surface metric flex flex-col-reverse justify-end p-3 lg:p-5"
+            class="proximity-card metric flex flex-col-reverse justify-end p-3 lg:p-5"
             :style="{ '--line-delay': `${i * 110}ms` }"
-            @pointermove="spotlight"
+            data-proximity
+            data-tilt="10"
           >
             <dt class="text-sm text-muted">{{ metric.label }}</dt>
             <dd class="value font-display tabular-nums">{{ metric.value }}</dd>
             <span class="draw-rule rule" :class="{ 'is-in': drawn }" aria-hidden="true" />
           </div>
         </dl>
+      </div>
       </div>
     </div>
   </section>
@@ -160,7 +175,8 @@ onUnmounted(() => {
   background: var(--ds-accent);
 }
 
-.track { height: 136dvh; }
+.track { height: 121dvh; }
+.slab { transform-origin: 50% 100%; }
 .pin { position: sticky; top: 0; min-height: 100dvh; }
 .track.is-static { height: auto; }
 .is-static .pin { position: static; }
@@ -176,9 +192,20 @@ onUnmounted(() => {
   font-size: clamp(1.25rem, 2.4vw, 2.25rem);
   line-height: 1.34;
 }
-.word { color: #6f6d76; transition: color 320ms var(--ease-out-quint); }
-.word.is-lit { color: var(--ds-text); }
-.word.is-lit.is-accent { color: var(--ds-accent); }
+.word,
+.headline :deep(.glyph-word) {
+  display: inline-block;
+  color: #6f6d76;
+  transition: color 320ms var(--ease-out-quint), translate 180ms var(--ease-out-quint);
+}
+.word.is-lit,
+.headline :deep(.glyph-word.is-lit) { color: var(--ds-text); }
+.word.is-lit.is-accent,
+.headline :deep(.glyph-word.is-lit.is-accent) { color: var(--ds-accent); }
+.word:hover,
+.word.is-lit:hover,
+.headline :deep(.glyph-word:hover) { color: var(--ds-accent); translate: 0 -3px; }
+.term:hover { color: var(--ds-accent); }
 
 .metrics {
   display: grid;
@@ -190,7 +217,12 @@ onUnmounted(() => {
   .metric:nth-child(2) { margin-top: 1.5rem; }
   .metric:nth-child(4) { margin-top: 2.5rem; }
 }
-.metric { border-top-color: transparent; }
+.metric { border-radius: 2px; background: color-mix(in srgb, var(--ds-surface-elevated) 70%, transparent); }
+.metric > dd,
+.metric > dt { translate: 0 0 24px; transition: color 180ms var(--ease-out-quint); }
+.metric:hover > dd { color: var(--ds-accent); }
+.metric:hover > dt { color: var(--ds-text); }
+.metric:hover > .rule { background: var(--ds-accent); }
 .value {
   font-size: clamp(1.5rem, 3.4vw, 3rem);
   line-height: 1.1;

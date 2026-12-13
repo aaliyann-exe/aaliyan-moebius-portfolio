@@ -1,9 +1,11 @@
 <script setup lang="ts">
-import { computed } from 'vue'
-import { scrollToAct, scrollToTop, setCursor, useContinuumState } from '@/composables/useMasterTicker'
+import { computed, ref } from 'vue'
+import RippleHeading from '@/components/ui/RippleHeading.vue'
+import { scrollToAct, scrollToTop, useContinuumState } from '@/composables/useMasterTicker'
 import { ACTS } from '@/data/portfolio'
 
 const state = useContinuumState()
+const hovered = ref<number | null>(null)
 const act = computed(() => ACTS[state.activeActIndex] ?? ACTS[0])
 const next = computed(() => ACTS[state.activeActIndex + 1])
 const percent = computed(() => String(Math.min(99, Math.floor(state.scrollProgress * 100))).padStart(2, '0'))
@@ -18,43 +20,95 @@ function advance() {
 </script>
 
 <template>
-  <button
-    type="button"
-    class="ring tactile fixed right-3 bottom-3 z-40 flex max-sm:hidden items-center gap-3 p-1.5 lg:right-6 lg:bottom-6"
-    :aria-label="label"
-    @pointerenter="setCursor('pointer')"
-    @pointerleave="setCursor('default')"
-    @click="advance"
-  >
-    <span class="hidden pl-2 text-right leading-tight sm:block">
-      <span class="data-text block text-muted">{{ act?.roman }}</span>
-      <span class="block text-sm text-ink">{{ act?.label }}</span>
-    </span>
-    <span class="relative grid size-14 place-items-center">
-      <svg class="absolute inset-0 size-full -rotate-90" viewBox="0 0 56 56" aria-hidden="true">
-        <circle cx="28" cy="28" r="25" fill="none" stroke="var(--ds-border)" stroke-width="1.5" />
-        <circle
-          cx="28" cy="28" r="25" fill="none" stroke="var(--ds-accent)" stroke-width="1.5"
-          pathLength="100" stroke-dasharray="100" :stroke-dashoffset="100 - state.scrollProgress * 100"
-        />
-        <!-- seam where the loop closes -->
-        <circle
-          v-if="state.isInfiniteEnabled"
-          cx="53" cy="28" r="2.5"
-          :fill="state.scrollProgress > 0.9 ? 'var(--ds-accent)' : 'var(--ds-text-muted)'"
-        />
-      </svg>
-      <span class="data-text text-ink" aria-hidden="true">{{ percent }}%</span>
-    </span>
-  </button>
+  <div class="dock fixed right-4 bottom-4 z-40 flex flex-col items-end max-sm:hidden" data-no-blackhole>
+    <ul class="menu">
+      <li v-for="(item, i) in ACTS" :key="item.id">
+        <button
+          type="button"
+          class="entry tactile"
+          :class="{ 'is-active': state.activeActIndex === i }"
+          :aria-current="state.activeActIndex === i ? 'location' : undefined"
+          @pointerenter="hovered = i"
+          @pointerleave="hovered = null"
+          @focus="hovered = i"
+          @blur="hovered = null"
+          @click="scrollToAct(item.id)"
+        >
+          <span>{{ item.label }}</span>
+          <span class="data-text text-muted">{{ item.roman }}</span>
+        </button>
+      </li>
+    </ul>
+    <button
+      type="button"
+      class="ring proximity-card flex items-center gap-3 p-1.5"
+      data-proximity
+      data-tilt="10"
+      :aria-label="label"
+      @click="advance"
+    >
+      <span class="pl-2 text-right leading-tight">
+        <span class="data-text block text-muted">{{ act?.roman }}</span>
+        <RippleHeading tag="span" :text="act?.label ?? ''" :radius="80" class="block text-sm text-ink" />
+      </span>
+      <span class="relative grid size-14 place-items-center">
+        <svg class="absolute inset-0 size-full -rotate-90 overflow-visible" viewBox="0 0 56 56" aria-hidden="true">
+          <circle cx="28" cy="28" r="23" fill="none" stroke="var(--ds-border)" stroke-width="1.5" />
+          <circle
+            cx="28" cy="28" r="23" fill="none" stroke="var(--ds-accent)" stroke-width="1.5"
+            pathLength="100" stroke-dasharray="100" :stroke-dashoffset="100 - state.scrollProgress * 100"
+          />
+          <line
+            v-for="(item, i) in ACTS"
+            :key="item.id"
+            x1="52" y1="28" :x2="hovered === i ? 58 : 55" y2="28"
+            :transform="`rotate(${item.scrollStart * 360} 28 28)`"
+            :stroke="hovered === i || state.scrollProgress >= item.scrollStart - 0.001 ? 'var(--ds-accent)' : 'var(--ds-text-muted)'"
+            :stroke-width="hovered === i ? 2.5 : 1.25"
+          />
+        </svg>
+        <span class="data-text text-ink" aria-hidden="true">{{ percent }}%</span>
+      </span>
+    </button>
+  </div>
 </template>
 
 <style scoped>
-.ring {
-  background: color-mix(in srgb, var(--ds-surface) 78%, transparent);
-  border: 1px solid var(--ds-border);
+.ring,
+.menu {
+  background: color-mix(in srgb, var(--ds-surface) 92%, transparent);
   border-radius: 2px;
-  backdrop-filter: blur(12px);
-  -webkit-backdrop-filter: blur(12px);
 }
+.menu {
+  position: relative;
+  width: 11rem;
+  margin-bottom: 0.4rem;
+  padding: 0.25rem;
+  border: 1px solid var(--ds-border);
+  visibility: hidden;
+  opacity: 0;
+  translate: 0 8px;
+  transition: opacity 180ms var(--ease-out-quint), translate 180ms var(--ease-out-quint), visibility 0s 180ms;
+}
+/* bridges the gap so the list stays open while the pointer travels up */
+.menu::after { content: ''; position: absolute; top: 100%; right: 0; width: 100%; height: 0.5rem; }
+.dock:hover .menu,
+.dock:focus-within .menu {
+  visibility: visible;
+  opacity: 1;
+  translate: 0 0;
+  transition-delay: 0s;
+}
+.entry {
+  display: flex;
+  width: 100%;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 1.9rem;
+  padding: 0 0.6rem;
+  font-size: 0.85rem;
+  color: var(--ds-text-muted);
+}
+.entry:hover { color: var(--ds-text); background: var(--ds-surface-interactive); }
+.entry.is-active { color: var(--ds-accent); }
 </style>
