@@ -2,6 +2,7 @@
 import { computed, markRaw, onMounted, onUnmounted, shallowRef } from 'vue'
 import { registerTickerCallback, useContinuumState } from '@/composables/useMasterTicker'
 import { ParticleContinuumEngine } from '@/webgl/ParticleContinuumEngine'
+import { ACTS } from '@/data/portfolio'
 
 const state = useContinuumState()
 const canvas = shallowRef<HTMLCanvasElement | null>(null)
@@ -11,10 +12,10 @@ let surface: HTMLCanvasElement | null = null
 let untick: (() => void) | undefined
 let observer: ResizeObserver | undefined
 
-// full strength around the loop seam, dimmed behind the reading acts so text stays legible
+const portalStart = shallowRef(0.9)
 const strength = computed(() => {
-  const edge = Math.min(state.scrollProgress, 1 - state.scrollProgress)
-  return (1 - 0.6 * Math.min(1, Math.max(0, (edge - 0.01) / 0.03))).toFixed(2)
+  if (state.scrollProgress >= portalStart.value) return 1
+  return [1, 0.32, 0.78, 0.34, 0.88, 0.32, 0.36][state.activeActIndex] ?? 0.4
 })
 
 function setAvailable(active: boolean) {
@@ -39,6 +40,18 @@ function onRestored() {
 
 function resize() {
   if (visible.value) engine.value?.resize()
+  const portal = document.querySelector('[data-thinkpad-loop]')
+  if (!engine.value || !portal) return
+  const rect = portal.getBoundingClientRect()
+  const length = rect.bottom + window.scrollY
+  if (length <= 0) return
+  portalStart.value = (rect.top + window.scrollY - innerHeight / 2) / length
+  const stops = ACTS.slice(1).map(act => {
+    const section = document.querySelector(`[data-act="${act.id}"]`)
+    return section ? (section.getBoundingClientRect().top + window.scrollY - innerHeight / 2) / length : act.scrollStart
+  })
+  stops.push(1 - innerHeight * 1.4 / length)
+  if (stops.every((stop, i) => stop > (stops[i - 1] ?? 0))) engine.value.actStops = stops
 }
 
 onMounted(() => {
@@ -61,6 +74,7 @@ onMounted(() => {
   surface.addEventListener('webglcontextrestored', onRestored)
   observer = new ResizeObserver(resize)
   observer.observe(surface)
+  observer.observe(document.body)
   window.addEventListener('resize', resize, { passive: true })
   untick = registerTickerCallback((_, deltaMs) => {
     if (visible.value) engine.value?.tick(state, deltaMs)
@@ -81,13 +95,17 @@ onUnmounted(() => {
 </script>
 
 <template>
-  <div class="fixed inset-0 z-0 pointer-events-none" aria-hidden="true" :style="{ opacity: strength }">
+  <div class="continuum-layer fixed inset-0 z-0 pointer-events-none" aria-hidden="true" :style="{ opacity: strength }">
     <div v-if="!visible" class="nebula-fallback"></div>
     <canvas ref="canvas" class="continuum-surface" :class="{ ready: visible }"></canvas>
   </div>
 </template>
 
 <style scoped>
+.continuum-layer { transition: opacity 420ms ease; }
+@media (prefers-reduced-motion: reduce) {
+  .continuum-layer { transition: none; }
+}
 .continuum-surface, .nebula-fallback {
   position: absolute;
   inset: 0;

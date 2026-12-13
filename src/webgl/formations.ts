@@ -1,4 +1,5 @@
 import type { FormationName } from '@/composables/useMasterTicker'
+import { ACTS } from '@/data/portfolio'
 
 export const formationNames: readonly FormationName[] = [
   'nebula', 'filaments', 'constellations', 'frequency', 'timeline', 'aperture',
@@ -7,21 +8,24 @@ export const formationNames: readonly FormationName[] = [
 const anchors = formationNames.map((_, index) =>
   Float32Array.from(formationNames, (_, slot) => Number(slot === index)),
 )
-const boundaries = [0.16, 0.32, 0.58, 0.72, 0.85, 0.94]
+// Hero, philosophy, work, stack, worlds, about, contact, opening.
+const sequence = [0, 1, 2, 3, 5, 4, 5, 0]
+const boundaries = [...ACTS.slice(1).map(act => act.scrollStart), 0.94]
 const distance = [10, 9.7, 10.4, 9.85, 10.2, 9.5]
 
-export function attractor(progress: number, mix = new Float32Array(6)): Float32Array {
+export function attractor(progress: number, mix = new Float32Array(6), stops = boundaries): Float32Array {
   const p = Math.max(0, Math.min(1, progress))
-  const shoulder = 0.024
-  for (let i = 0; i < boundaries.length; i++) {
-    const start = boundaries[i] - shoulder
-    if (p <= start) return anchors[i]
+  for (let i = 0; i < stops.length; i++) {
+    const shoulder = Math.min(0.024, (stops[i] - (stops[i - 1] ?? 0)) / 2,
+      ((stops[i + 1] ?? 1) - stops[i]) / 2)
+    const start = stops[i] - shoulder
+    if (p <= start) return anchors[sequence[i]]
     if (p < start + 2 * shoulder) {
       const t = (p - start) / (2 * shoulder)
       const eased = t * t * t * (t * (t * 6 - 15) + 10)
       mix.fill(0)
-      mix[i] = 1 - eased
-      mix[(i + 1) % anchors.length] = eased
+      mix[sequence[i]] = 1 - eased
+      mix[sequence[i + 1]] = eased
       return mix
     }
   }
