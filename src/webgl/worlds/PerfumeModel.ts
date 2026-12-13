@@ -11,7 +11,7 @@ const BOTTOM = -0.9
 const TOP = 0.42
 const WIDTH = 0.95
 const DEPTH = 0.42
-const POOL = 160
+const POOL = 180
 
 function canvasTexture(w: number, h: number, draw: (ctx: CanvasRenderingContext2D) => void): CanvasTexture {
   const canvas = document.createElement('canvas')
@@ -92,12 +92,19 @@ function ropeCoil(radius: number, tube: number): TorusGeometry {
 }
 
 interface Mist {
+  delay: number
   life: number
   max: number
   size: number
+  grow: number
+  peak: number
   pos: Vector3
   vel: Vector3
 }
+
+/** Fixed per pool slot (in every 20: 2 jet core, 11 vapor, 7 droplets), so partial bursts keep the mix. */
+type MistLayer = 'core' | 'vapor' | 'droplet'
+const layerOf = (i: number): MistLayer => (i % 20 < 2 ? 'core' : i % 20 < 13 ? 'vapor' : 'droplet')
 
 export function createPerfumeModel(): WorldModelController {
   const owned = new Set<{ dispose(): void }>()
@@ -211,15 +218,22 @@ export function createPerfumeModel(): WorldModelController {
   ])
   add(cap, new TubeGeometry(tail, 48, 0.011, 10), white)
 
-  // mist: one instanced, camera-facing quad per particle
+  // aerosol mist: one instanced, camera-facing quad per particle (billowing vapor + fine droplets)
   const offsets = new InstancedBufferAttribute(new Float32Array(POOL * 3), 3).setUsage(DynamicDrawUsage)
   const sizes = new InstancedBufferAttribute(new Float32Array(POOL), 1).setUsage(DynamicDrawUsage)
   const alphas = new InstancedBufferAttribute(new Float32Array(POOL), 1).setUsage(DynamicDrawUsage)
   const colors = new InstancedBufferAttribute(new Float32Array(POOL * 3), 3)
-  const palette = ['#8fcdf5', '#b39ee8', '#cfeaff', '#a7b4f0'].map((hex) => new Color(hex))
+  const seeds = new InstancedBufferAttribute(new Float32Array(POOL), 1)
+  const kinds = new InstancedBufferAttribute(new Float32Array(POOL), 1)
+  const palette = ['#a9d8f7', '#c3b2ee', '#d8effd', '#b7c2f4'].map((hex) => new Color(hex))
+  const dropletPalette = ['#6fbcee', '#9f86e0', '#8fd0f7'].map((hex) => new Color(hex))
+  const ice = new Color('#e6f5ff')
   for (let i = 0; i < POOL; i++) {
-    const c = palette[i % palette.length]
+    const layer = layerOf(i)
+    const c = layer === 'core' ? ice : layer === 'vapor' ? palette[i % palette.length] : dropletPalette[i % dropletPalette.length]
     colors.setXYZ(i, c.r, c.g, c.b)
+    seeds.setX(i, Math.random())
+    kinds.setX(i, layer === 'droplet' ? 1 : 0)
   }
   const quad = track(new PlaneGeometry(1, 1))
   const mistGeometry = track(new InstancedBufferGeometry())
@@ -230,47 +244,92 @@ export function createPerfumeModel(): WorldModelController {
   mistGeometry.setAttribute('size', sizes)
   mistGeometry.setAttribute('alpha', alphas)
   mistGeometry.setAttribute('tint', colors)
+  mistGeometry.setAttribute('seed', seeds)
+  mistGeometry.setAttribute('kind', kinds)
   mistGeometry.instanceCount = POOL
-  const mist = new Mesh(mistGeometry, track(new ShaderMaterial({
+  const mistMaterial = track(new ShaderMaterial({
     transparent: true,
     depthWrite: false,
+    uniforms: { uTime: { value: 0 } },
     vertexShader: /* glsl */ `
       attribute vec3 offset;
       attribute vec3 tint;
       attribute float size;
       attribute float alpha;
+      attribute float seed;
+      attribute float kind;
       varying vec2 vUv;
       varying vec3 vTint;
       varying float vAlpha;
+      varying float vSeed;
+      varying float vKind;
       void main() {
         vUv = uv;
         vTint = tint;
         vAlpha = alpha;
+        vSeed = seed;
+        vKind = kind;
         vec4 mv = modelViewMatrix * vec4(offset, 1.0);
         mv.xy += position.xy * size * length(modelMatrix[0].xyz);
         gl_Position = projectionMatrix * mv;
       }`,
     fragmentShader: /* glsl */ `
+      uniform float uTime;
       varying vec2 vUv;
       varying vec3 vTint;
       varying float vAlpha;
+      varying float vSeed;
+      varying float vKind;
+      float hash(vec2 p) {
+        return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453);
+      }
+      float noise(vec2 p) {
+        vec2 i = floor(p);
+        vec2 f = fract(p);
+        f = f * f * (3.0 - 2.0 * f);
+        return mix(
+          mix(hash(i), hash(i + vec2(1.0, 0.0)), f.x),
+          mix(hash(i + vec2(0.0, 1.0)), hash(i + vec2(1.0, 1.0)), f.x),
+          f.y);
+      }
+      float fbm(vec2 p) {
+        return noise(p) * 0.57 + noise(p * 2.03) * 0.29 + noise(p * 4.01) * 0.14;
+      }
       void main() {
-        float a = smoothstep(0.5, 0.08, length(vUv - 0.5)) * vAlpha;
-        if (a < 0.01) discard;
-        gl_FragColor = vec4(vTint, a);
+        vec2 p = vUv - 0.5;
+        float dist = length(p);
+        if (dist > 0.5) discard;
+        vec3 color = vTint;
+        float a;
+        if (vKind < 0.5) {
+          // vapor: warp the soft falloff with fBM so every puff gets its own wispy edge
+          vec2 q = p * 4.5 + vSeed * 37.0 + vec2(uTime * 0.22, -uTime * 0.16);
+          float n = fbm(q + fbm(q * 0.8) * 1.2);
+          float soft = smoothstep(0.5, 0.0, dist + (n - 0.5) * 0.34);
+          a = soft * smoothstep(0.18, 0.82, n) * 1.7 * smoothstep(0.5, 0.34, dist);
+        } else {
+          // droplet: crisp bead with an off-centre radial sheen
+          a = smoothstep(0.5, 0.3, dist);
+          color = mix(color, vec3(1.0), smoothstep(0.26, 0.0, length(p - vec2(-0.09, 0.11))));
+        }
+        a *= vAlpha;
+        if (a < 0.004) discard;
+        gl_FragColor = vec4(color, a);
         #include <colorspace_fragment>
       }`,
-  })))
+  }))
+  const mist = new Mesh(mistGeometry, mistMaterial)
   mist.frustumCulled = false
   mist.renderOrder = 4
   mist.visible = false
   group.add(mist)
 
   const particles: Mist[] = Array.from({ length: POOL }, () => ({
-    life: 0, max: 1, size: 0, pos: new Vector3(), vel: new Vector3(),
+    delay: 0, life: 0, max: 1, size: 0, grow: 0, peak: 0, pos: new Vector3(), vel: new Vector3(),
   }))
   const nozzle = new Vector3()
   let cursor = 0
+  let clock = 0
   let press = 1
   let recoil = 1
   let tiltX = 0
@@ -287,19 +346,46 @@ export function createPerfumeModel(): WorldModelController {
     label.needsUpdate = true
   })
 
+  const between = (min: number, max: number): number => min + Math.random() * (max - min)
+
   const spray = (): void => {
     nozzle.set(0.05, 0.62, 0.18).applyEuler(root.rotation).add(root.position)
-    const count = reduced ? 14 : 52
+    const count = reduced ? 48 : POOL
     for (let i = 0; i < count; i++) {
-      const p = particles[cursor]
+      const index = cursor
       cursor = (cursor + 1) % POOL
-      p.max = 0.8 + Math.random() * 0.8
+      const p = particles[index]
+      const layer = layerOf(index)
+      let speed: number
+      let cone: number
+      if (layer === 'core') {
+        p.max = between(0.16, 0.32)
+        p.size = between(0.07, 0.09)
+        p.grow = between(0.12, 0.2)
+        p.peak = between(0.55, 0.75)
+        speed = between(0.35, 0.9)
+        cone = 0.22
+      } else if (layer === 'vapor') {
+        p.max = between(1.6, 2.6)
+        p.size = between(0.06, 0.08)
+        p.grow = between(0.48, 0.7)
+        p.peak = between(0.12, 0.22)
+        speed = between(0.8, 2.6)
+        cone = 0.62
+      } else {
+        p.max = between(0.6, 1.3)
+        p.size = between(0.014, 0.03)
+        p.grow = p.size * 0.8
+        p.peak = between(0.65, 0.9)
+        speed = between(1.9, 3.3)
+        cone = 0.42
+      }
+      // staggered over the first 150ms, while the cap is going down
+      p.delay = Math.random() * (layer === 'core' ? 0.15 : 0.12)
       p.life = p.max
-      p.size = 0.03 + Math.random() * 0.055
       p.pos.copy(nozzle)
-      const speed = (reduced ? 0.6 : 1) * (0.7 + Math.random() * 1.5)
-      p.vel.set(0.8 + Math.random() * 0.45, 0.2 + (Math.random() - 0.4) * 0.8, 0.3 + (Math.random() - 0.5) * 0.6)
-        .multiplyScalar(speed)
+      p.vel.set(1, 0.24 + (Math.random() - 0.5) * cone, 0.34 + (Math.random() - 0.5) * cone)
+        .multiplyScalar(speed * (reduced ? 0.6 : 1))
     }
     mist.visible = true
   }
@@ -330,23 +416,41 @@ export function createPerfumeModel(): WorldModelController {
       root.position.set(-kick * 0.05, reduced ? 0 : Math.sin(time * 1.3) * 0.022, 0)
 
       if (!mist.visible) return
+      clock += d
+      mistMaterial.uniforms.uTime.value = reduced ? 0 : clock
       let alive = false
-      const drag = Math.exp(-2.3 * d)
+      const vaporDrag = Math.exp(-3.2 * d)
+      const dropletDrag = Math.exp(-2.2 * d)
       for (let i = 0; i < POOL; i++) {
         const p = particles[i]
+        if (p.delay > 0) {
+          p.delay -= d
+          alive = true
+          alphas.setX(i, 0)
+          continue
+        }
         p.life = Math.max(0, p.life - d)
         if (p.life === 0) {
           alphas.setX(i, 0)
           continue
         }
         alive = true
-        p.vel.multiplyScalar(drag)
-        p.vel.y -= 0.55 * d
+        const droplet = layerOf(i) === 'droplet'
+        p.vel.multiplyScalar(droplet ? dropletDrag : vaporDrag)
+        p.vel.y -= (droplet ? 0.18 : 0.04) * d
+        if (!droplet && !reduced) {
+          // curl-like swirl: each axis is driven by another axis' position
+          const phase = seeds.getX(i) * Math.PI * 2
+          p.vel.x += Math.sin(p.pos.y * 7 + clock * 1.7 + phase) * 0.22 * d
+          p.vel.y += Math.sin(p.pos.z * 6 + clock * 1.3 + phase * 2) * 0.2 * d
+          p.vel.z += Math.sin(p.pos.x * 6 + clock * 1.5 + phase * 3) * 0.22 * d
+        }
         p.pos.addScaledVector(p.vel, d)
         const k = p.life / p.max
+        const age = 1 - k
         offsets.setXYZ(i, p.pos.x, p.pos.y, p.pos.z)
-        sizes.setX(i, p.size * (1 + (1 - k) * 1.6))
-        alphas.setX(i, Math.min(1, k * 1.4) * 0.85)
+        sizes.setX(i, p.size + (p.grow - p.size) * (1 - (1 - age) ** 2.4))
+        alphas.setX(i, p.peak * Math.min(1, age * p.max / 0.07) * Math.min(1, k * 1.6))
       }
       offsets.needsUpdate = true
       sizes.needsUpdate = true
