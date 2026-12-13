@@ -2,102 +2,148 @@
 import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
 import RippleHeading from '@/components/ui/RippleHeading.vue'
 import { registerTickerCallback, useContinuumState } from '@/composables/useMasterTicker'
-import { ALL_PROJECTS } from '@/data/portfolio'
+import { ALL_PROJECTS, type UnifiedProject } from '@/data/portfolio'
 import ProjectDetailView from './ProjectDetailView.vue'
 
-const STEP = 360 / ALL_PROJECTS.length
-const SPAN = STEP * (ALL_PROJECTS.length - 1)
-const DRAG_DEG_PER_PX = 0.25
+const COUNT = ALL_PROJECTS.length
+const LAST = COUNT - 1
+const PERSPECTIVE = 2000
+/** radians of orbit between neighbouring cards */
+const TURN = 1.08
+const Z_FRONT = 120
+const Z_BACK = -950
+const DRAG_PX_PER_CARD = 280
 const DRAG_SLOP = 6
 
 const state = useContinuumState()
 const narrow = ref(false)
-const flat = computed(() => state.isReducedMotion || narrow.value)
+const mode = computed(() => (state.isReducedMotion ? 'grid' : narrow.value ? 'strip' : 'ribbon'))
+const HINTS = {
+  ribbon: 'Scroll, drag or use the arrow keys. Open any project.',
+  strip: 'Swipe or use the arrows. Open any project.',
+  grid: 'Six projects. Open any one.',
+}
 
 const root = ref<HTMLElement | null>(null)
-const aperture = ref<HTMLElement | null>(null)
-const ring = ref<HTMLElement | null>(null)
+const viewport = ref<HTMLElement | null>(null)
 const strip = ref<HTMLElement | null>(null)
+const track = ref<SVGSVGElement | null>(null)
+const flow = ref<SVGPathElement | null>(null)
 const slots = ref<HTMLElement[]>([])
 const front = ref(0)
-/** front card once the ring has come to rest; remounts its title so glyphs measure flat */
-const settled = ref(-1)
 const dragging = ref(false)
+const size = ref({ w: 0, h: 0, card: 0 })
 
-// degrees; none of these drive rendering, so they stay out of Vue reactivity
+// card indices; none of these drive rendering, so they stay out of Vue reactivity
 let current = 0
-let scrollAngle = 0
+let scrollPos = 0
 let offset = 0
+let drawn = ''
 let drag: { id: number; x: number; from: number; moved: boolean } | null = null
 let swallowClick = false
 let query: MediaQueryList | null = null
+let observer: ResizeObserver | null = null
 let unregister: (() => void) | null = null
 
 const mod = (n: number, m: number) => ((n % m) + m) % m
-const shortest = (deg: number) => mod(deg + 180, 360) - 180
-const clamp01 = (n: number) => Math.min(1, Math.max(0, n))
+const clamp = (n: number, min: number, max: number) => Math.min(max, Math.max(min, n))
+const smooth = (n: number) => { const t = clamp(n, 0, 1); return t * t * (3 - 2 * t) }
+
+/** where a card sits on the helix, `d` cards away from the front one */
+function helix(d: number) {
+  const angle = d * TURN
+  const sin = Math.sin(angle)
+  const depth = (1 - Math.cos(clamp(angle, -Math.PI, Math.PI))) / 2
+  return {
+    x: sin * Math.min(size.value.w * 0.4, 680),
+    y: d * Math.min(size.value.h * 0.17, 108),
+    z: Z_FRONT + (Z_BACK - Z_FRONT) * depth,
+    ry: -34 * sin,
+    rz: 5 * sin,
+    depth,
+  }
+}
+
+/** screen-space rails under and over the cards, projected the same way CSS projects them */
+const rails = computed(() => {
+  const { w, h, card } = size.value
+  const line = (rise: number) => {
+    let path = ''
+    for (let d = -3; d <= 3.001; d += 0.1) {
+      const p = helix(d)
+      const f = PERSPECTIVE / (PERSPECTIVE - p.z)
+      path += `${path ? 'L' : 'M'}${(w / 2 + p.x * f).toFixed(1)} ${(h / 2 + (p.y + rise) * f).toFixed(1)}`
+    }
+    return path
+  }
+  return w ? { under: line(card * 0.4), over: line(-card * 0.4), mid: line(0) } : null
+})
 
 function frame(_time: number, deltaMs: number) {
   const el = root.value
-  if (!el || flat.value || !ring.value || !aperture.value) return
+  if (!el || mode.value !== 'ribbon' || !size.value.w) return
   const r = el.getBoundingClientRect()
   const vh = window.innerHeight
   if (r.bottom < 0 || r.top > vh) return
 
   const travel = r.height - vh
   // short holds at both ends so 01 and 06 rest square to the viewer
-  const progress = travel > 0 ? clamp01((-r.top / travel - 0.05) / 0.9) : 0
-  const next = progress * SPAN
-  if (!drag) offset *= Math.exp(-Math.abs(next - scrollAngle) / STEP)
-  scrollAngle = next
+  const progress = travel > 0 ? clamp((-r.top / travel - 0.05) / 0.9, 0, 1) : 0
+  const next = progress * LAST
+  if (!drag) offset *= Math.exp(-Math.abs(next - scrollPos))
+  scrollPos = next
+  current += (scrollPos + offset - current) * (1 - Math.pow(0.86, deltaMs / (1000 / 60)))
+  if (Math.abs(scrollPos + offset - current) < 0.001) current = scrollPos + offset
 
-  // the ring repeats every 360, so keep the manual offset on the short way round
-  const turns = offset - shortest(offset)
-  offset -= turns
-  current -= turns
-  current += (scrollAngle + offset - current) * (1 - Math.pow(0.86, deltaMs / (1000 / 60)))
-
-  const enter = clamp01(1 - r.top / vh)
-  const eased = enter * enter * (3 - 2 * enter)
-  aperture.value.style.transform = `scale(${(0.78 + 0.22 * eased).toFixed(4)})`
-  aperture.value.style.opacity = (0.25 + 0.75 * eased).toFixed(3)
-  ring.value.style.transform = `translateZ(calc(var(--radius) * -1 - ${((1 - eased) * 520).toFixed(1)}px)) rotateY(${(-current).toFixed(3)}deg)`
+  const enter = smooth(1 - r.top / vh)
+  const key = `${current.toFixed(4)}|${enter.toFixed(3)}|${size.value.w}|${size.value.h}`
+  if (key === drawn) return
+  drawn = key
 
   slots.value.forEach((slot, i) => {
-    const facing = Math.cos(((i * STEP - current) * Math.PI) / 180)
-    slot.style.setProperty('--lum', (0.4 + 0.6 * clamp01(facing) ** 2).toFixed(3))
+    const d = i - current
+    const p = helix(d)
+    const opacity = (1 - smooth((Math.abs(d) - 2.1) / 1.1)) * (0.2 + 0.8 * enter)
+    slot.style.transform = `translate(-50%, -50%) translate3d(${p.x.toFixed(1)}px, ${p.y.toFixed(1)}px, ${(p.z - (1 - enter) * 700).toFixed(1)}px) rotateY(${p.ry.toFixed(2)}deg) rotateZ(${p.rz.toFixed(2)}deg)`
+    slot.style.opacity = opacity.toFixed(3)
+    slot.style.pointerEvents = opacity > 0.1 ? 'auto' : 'none'
+    slot.style.setProperty('--veil', (0.62 * smooth(p.depth * 1.6)).toFixed(3))
   })
+  if (track.value) track.value.style.opacity = enter.toFixed(3)
+  flow.value?.style.setProperty('stroke-dashoffset', `${(current * 260).toFixed(1)}`)
 
-  front.value = mod(Math.round(current / STEP), ALL_PROJECTS.length)
-  settled.value = !drag?.moved && Math.abs(scrollAngle + offset - current) < 0.2 && Math.abs(shortest(front.value * STEP - current)) < 1 ? front.value : -1
+  front.value = clamp(Math.round(current), 0, LAST)
 }
 
+/** the card the ribbon is heading for, which is ahead of `front` mid-spin */
+const heading = () => (mode.value === 'ribbon' ? clamp(Math.round(scrollPos + offset), 0, LAST) : front.value)
+
 function goTo(index: number) {
-  const i = mod(index, ALL_PROJECTS.length)
-  if (flat.value) {
-    const list = strip.value
-    const item = slots.value[i]
-    if (list && item) {
-      list.scrollTo({ left: item.offsetLeft - (list.clientWidth - item.offsetWidth) / 2, behavior: state.isReducedMotion ? 'auto' : 'smooth' })
-    }
-    front.value = i
+  const i = mod(index, COUNT)
+  if (mode.value === 'ribbon') {
+    offset = i - scrollPos
     return
   }
-  offset = current + shortest(i * STEP - current) - scrollAngle
+  front.value = i
+  const list = strip.value
+  const item = slots.value[i]
+  if (mode.value === 'strip' && list && item) {
+    list.scrollTo({ left: item.offsetLeft - (list.clientWidth - item.offsetWidth) / 2, behavior: 'smooth' })
+  }
 }
 
 function onStripScroll() {
   const list = strip.value
-  if (!flat.value || !list) return
+  if (mode.value !== 'strip' || !list) return
   const centre = list.scrollLeft + list.clientWidth / 2
   const distance = slots.value.map((el) => Math.abs(el.offsetLeft + el.offsetWidth / 2 - centre))
   front.value = distance.indexOf(Math.min(...distance))
 }
 
 function onDown(event: PointerEvent) {
-  if (flat.value || !event.isPrimary || event.button !== 0) return
+  if (mode.value !== 'ribbon' || !event.isPrimary || event.button !== 0) return
   swallowClick = false
-  drag = { id: event.pointerId, x: event.clientX, from: scrollAngle + offset, moved: false }
+  drag = { id: event.pointerId, x: event.clientX, from: scrollPos + offset, moved: false }
 }
 
 function onMove(event: PointerEvent) {
@@ -110,14 +156,14 @@ function onMove(event: PointerEvent) {
     dragging.value = true
     ;(event.currentTarget as HTMLElement).setPointerCapture(drag.id)
   }
-  offset = drag.from - dx * DRAG_DEG_PER_PX - scrollAngle
+  offset = clamp(drag.from - dx / DRAG_PX_PER_CARD, -0.3, LAST + 0.3) - scrollPos
 }
 
 function onUp(event: PointerEvent) {
   if (!drag || event.pointerId !== drag.id) return
   if (drag.moved) {
     swallowClick = true
-    offset = Math.round((scrollAngle + offset) / STEP) * STEP - scrollAngle
+    offset = heading() - scrollPos
   }
   drag = null
   dragging.value = false
@@ -131,7 +177,9 @@ function onClickCapture(event: MouseEvent) {
   event.preventDefault()
 }
 
-function open(index: number) {
+function onCard(index: number, event: MouseEvent) {
+  const onCue = !!(event.target as HTMLElement).closest('.cue')
+  if (mode.value === 'ribbon' && index !== front.value && !onCue) return goTo(index)
   state.setCursor('default')
   goTo(index)
   state.selectProject(ALL_PROJECTS[index].slug)
@@ -140,6 +188,19 @@ function open(index: number) {
 function onFocus(index: number, event: FocusEvent) {
   if ((event.target as HTMLElement).matches(':focus-visible')) goTo(index)
 }
+
+function onKey(event: KeyboardEvent) {
+  if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return
+  if (mode.value === 'grid' || state.selectedProjectSlug || event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey) return
+  if ((event.target as Element).closest?.('input, select, textarea, [role="slider"], [role="tablist"]')) return
+  const r = root.value?.getBoundingClientRect()
+  const middle = window.innerHeight / 2
+  if (!r || r.top > middle || r.bottom < middle) return
+  event.preventDefault()
+  goTo(clamp(heading() + (event.key === 'ArrowRight' ? 1 : -1), 0, LAST))
+}
+
+const host = (p: UnifiedProject) => (p.links.find((l) => l.label === 'Live site')?.href.replace(/^https?:\/\/(www\.)?|\/$/g, '') ?? 'this site')
 
 // follow prev/next inside the detail view, then hand focus back to that card
 watch(() => state.selectedProjectSlug, async (slug, previous) => {
@@ -151,41 +212,55 @@ watch(() => state.selectedProjectSlug, async (slug, previous) => {
   slots.value[index]?.querySelector<HTMLButtonElement>('.cue')?.focus({ preventScroll: true })
 })
 
-// flat and ring layouts share the DOM, so clear what the ticker wrote
-watch(flat, (isFlat) => {
-  if (!isFlat) return
-  aperture.value?.removeAttribute('style')
-  ring.value?.removeAttribute('style')
-  slots.value.forEach((slot) => slot.style.removeProperty('--lum'))
-  settled.value = -1
+// the layouts share the DOM, so clear what the ticker wrote
+watch(mode, () => {
+  drawn = ''
+  slots.value.forEach((slot) => slot.removeAttribute('style'))
 })
 
 const onQuery = () => { narrow.value = !!query?.matches }
+
+function measure() {
+  const el = viewport.value
+  if (!el) return
+  size.value = { w: el.clientWidth, h: el.clientHeight, card: slots.value[0]?.offsetHeight ?? 0 }
+}
 
 onMounted(() => {
   query = window.matchMedia('(max-width: 767px)')
   onQuery()
   query.addEventListener('change', onQuery)
+  window.addEventListener('keydown', onKey)
+  observer = new ResizeObserver(measure)
+  if (viewport.value) observer.observe(viewport.value)
   unregister = registerTickerCallback(frame)
 })
 
 onUnmounted(() => {
   unregister?.()
+  observer?.disconnect()
   query?.removeEventListener('change', onQuery)
+  window.removeEventListener('keydown', onKey)
   state.setCursor('default')
 })
 </script>
 
 <template>
-  <section id="work" ref="root" data-act="work" class="work relative z-10" :style="{ minHeight: flat ? '100dvh' : '320dvh' }" aria-labelledby="work-title">
-    <div class="stage" :class="{ flat }">
+  <section id="work" ref="root" data-act="work" class="work relative z-10" :style="{ minHeight: mode === 'ribbon' ? '420dvh' : '100dvh' }" aria-labelledby="work-title">
+    <div class="stage" :class="mode">
       <header id="work-title" class="head">
         <RippleHeading text="Work" class="title" />
-        <p class="data-text hint">{{ flat ? 'Swipe or use the arrows. Open any project.' : 'Scroll or drag to spin. Open any project.' }}</p>
+        <p class="data-text hint">{{ HINTS[mode] }}</p>
       </header>
 
-      <div ref="aperture" class="aperture">
+      <div class="aperture">
+        <svg v-if="mode === 'ribbon' && rails" ref="track" class="track" aria-hidden="true">
+          <path class="rail over" :d="rails.over" />
+          <path ref="flow" class="rail flow" :d="rails.mid" />
+          <path class="rail under" :d="rails.under" />
+        </svg>
         <div
+          ref="viewport"
           class="viewport"
           :class="{ dragging }"
           data-no-blackhole
@@ -196,42 +271,43 @@ onUnmounted(() => {
           @click.capture="onClickCapture"
           @dragstart.prevent
         >
-          <div ref="strip" class="strip" @scroll.passive="onStripScroll">
-            <div ref="ring" class="ring">
-              <div v-for="(p, i) in ALL_PROJECTS" :key="p.slug" ref="slots" class="slot" :style="{ '--turn': `${i * STEP}deg` }">
-                <!-- click sits here: a tilted card half falls behind its face for hit testing -->
-                <div class="face" @click="open(i)">
-                  <article
-                    class="card proximity-card"
-                    :class="{ front: !flat && i === front }"
-                    data-proximity
-                    :data-tilt="!flat && i === front ? '10' : undefined"
-                    @pointerenter="state.setCursor('lens', `Open ${p.number}`)"
-                    @pointerleave="state.setCursor('default')"
-                  >
-                    <div class="top data-text">
-                      <span class="number">{{ p.number }}</span>
+          <div ref="strip" class="scroller" @scroll.passive="onStripScroll">
+            <div class="helix">
+              <div v-for="(p, i) in ALL_PROJECTS" :key="p.slug" ref="slots" class="slot">
+                <article
+                  class="card"
+                  :class="{ front: mode === 'ribbon' && i === front }"
+                  @click="onCard(i, $event)"
+                  @pointerenter="state.setCursor('lens', mode !== 'ribbon' || i === front ? `Open ${p.number}` : `Show ${p.number}`)"
+                  @pointerleave="state.setCursor('default')"
+                >
+                  <div class="chrome data-text" aria-hidden="true">
+                    <span class="lights"><i /><i /><i /></span>
+                    <span class="url">{{ host(p) }}</span>
+                  </div>
+                  <div class="shot">
+                    <img :src="`/projects/${p.slug}.webp`" :alt="`${p.title} home page`" width="960" height="600" loading="lazy" decoding="async" draggable="false">
+                  </div>
+                  <div class="meta">
+                    <p class="data-text facts">
+                      <span class="number">{{ p.number }} / {{ String(COUNT).padStart(2, '0') }}</span>
+                      <span>{{ p.year }}</span>
                       <span class="kind">{{ p.kind === 'personal' ? 'Personal' : 'Sideline Technologies' }}</span>
-                    </div>
-                    <RippleHeading :key="String(settled === i)" tag="h3" :text="p.title" :radius="140" class="name" />
-                    <p class="tagline">{{ p.tagline }}</p>
-                    <ul class="tags data-text" aria-label="Built with">
-                      <li v-for="t in [p.accentTag, ...p.tech.slice(0, 3)]" :key="t" class="interactive-chip">{{ t }}</li>
-                    </ul>
+                    </p>
+                    <h3 class="name">{{ p.title }}</h3>
                     <button type="button" class="cue tactile" :aria-label="`Inspect project ${p.number}: ${p.title}`" aria-haspopup="dialog" @focus="onFocus(i, $event)">
-                      Inspect project <span aria-hidden="true">→</span>
+                      Inspect project <span aria-hidden="true">↗</span>
                     </button>
-                  </article>
-                </div>
-                <div class="back" aria-hidden="true"><span>{{ p.number }}</span></div>
+                  </div>
+                </article>
               </div>
             </div>
           </div>
         </div>
       </div>
 
-      <nav class="controls" aria-label="Spin through projects" data-no-blackhole>
-        <button type="button" class="chip interactive-chip" data-proximity aria-label="Previous project" @click="goTo(front - 1)">← Prev</button>
+      <nav v-if="mode !== 'grid'" class="controls" aria-label="Move through projects" data-no-blackhole>
+        <button type="button" class="chip interactive-chip" data-proximity aria-label="Previous project" @click="goTo(heading() - 1)">← Prev</button>
         <div class="dots">
           <button
             v-for="(p, i) in ALL_PROJECTS"
@@ -244,7 +320,7 @@ onUnmounted(() => {
             @click="goTo(i)"
           >{{ p.number }}</button>
         </div>
-        <button type="button" class="chip interactive-chip" data-proximity aria-label="Next project" @click="goTo(front + 1)">Next →</button>
+        <button type="button" class="chip interactive-chip" data-proximity aria-label="Next project" @click="goTo(heading() + 1)">Next →</button>
       </nav>
     </div>
     <ProjectDetailView />
@@ -254,9 +330,7 @@ onUnmounted(() => {
 <style src="./work.css"></style>
 <style scoped>
 .stage {
-  --card-w: clamp(340px, 27vw, 390px);
-  --card-h: clamp(400px, 58dvh, 500px);
-  --radius: calc(var(--card-w) * 1.18);
+  --card-w: min(46vw, 680px, max(360px, (100dvh - 23rem) * 1.6));
   position: sticky;
   top: 0;
   display: grid;
@@ -267,73 +341,63 @@ onUnmounted(() => {
   overflow: clip;
   padding: 5rem 0 1.25rem;
 }
-.head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 0.25rem 1.5rem; width: min(100%, 80rem); margin-inline: auto; padding-inline: clamp(1.25rem, 4vw, 3rem); }
+.head { position: relative; z-index: 1; display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 0.25rem 1.5rem; width: min(100%, 80rem); margin-inline: auto; padding-inline: clamp(1.25rem, 4vw, 3rem); }
 .title { margin: 0; font-size: clamp(2.25rem, 4vw, 3.5rem); line-height: 1; letter-spacing: -0.03em; }
 .hint { margin: 0; color: var(--ds-text-muted); }
-.aperture { display: grid; grid-template-columns: minmax(0, 1fr); min-height: 0; }
-.viewport { display: grid; grid-template-columns: minmax(0, 1fr); align-items: center; perspective: 1400px; touch-action: pan-y; cursor: grab; user-select: none; }
+.aperture { position: relative; display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); min-height: 0; }
+.track { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; pointer-events: none; }
+.rail { fill: none; stroke-width: 1; }
+.rail.under { stroke: color-mix(in oklab, var(--ds-accent) 70%, transparent); stroke-width: 1.5; }
+.rail.over { stroke: rgb(243 241 236 / 0.14); }
+.rail.flow { stroke: color-mix(in oklab, var(--ds-accent) 45%, transparent); stroke-dasharray: 2 24; stroke-width: 2; }
+.viewport { position: relative; min-height: 0; perspective: 2000px; touch-action: pan-y; cursor: grab; user-select: none; }
 .viewport.dragging { cursor: grabbing; }
-.strip { transform-style: preserve-3d; }
-.ring {
-  position: relative;
-  width: var(--card-w);
-  height: var(--card-h);
-  margin-inline: auto;
-  transform: translateZ(calc(var(--radius) * -1));
-  transform-style: preserve-3d;
-}
-.slot { position: absolute; inset: 0; transform: rotateY(var(--turn)) translateZ(var(--radius)); transform-style: preserve-3d; }
-.face, .back { position: absolute; inset: 0; backface-visibility: hidden; }
-.back {
-  display: grid;
-  place-items: center;
-  border: 1px solid var(--ds-border);
-  border-radius: 2px;
-  background: rgb(17 17 21 / 0.82);
-  color: var(--ds-text-muted);
-  font-family: var(--ds-font-display);
-  font-size: 5rem;
-  opacity: var(--lum, 0.4);
-  transform: rotateY(180deg);
-}
+/* the 3d planes ignore the pointer so cards behind z = 0 stay clickable */
+.scroller, .helix { position: absolute; inset: 0; transform-style: preserve-3d; pointer-events: none; }
+.slot { position: absolute; top: 50%; left: 50%; width: var(--card-w); transform: translate(-50%, -50%); pointer-events: auto; }
 .card {
+  position: relative;
   display: flex;
   flex-direction: column;
-  gap: 0.9rem;
-  height: 100%;
-  padding: 1.5rem;
-  border-radius: 2px;
-  background: rgb(17 17 21 / 0.92);
-  backdrop-filter: blur(12px);
-  opacity: var(--lum, 1);
+  overflow: hidden;
+  border: 1px solid var(--ds-border);
+  border-radius: 6px;
+  background: var(--ds-surface-elevated);
   cursor: pointer;
 }
-.card.front {
-  opacity: 1;
-  box-shadow: 0 0 0 1px color-mix(in oklab, var(--ds-accent) 65%, transparent), 0 0 48px -12px color-mix(in oklab, var(--ds-accent) 60%, transparent);
-}
-.top { display: flex; justify-content: space-between; align-items: center; gap: 1rem; color: var(--ds-text-muted); }
-.number { color: var(--ds-accent); font-size: 1.5rem; }
-.kind { border: 1px solid var(--ds-border); border-radius: 2px; padding: 0.15rem 0.5rem; }
-.name { margin: auto 0 0; font-size: clamp(2rem, 3vw, 2.6rem); line-height: 1.02; letter-spacing: -0.02em; }
-.tagline { margin: 0; line-height: 1.4; }
-.tags { display: flex; flex-wrap: wrap; gap: 0.4rem; margin: 0; padding: 0; list-style: none; }
-.tags li { border: 1px solid var(--ds-border); border-radius: 2px; padding: 0.2rem 0.55rem; color: var(--ds-text-muted); }
-.cue { display: flex; justify-content: space-between; align-items: center; min-height: 2.75rem; margin-top: 0.5rem; padding: 0.5rem 0 0; border: 0; border-top: 1px solid var(--ds-border); background: none; color: var(--ds-accent); font: inherit; font-weight: 600; cursor: pointer; }
-.controls { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 0.5rem 1rem; padding-inline: 1rem; }
+/* atmospheric depth; --veil is 0 on the front card */
+.card::after { content: ''; position: absolute; inset: 0; background: var(--ds-surface); opacity: var(--veil, 0); pointer-events: none; }
+.card.front { border-color: color-mix(in oklab, var(--ds-accent) 70%, var(--ds-border)); box-shadow: 0 28px 60px -28px rgb(0 0 0 / 0.9); }
+.chrome { display: flex; align-items: center; gap: 0.75rem; height: 1.75rem; padding-inline: 0.75rem; border-bottom: 1px solid var(--ds-border); color: var(--ds-text-muted); font-size: 0.72rem; }
+.lights { display: flex; gap: 0.3rem; }
+.lights i { width: 0.5rem; height: 0.5rem; border-radius: 50%; background: var(--ds-border); }
+.url { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.shot { aspect-ratio: 16 / 10; background: var(--ds-surface-interactive); }
+.shot img { display: block; width: 100%; height: 100%; object-fit: cover; }
+.meta { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 0.2rem 1rem; padding: 0.7rem 0.9rem 0.8rem; border-top: 1px solid var(--ds-border); }
+.facts { grid-column: 1 / -1; display: flex; gap: 0.9rem; margin: 0; color: var(--ds-text-muted); font-size: 0.75rem; font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; }
+.number { color: var(--ds-accent); }
+.name { margin: 0; font-size: clamp(1.15rem, 1.9vw, 1.6rem); line-height: 1.15; letter-spacing: -0.015em; }
+.cue { display: inline-flex; align-items: center; gap: 0.4rem; min-height: 2.5rem; padding: 0.4rem 0.75rem; border: 1px solid var(--ds-border); border-radius: 2px; background: none; color: var(--ds-accent); font: inherit; font-size: 0.85rem; font-weight: 600; white-space: nowrap; cursor: pointer; transition: background-color 180ms var(--ease-out-quint), color 180ms var(--ease-out-quint); }
+.card:hover .cue, .cue:focus-visible { background: var(--ds-accent); color: var(--ds-on-accent); }
+/* a click on a background card brings it forward; keyboard can still reach its button */
+.ribbon .card:not(.front) .cue { pointer-events: none; }
+.controls { position: relative; z-index: 1; display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 0.5rem 1rem; padding-inline: 1rem; }
 .dots { display: flex; gap: 0.35rem; }
-.dot { min-width: 2.5rem; padding-inline: 0.4rem; }
+.dot { min-width: 2.5rem; padding-inline: 0.4rem; font-variant-numeric: tabular-nums; }
 .dot[aria-current='true'] { background: var(--ds-accent); border-color: var(--ds-accent); color: var(--ds-on-accent); }
 
-/* flat strip: reduced motion and narrow screens */
-.stage.flat { position: static; height: auto; min-height: 100dvh; align-content: center; grid-template-rows: auto auto auto; }
-.flat .viewport { perspective: none; touch-action: auto; cursor: auto; user-select: auto; }
-.flat .strip { overflow-x: auto; overscroll-behavior-x: contain; scroll-snap-type: x mandatory; }
-.flat .ring { display: flex; gap: 1rem; width: max-content; height: auto; margin: 0; padding: 0.5rem max(1rem, calc((100vw - min(84vw, 390px)) / 2)); transform: none; }
-.flat .slot { position: relative; inset: auto; width: min(84vw, 390px); transform: none; scroll-snap-align: center; }
-.flat .face { position: relative; }
-.flat .card { min-height: 24rem; }
-.flat .back { display: none; }
+/* swipe strip (narrow) and static grid (reduced motion) */
+.stage.strip, .stage.grid { position: static; height: auto; min-height: 100dvh; align-content: center; grid-template-rows: none; }
+.stage.strip { --card-w: min(84vw, 420px); }
+.strip .viewport, .grid .viewport { perspective: none; touch-action: auto; cursor: auto; user-select: auto; }
+.stage.grid .scroller { position: static; pointer-events: auto; }
+.stage.strip .scroller { position: relative; pointer-events: auto; overflow-x: auto; overscroll-behavior-x: contain; scroll-snap-type: x mandatory; }
+.stage.strip .helix { position: static; display: flex; gap: 1rem; width: max-content; padding: 0.5rem max(1rem, calc((100vw - var(--card-w)) / 2)); pointer-events: auto; }
+.stage.grid .helix { position: static; display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 22rem), 1fr)); gap: 1.25rem; width: min(100%, 80rem); margin-inline: auto; padding-inline: clamp(1rem, 4vw, 3rem); pointer-events: auto; }
+.stage.strip .slot, .stage.grid .slot { position: static; width: auto; transform: none; }
+.stage.strip .slot { flex: none; width: var(--card-w); scroll-snap-align: center; }
+.stage.strip .card, .stage.grid .card { height: 100%; }
 @media (max-width: 767px) {
   .dots { order: 3; width: 100%; justify-content: center; }
 }
