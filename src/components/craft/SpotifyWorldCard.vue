@@ -181,14 +181,21 @@ function rest(): void {
 <style scoped>
 .sp {
   --sp-green: #1ed760;
+  box-sizing: border-box;
   perspective: 900px;
   width: min(100%, 24rem);
+  max-width: 100%;
   min-width: 0;
 }
 .sp-card {
   position: relative;
   isolation: isolate;
+  box-sizing: border-box;
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  width: 100%;
+  max-width: 100%;
+  overflow: hidden;
   gap: 1rem;
   padding: 1.25rem;
   border: 1px solid var(--ds-border);
@@ -214,9 +221,9 @@ function rest(): void {
   box-shadow: 0 18px 40px -18px color-mix(in srgb, var(--sp-green) 50%, transparent);
 }
 .sp:hover .sp-card::before { opacity: 1; }
-.sp-head { display: flex; align-items: center; gap: 0.625rem; }
+.sp-head { display: flex; align-items: center; gap: 0.625rem; min-width: 0; max-width: 100%; box-sizing: border-box; }
 .sp-logo { border-radius: 0.25rem; }
-.sp-status { font-size: 0.875rem; color: var(--ds-text-muted); }
+.sp-status { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 0.875rem; color: var(--ds-text-muted); }
 .sp-eq { display: flex; align-items: flex-end; gap: 3px; height: 1rem; margin-left: auto; visibility: hidden; }
 .sp-eq i { width: 3px; height: 100%; background: var(--sp-green); transform-origin: bottom; transform: scaleY(0.4); }
 .sp--live .sp-eq { visibility: visible; }
@@ -225,10 +232,10 @@ function rest(): void {
 .sp--live .sp-eq i:nth-child(3) { animation-duration: 980ms; animation-delay: -540ms; }
 .sp--live .sp-eq i:nth-child(4) { animation-duration: 690ms; animation-delay: -120ms; }
 @keyframes sp-eq { from { transform: scaleY(0.2); } to { transform: scaleY(1); } }
-.sp-track { display: flex; gap: 0.875rem; align-items: center; }
+.sp-track { display: flex; gap: 0.875rem; align-items: center; min-width: 0; max-width: 100%; box-sizing: border-box; }
 .sp-art { flex: none; width: 5.5rem; height: 5.5rem; border-radius: 4px; }
 .sp-art--empty { background: var(--ds-surface-interactive); }
-.sp-meta { min-width: 0; }
+.sp-meta { flex: 1 1 0; min-width: 0; max-width: 100%; box-sizing: border-box; }
 .sp-title, .sp-artist { margin: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .sp-title { font-family: var(--ds-font-display); font-size: 1.15rem; color: var(--ds-text); }
 .sp-artist { font-size: 0.875rem; color: var(--ds-text-muted); }
@@ -237,6 +244,9 @@ function rest(): void {
   display: flex;
   align-items: center;
   gap: 0.625rem;
+  min-width: 0;
+  max-width: 100%;
+  box-sizing: border-box;
   font-family: var(--ds-font-mono);
   font-size: 0.75rem;
   font-variant-numeric: tabular-nums;
@@ -245,7 +255,14 @@ function rest(): void {
 .sp-bar { flex: 1; height: 4px; overflow: hidden; border-radius: 2px; background: var(--ds-surface-interactive); }
 .sp-bar i { display: block; height: 100%; background: var(--sp-green); transform-origin: left; transition: transform 1s linear; }
 .sp-btn {
+  box-sizing: border-box;
+  width: 100%;
+  max-width: 100%;
   min-height: 2.75rem;
+  padding: 0.5rem 0.75rem;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
   border: 1px solid var(--ds-text-muted);
   border-radius: 0.375rem;
   background: var(--ds-surface-interactive);
