@@ -207,7 +207,7 @@ onUnmounted(() => {
   min-height: 7rem; padding: 0.85rem; border-radius: 0.5rem;
   background: var(--ds-surface-elevated); color: var(--ds-text); font: inherit; text-align: left; cursor: pointer;
 }
-.tile-name { font-size: 1rem; line-height: 1.2; overflow-wrap: anywhere; }
+.tile-name { font-size: 0.875rem; line-height: 1.2; white-space: nowrap; }
 .tile :deep(.ti) { transition: color 200ms var(--ease-out-quint), translate 200ms var(--ease-out-quint); }
 .tile:hover :deep(.ti), .tile:focus-visible :deep(.ti), .tile.is-current :deep(.ti) { color: var(--ds-accent); translate: 0 -2px; }
 .tile--warm:hover :deep(.ti), .tile--warm:focus-visible :deep(.ti), .tile--warm.is-current :deep(.ti) { color: var(--ds-particle-gold); }

@@ -319,7 +319,9 @@ onUnmounted(() => {
   backdrop-filter: blur(18px) saturate(140%);
   -webkit-backdrop-filter: blur(18px) saturate(140%);
 }
-.palette[data-state='open'] { animation: drop 320ms var(--ease-out-quint); }
+@media (prefers-reduced-motion: no-preference) {
+  .palette[data-state='open'] { animation: drop 320ms var(--ease-out-quint); }
+}
 @keyframes drop {
   from { opacity: 0; translate: 0 -0.75rem; }
 }
