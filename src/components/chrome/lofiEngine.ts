@@ -1,0 +1,254 @@
+/** Lo-Fi playback: /audio/lofi.mp3 when present, otherwise a small Web Audio generator. */
+
+const FILE_URL = '/audio/lofi.mp3'
+const LOOKAHEAD_S = 1.4
+const TIMER_MS = 120
+
+interface Mood {
+  bpm: number
+  /** MIDI notes, one chord per bar, root first */
+  chords: number[][]
+  cutoff: number
+  /** rain bed gain, 0 = none */
+  rain: number
+}
+
+const MOODS: Mood[] = [
+  // Dm9, G13, Cmaj7, Am9
+  { bpm: 70, cutoff: 1100, rain: 0.05, chords: [[50, 65, 69, 72, 76], [43, 65, 69, 71, 76], [48, 64, 67, 71, 74], [45, 64, 67, 71, 72]] },
+  // Fmaj7, Em7, Dm9, Cmaj9
+  { bpm: 78, cutoff: 1500, rain: 0, chords: [[41, 64, 67, 69, 72], [40, 62, 67, 71, 74], [38, 60, 65, 69, 76], [36, 59, 64, 67, 74]] },
+  // Am9, Fmaj7, Dm7, E7
+  { bpm: 84, cutoff: 1900, rain: 0, chords: [[45, 60, 64, 67, 71], [41, 60, 64, 69, 72], [38, 60, 65, 69, 72], [40, 62, 68, 71, 74]] },
+]
+
+const hz = (midi: number) => 440 * Math.pow(2, (midi - 69) / 12)
+const gainFor = (level: number) => Math.pow(Math.min(1, Math.max(0, level)), 1.6)
+
+interface Hooks {
+  onSource: (usingFile: boolean) => void
+  onBlocked: () => void
+}
+
+export function createLofiPlayer(hooks: Hooks) {
+  let ctx: AudioContext | null = null
+  let master: GainNode | null = null
+  let bus: GainNode | null = null
+  let beds: AudioBufferSourceNode[] = []
+  let noise: AudioBuffer | null = null
+  let crackle: AudioBuffer | null = null
+  let element: HTMLAudioElement | null = null
+  let probe: Promise<boolean> | null = null
+  let timer = 0
+  let sleeper = 0
+  let nextTime = 0
+  let step = 0
+  let track = 0
+  let level = 0.6
+  let wanted = false
+  let dead = false
+
+  // content-type check: dev servers answer a missing file with index.html and HTTP 200
+  const hasFile = () => (probe ??= fetch(FILE_URL, { method: 'HEAD' })
+    .then((res) => res.ok && (res.headers.get('content-type') ?? '').startsWith('audio/'))
+    .catch(() => false))
+
+  function buffer(context: AudioContext, seconds: number, sample: () => number): AudioBuffer {
+    const out = context.createBuffer(1, Math.floor(context.sampleRate * seconds), context.sampleRate)
+    const data = out.getChannelData(0)
+    for (let i = 0; i < data.length; i++) data[i] = sample()
+    return out
+  }
+
+  function ensureContext(): AudioContext {
+    if (ctx) return ctx
+    ctx = new AudioContext()
+    const limiter = ctx.createDynamicsCompressor()
+    master = ctx.createGain()
+    master.gain.value = gainFor(level)
+    master.connect(limiter).connect(ctx.destination)
+    noise = buffer(ctx, 2, () => Math.random() * 2 - 1)
+    crackle = buffer(ctx, 4, () => (Math.random() * 2 - 1) * (Math.random() < 0.00012 ? 0.9 : 0.012))
+    return ctx
+  }
+
+  function envelope(at: number, peak: number, attack: number, length: number): GainNode {
+    const node = ctx!.createGain()
+    node.gain.setValueAtTime(0.0001, at)
+    node.gain.exponentialRampToValueAtTime(peak, at + attack)
+    node.gain.exponentialRampToValueAtTime(0.0001, at + length)
+    node.connect(bus!)
+    return node
+  }
+
+  function tone(type: OscillatorType, freq: number, at: number, length: number, out: AudioNode, detune = 0): OscillatorNode {
+    const osc = ctx!.createOscillator()
+    osc.type = type
+    osc.frequency.setValueAtTime(freq, at)
+    osc.detune.value = detune
+    osc.connect(out)
+    osc.start(at)
+    osc.stop(at + length + 0.05)
+    return osc
+  }
+
+  function hit(at: number, type: BiquadFilterType, freq: number, peak: number, length: number) {
+    const source = ctx!.createBufferSource()
+    const filter = ctx!.createBiquadFilter()
+    source.buffer = noise
+    filter.type = type
+    filter.frequency.value = freq
+    source.connect(filter).connect(envelope(at, peak, 0.004, length))
+    source.start(at, Math.random())
+    source.stop(at + length + 0.05)
+  }
+
+  function keys(mood: Mood, notes: number[], at: number, length: number, peak: number) {
+    const filter = ctx!.createBiquadFilter()
+    filter.type = 'lowpass'
+    filter.frequency.value = mood.cutoff
+    filter.connect(envelope(at, peak, 0.025, length))
+    notes.forEach((note, i) => {
+      const start = at + i * 0.018
+      tone('sine', hz(note), start, length, filter, i % 2 ? 5 : -5)
+      tone('triangle', hz(note), start, length, filter, i % 2 ? -7 : 7)
+    })
+  }
+
+  /** one swung eighth note */
+  function schedule(at: number, index: number) {
+    const mood = MOODS[track % MOODS.length]!
+    const beat = 60 / mood.bpm
+    const chord = mood.chords[Math.floor(index / 8) % mood.chords.length]!
+    const [root = 48, ...upper] = chord
+    const slot = index % 8
+    if (slot === 0) {
+      keys(mood, upper, at, beat * 3.6, 0.07)
+      tone('sine', hz(root), at, beat * 1.8, envelope(at, 0.22, 0.02, beat * 1.8))
+    }
+    if (slot === 5) keys(mood, upper.slice(1), at, beat * 1.2, 0.04)
+    if (slot === 0 || slot === 5) {
+      const kick = envelope(at, 0.32, 0.006, 0.28)
+      tone('sine', 110, at, 0.28, kick).frequency.exponentialRampToValueAtTime(45, at + 0.16)
+    }
+    if (slot === 2 || slot === 6) hit(at, 'bandpass', 1800, 0.09, 0.16)
+    if (slot % 2 === 1) hit(at, 'highpass', 7000, 0.022, 0.05)
+  }
+
+  function pump() {
+    if (!ctx) return
+    const eighth = 30 / MOODS[track % MOODS.length]!.bpm
+    if (nextTime < ctx.currentTime) nextTime = ctx.currentTime + 0.05
+    while (nextTime < ctx.currentTime + LOOKAHEAD_S) {
+      schedule(nextTime, step)
+      nextTime += eighth * (step % 2 === 0 ? 1.14 : 0.86)
+      step += 1
+    }
+  }
+
+  function bed(data: AudioBuffer, peak: number, lowpass?: number) {
+    const source = ctx!.createBufferSource()
+    const gain = ctx!.createGain()
+    source.buffer = data
+    source.loop = true
+    gain.gain.value = peak
+    let head: AudioNode = source
+    if (lowpass) {
+      const filter = ctx!.createBiquadFilter()
+      filter.frequency.value = lowpass
+      head = source.connect(filter)
+    }
+    head.connect(gain).connect(bus!)
+    source.start()
+    beds.push(source)
+  }
+
+  /** drops the current bus, including anything already scheduled on it */
+  function stopSynth() {
+    window.clearInterval(timer)
+    timer = 0
+    const old = bus
+    const sources = beds
+    bus = null
+    beds = []
+    if (!old || !ctx) return
+    old.gain.setTargetAtTime(0, ctx.currentTime, 0.03)
+    window.setTimeout(() => {
+      sources.forEach((source) => source.stop())
+      old.disconnect()
+    }, 160)
+  }
+
+  function startSynth() {
+    const context = ensureContext()
+    stopSynth()
+    bus = context.createGain()
+    bus.connect(master!)
+    const mood = MOODS[track % MOODS.length]!
+    bed(crackle!, 0.16)
+    if (mood.rain) bed(noise!, mood.rain, 900)
+    step = 0
+    nextTime = context.currentTime + 0.05
+    pump()
+    timer = window.setInterval(pump, TIMER_MS)
+  }
+
+  return {
+    async play(index: number, volume: number) {
+      wanted = true
+      track = index
+      level = volume
+      window.clearTimeout(sleeper)
+      // created and resumed before any await so the click still counts as a user gesture
+      const context = ensureContext()
+      context.resume().catch(() => hooks.onBlocked())
+      const file = await hasFile()
+      if (!wanted || dead) return
+      if (file) {
+        if (!element) {
+          element = new Audio(FILE_URL)
+          element.loop = true
+        }
+        element.volume = gainFor(level)
+        try {
+          await element.play()
+          hooks.onSource(true)
+          return
+        } catch {
+          if (!wanted || dead) return
+          element = null
+          probe = Promise.resolve(false)
+        }
+      }
+      hooks.onSource(false)
+      if (!timer) startSynth()
+    },
+    pause() {
+      wanted = false
+      element?.pause()
+      stopSynth()
+      window.clearTimeout(sleeper)
+      sleeper = window.setTimeout(() => { if (ctx?.state === 'running') void ctx.suspend() }, 220)
+    },
+    setTrack(index: number) {
+      track = index
+      if (timer) startSynth()
+    },
+    setLevel(volume: number) {
+      level = volume
+      if (element) element.volume = gainFor(volume)
+      if (ctx && master) master.gain.setTargetAtTime(gainFor(volume), ctx.currentTime, 0.03)
+    },
+    destroy() {
+      dead = true
+      wanted = false
+      window.clearTimeout(sleeper)
+      window.clearInterval(timer)
+      timer = 0
+      element?.pause()
+      element = null
+      void ctx?.close()
+      ctx = null
+    },
+  }
+}

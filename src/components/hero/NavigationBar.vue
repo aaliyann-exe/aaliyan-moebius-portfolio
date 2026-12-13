@@ -1,8 +1,9 @@
 <script setup lang="ts">
 import { onMounted, onUnmounted, ref } from 'vue'
 import { DialogClose, DialogContent, DialogOverlay, DialogPortal, DialogRoot, DialogTitle, DialogTrigger } from 'reka-ui'
+import RippleHeading from '@/components/ui/RippleHeading.vue'
 import { scrollToAct, useContinuumState } from '@/composables/useMasterTicker'
-import { ACTS, PROFILE, type ActId } from '@/data/portfolio'
+import { ACTS, CAT_AVATARS, PROFILE, type ActId } from '@/data/portfolio'
 import { vMagnetic } from './magnetic'
 
 const state = useContinuumState()
@@ -33,20 +34,25 @@ onUnmounted(() => {
 <template>
   <header class="fixed inset-x-0 top-0 z-40 px-3 pt-3 pl-9 lg:px-6 lg:pl-16">
     <div class="bar flex h-14 items-center justify-between gap-3 px-3 lg:px-4">
-      <button v-magnetic type="button" class="wordmark tactile font-display" @click="scrollToAct('hero')">
-        {{ PROFILE.fullName }}
-      </button>
+      <div class="flex items-center gap-2">
+        <span class="avatar proximity-card" data-proximity role="img" aria-label="Aaliyan, social / GitHub signature" title="Aaliyan — social / GitHub signature">
+          <img :src="CAT_AVATARS.pfp" alt="" width="30" height="30" draggable="false" />
+          <img :src="CAT_AVATARS.github" alt="" width="30" height="30" draggable="false" class="alt" />
+        </span>
+        <button type="button" class="wordmark tactile font-display" :aria-label="PROFILE.fullName" @click="scrollToAct('hero')">
+          <RippleHeading tag="span" :text="PROFILE.fullName" :radius="100" />
+        </button>
+      </div>
 
       <nav aria-label="Sections" class="hidden lg:block">
         <ul class="flex items-center">
           <li v-for="(act, i) in ACTS" :key="act.id">
             <button
+              v-magnetic
               type="button"
               class="link tactile"
               :class="{ 'is-active': state.activeActIndex === i }"
               :aria-current="state.activeActIndex === i ? 'location' : undefined"
-              @pointerenter="state.setCursor('pointer')"
-              @pointerleave="state.setCursor('default')"
               @click="scrollToAct(act.id)"
             >
               {{ act.label }}
@@ -56,7 +62,7 @@ onUnmounted(() => {
       </nav>
 
       <div class="flex items-center gap-2">
-        <button v-magnetic type="button" class="cta" @click="scrollToAct('contact')">Contact</button>
+        <button v-magnetic type="button" class="cta proximity-card" data-proximity @click="scrollToAct('contact')">Contact</button>
 
         <DialogRoot v-model:open="open">
           <DialogTrigger class="menu tactile lg:hidden">Menu</DialogTrigger>
@@ -101,11 +107,30 @@ onUnmounted(() => {
 .sheet { background: color-mix(in srgb, var(--ds-surface) 94%, transparent); }
 .overlay { background: color-mix(in srgb, var(--ds-surface) 60%, transparent); }
 
+.avatar {
+  display: block;
+  width: 30px;
+  height: 30px;
+  flex: none;
+  border-radius: 6px;
+}
+.avatar img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  border-radius: inherit;
+  transition: opacity 180ms steps(4), scale 180ms steps(3);
+}
+.avatar .alt { opacity: 0; scale: 1.14; }
+.avatar:hover img { scale: 1.08; }
+.avatar:hover .alt { opacity: 1; scale: 1; }
+
 .wordmark {
   min-height: 2.75rem;
   white-space: nowrap;
   font-size: 1.15rem;
-  font-variation-settings: 'opsz' 48, 'wght' 620, 'SOFT' 0, 'WONK' 0;
   color: var(--ds-text);
 }
 
@@ -116,7 +141,7 @@ onUnmounted(() => {
   font-size: 0.875rem;
   white-space: nowrap;
   color: var(--ds-text-muted);
-  transition: color 180ms var(--ease-out-quint), transform 160ms var(--ease-out-quint);
+  transition: color 180ms var(--ease-out-quint), filter 180ms var(--ease-out-quint), translate 320ms var(--ease-out-quint), scale 160ms var(--ease-out-quint);
 }
 .link::after {
   content: '';
@@ -130,6 +155,7 @@ onUnmounted(() => {
 }
 .link:hover,
 .link.is-active { color: var(--ds-text); }
+.link:hover { filter: brightness(1.2); }
 .link.is-active::after { transform: scaleX(1); }
 
 .cta,
@@ -143,10 +169,13 @@ onUnmounted(() => {
 .cta {
   background: var(--ds-accent);
   color: var(--ds-on-accent);
-  transition: translate 320ms var(--ease-out-quint), transform 160ms var(--ease-out-quint);
+  transition: translate 320ms var(--ease-out-quint), scale 160ms var(--ease-out-quint), border-color 180ms var(--ease-out-quint);
 }
-.cta:active { transform: scale(0.97); }
-.wordmark { transition: translate 320ms var(--ease-out-quint), transform 160ms var(--ease-out-quint); }
+.cta:active { scale: 0.97; }
+@media (max-width: 40rem) {
+  .wordmark { font-size: 0.95rem; }
+  .cta, .menu { padding: 0 0.6rem; }
+}
 .menu { border: 1px solid var(--ds-text-muted); color: var(--ds-text); }
 
 .row {

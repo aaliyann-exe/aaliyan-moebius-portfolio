@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, ref } from 'vue'
-import { useGlyphRipple } from '@/composables/useGlyphRipple'
+import RippleHeading from '@/components/ui/RippleHeading.vue'
 import { registerTickerCallback, scrollToAct, useContinuumState } from '@/composables/useMasterTicker'
 import { PORTRAITS, PROFILE } from '@/data/portfolio'
 import { vMagnetic } from './magnetic'
@@ -10,12 +10,10 @@ const props = withDefaults(defineProps<{ isLoopClone?: boolean }>(), { isLoopClo
 const state = useContinuumState()
 const portrait = PORTRAITS.standing
 const section = ref<HTMLElement | null>(null)
+const stage = ref<HTMLElement | null>(null)
 const title = ref<HTMLElement | null>(null)
-const cutout = ref<HTMLElement | null>(null)
+const figure = ref<HTMLElement | null>(null)
 const glow = ref<HTMLElement | null>(null)
-
-// the clone runs the same ripple and pointer drift so the wrap has no visible seam
-const { words, measure } = useGlyphRipple(title, PROFILE.fullName, { radius: 200 })
 
 const risen = ref(props.isLoopClone)
 const showHint = computed(() => !state.isCoarsePointer && !state.isReducedMotion)
@@ -25,24 +23,35 @@ let driftY = 0
 let intro = 0
 let unregister: (() => void) | null = null
 
+const shift = (el: HTMLElement | null, x: number, y: number) => {
+  if (el) el.style.transform = `translate3d(${x.toFixed(2)}px, ${y.toFixed(2)}px, 0)`
+}
+
+// the clone runs the same pointer drift so the wrap has no visible seam
 function frame(_time: number, deltaMs: number) {
   const host = section.value
-  const figure = cutout.value
-  if (!host || !figure) return
+  const plane = stage.value
+  if (!host || !plane) return
   const rect = host.getBoundingClientRect()
   if (rect.bottom < 0 || rect.top > window.innerHeight) return
 
   const still = state.isReducedMotion || state.isCoarsePointer
   const active = !still && state.pointer.active
   const ease = 1 - Math.pow(0.92, deltaMs / (1000 / 60))
-  driftX += ((active ? state.pointer.nx * 14 : 0) - driftX) * ease
-  driftY += ((active ? -state.pointer.ny * 14 : 0) - driftY) * ease
-  const depth = still || props.isLoopClone ? 0 : Math.min(1.15, Math.max(0, -rect.top / window.innerHeight))
+  driftX += ((active ? state.pointer.nx * 18 : 0) - driftX) * ease
+  driftY += ((active ? -state.pointer.ny * 18 : 0) - driftY) * ease
+  shift(figure.value, driftX, driftY * 0.5)
+  shift(glow.value, driftX * -0.55, driftY * -0.55)
+  shift(title.value, driftX * -0.25, driftY * -0.25)
 
-  figure.style.transform = `translate3d(${driftX.toFixed(2)}px, ${(driftY + depth * 56).toFixed(2)}px, 0)`
-  if (glow.value) {
-    glow.value.style.transform = `translate3d(${(driftX * -0.6).toFixed(2)}px, ${(driftY * -0.6 + depth * 24).toFixed(2)}px, 0)`
+  const depth = still || props.isLoopClone ? 0 : Math.min(1, Math.max(0, state.rawScrollY / window.innerHeight))
+  if (depth < 0.001) {
+    plane.style.transform = ''
+    plane.style.opacity = ''
+    return
   }
+  plane.style.transform = `translate3d(0, ${(depth * 14).toFixed(3)}dvh, 0) scale(${(1 - depth * 0.09).toFixed(4)})`
+  plane.style.opacity = (1 - depth * 0.6).toFixed(3)
 }
 
 onMounted(() => {
@@ -65,9 +74,10 @@ onUnmounted(() => {
     :class="{ 'h-dvh overflow-hidden': isLoopClone, 'is-clone': isLoopClone }"
     :style="isLoopClone ? undefined : { minHeight: '115dvh' }"
   >
-    <div class="stage relative flex h-dvh flex-col overflow-clip">
+    <div ref="stage" class="stage relative flex h-dvh flex-col overflow-clip">
       <div ref="glow" class="glow pointer-events-none absolute" />
-      <div ref="cutout" class="figure pointer-events-none absolute">
+      <div class="floor pointer-events-none absolute" />
+      <div ref="figure" class="figure pointer-events-none absolute">
         <picture>
           <source :srcset="portrait.webp" type="image/webp" />
           <img
@@ -81,48 +91,40 @@ onUnmounted(() => {
           />
         </picture>
       </div>
-      <div class="scrim pointer-events-none absolute inset-x-0 bottom-0" />
 
-      <div class="relative px-5 pt-24 pl-10 lg:pl-20">
-        <component
-          :is="isLoopClone ? 'p' : 'h1'"
-          ref="title"
-          class="name glyph-text font-display"
-          :aria-label="isLoopClone ? undefined : PROFILE.fullName"
-        >
-          <span aria-hidden="true">
-            <template v-for="w in words" :key="w.key">
-              <span class="masked-line" :class="{ 'is-in': risen }" :style="{ '--line-delay': `${w.key * 120}ms` }" @transitionend="measure">
-                <span><span class="glyph-word"><span v-for="(c, i) in w.chars" :key="i" class="glyph-char" data-glyph>{{ c }}</span></span></span>
-              </span>{{ ' ' }}
-            </template>
-          </span>
-        </component>
+      <div ref="title" class="relative px-5 pt-24 pl-10 lg:pl-20">
+        <div class="masked-line" :class="{ 'is-in': risen }">
+          <div>
+            <RippleHeading :tag="isLoopClone ? 'p' : 'h1'" :inactive="isLoopClone" text="AALIYAN AMJAD" :radius="220" class="name" />
+          </div>
+        </div>
       </div>
 
-      <div class="relative mt-auto grid gap-4 px-5 pb-24 pl-10 lg:grid-cols-[minmax(0,26rem)_auto] lg:items-end lg:justify-between lg:gap-10 lg:pr-60 lg:pb-9 lg:pl-20">
-        <div>
+      <div class="relative mt-auto grid gap-4 px-5 pb-24 pl-10 lg:grid-cols-[minmax(0,26rem)_auto] lg:items-end lg:justify-start lg:gap-12 lg:pl-20">
+        <div class="max-lg:pr-24">
           <p class="font-display text-xl leading-snug text-ink lg:text-2xl">{{ PROFILE.headline }}</p>
           <p class="mt-2 text-sm text-ink">{{ PROFILE.standing }}</p>
           <p class="text-sm text-muted">{{ PROFILE.role }}</p>
         </div>
-        <div class="flex flex-col gap-3 lg:items-end">
-          <p v-if="showHint" class="data-text text-muted">Move cursor to stir the field · Click for shockwave</p>
+        <div class="flex flex-col items-start gap-3">
+          <p v-if="showHint" class="hint data-text interactive-text text-muted">Move to stir · Click for shockwave · Hold for blackhole</p>
           <div class="flex flex-wrap gap-3">
             <component
               :is="isLoopClone ? 'span' : 'button'"
               v-magnetic
               :type="isLoopClone ? undefined : 'button'"
               :tabindex="isLoopClone ? -1 : undefined"
-              class="cta primary"
+              class="cta primary proximity-card"
+              data-proximity
               @click="scrollToAct('work')"
-            >Explore Selected Work</component>
+            >Explore Work</component>
             <component
               :is="isLoopClone ? 'span' : 'button'"
               v-magnetic
               :type="isLoopClone ? undefined : 'button'"
               :tabindex="isLoopClone ? -1 : undefined"
-              class="cta secondary"
+              class="cta secondary proximity-card"
+              data-proximity
               @click="scrollToAct('contact')"
             >Get in Touch</component>
           </div>
@@ -133,22 +135,21 @@ onUnmounted(() => {
 </template>
 
 <style scoped>
+.stage { transform-origin: 50% 40%; }
 .name {
+  width: min-content;
   font-size: clamp(3.6rem, 11vw, 9.8rem);
   line-height: 0.94;
   letter-spacing: -0.03em;
-  text-transform: uppercase;
-  font-variation-settings: 'opsz' 144, 'wght' 420, 'SOFT' 0, 'WONK' 0;
   color: var(--ds-text);
 }
 .is-clone .masked-line > * { transition: none; }
 
 .figure {
-  right: -8vw;
-  bottom: 30dvh;
-  height: 46dvh;
-  aspect-ratio: 1161 / 1400;
-  will-change: transform;
+  right: 1rem;
+  bottom: 12dvh;
+  height: 58dvh;
+  aspect-ratio: 358 / 1400;
 }
 .cutout {
   display: block;
@@ -156,35 +157,40 @@ onUnmounted(() => {
   height: 100%;
   object-fit: contain;
   object-position: bottom;
-  -webkit-mask-image: linear-gradient(to top, transparent 3%, #000 30%);
-  mask-image: linear-gradient(to top, transparent 3%, #000 30%);
-}
-@media (min-width: 64rem) {
-  .figure { right: 6vw; bottom: 0; height: min(88dvh, 62vw); }
+  filter:
+    drop-shadow(-1.5px 0 0 color-mix(in srgb, var(--ds-text) 30%, transparent))
+    drop-shadow(2px 0 0 color-mix(in srgb, var(--ds-accent) 55%, transparent))
+    drop-shadow(0 0 28px color-mix(in srgb, var(--ds-accent) 22%, transparent));
+  -webkit-mask-image: linear-gradient(to top, transparent, #000 16%);
+  mask-image: linear-gradient(to top, transparent, #000 16%);
 }
 
 .glow {
-  right: -10vw;
-  bottom: 26dvh;
-  width: 90vw;
-  height: 56dvh;
+  right: -30vw;
+  bottom: 14dvh;
+  width: 80vw;
+  height: 62dvh;
   background: radial-gradient(
     closest-side,
-    color-mix(in srgb, var(--ds-accent) 17%, transparent),
-    color-mix(in srgb, var(--ds-particle-gold) 6%, transparent) 55%,
+    color-mix(in srgb, var(--ds-accent) 16%, transparent),
+    color-mix(in srgb, var(--ds-particle-gold) 5%, transparent) 55%,
     transparent
   );
 }
+.floor {
+  right: -8vw;
+  bottom: 6dvh;
+  width: 56vw;
+  height: 14dvh;
+  background: radial-gradient(closest-side, color-mix(in srgb, var(--ds-accent) 14%, transparent), transparent);
+}
 @media (min-width: 64rem) {
-  .glow { right: 0; bottom: 4dvh; width: 52vw; height: 90dvh; }
+  .figure { right: 13vw; bottom: 0; height: 91dvh; }
+  .glow { right: -4vw; bottom: 2dvh; width: 44vw; height: 94dvh; }
+  .floor { right: 3vw; bottom: -5dvh; width: 32vw; height: 18dvh; }
 }
 
-.scrim {
-  height: 52dvh;
-  background: radial-gradient(70% 62% at 34% 58%, color-mix(in srgb, var(--ds-surface) 82%, transparent), transparent 100%);
-  -webkit-mask-image: linear-gradient(transparent, #000 25% 78%, transparent);
-  mask-image: linear-gradient(transparent, #000 25% 78%, transparent);
-}
+.hint:hover { color: var(--ds-accent); }
 
 .cta {
   display: inline-flex;
@@ -194,12 +200,11 @@ onUnmounted(() => {
   border-radius: 2px;
   font-size: 0.95rem;
   font-weight: 600;
-  transition: translate 320ms var(--ease-out-quint), transform 160ms var(--ease-out-quint);
+  transition: translate 320ms var(--ease-out-quint), scale 160ms var(--ease-out-quint), border-color 180ms var(--ease-out-quint);
 }
-.cta:active { transform: scale(0.97); }
+.cta:active { scale: 0.97; }
 .primary { background: var(--ds-accent); color: var(--ds-on-accent); }
 .secondary {
-  border: 1px solid var(--ds-text-muted);
   background: color-mix(in srgb, var(--ds-surface) 60%, transparent);
   color: var(--ds-text);
 }
