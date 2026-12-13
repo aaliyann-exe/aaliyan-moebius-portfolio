@@ -153,10 +153,7 @@ onUnmounted(() => {
               aria-label="Tool inspector" data-lenis-prevent data-no-blackhole
             >
               <div class="status">
-                <button v-if="pinned" type="button" class="pill data-text tactile" @click="release">Pinned · Esc to release</button>
-                <p v-else class="pill data-text m-0">
-                  <span class="reticle" aria-hidden="true" />Hover any tool to inspect · Click to pin
-                </p>
+                <button v-if="pinned" type="button" class="pill data-text tactile" @click="release">Pinned ×</button>
                 <button v-if="!wide" ref="closeButton" type="button" class="cx-btn tactile" @click="release">Close</button>
               </div>
 
@@ -230,8 +227,6 @@ onUnmounted(() => {
   border: 1px solid var(--ds-border); border-radius: 999px; background: var(--ds-surface); color: var(--ds-text-muted); font-size: 0.75rem;
 }
 button.pill { border-color: var(--ds-accent); color: var(--ds-text); cursor: pointer; }
-.reticle { position: relative; width: 0.7rem; height: 0.7rem; flex: none; border: 1px solid var(--ds-accent); border-radius: 50%; }
-.reticle::after { content: ''; position: absolute; inset: 0.18rem; border-radius: 50%; background: var(--ds-accent); }
 .card { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1rem; }
 .showcase {
   display: grid; place-items: center; height: 9.5rem; border-radius: 0.5rem; overflow: hidden; color: var(--ds-accent);
@@ -257,10 +252,8 @@ button.pill { border-color: var(--ds-accent); color: var(--ds-text); cursor: poi
   .is-in .slot { opacity: 1; animation: tile-in 600ms var(--ease-out-expo) calc(var(--i) * 45ms) backwards; }
   .card { animation: card-in 420ms var(--ease-out-expo); }
   .inspector--drawer { animation: drawer-in 420ms var(--ease-out-expo); }
-  .reticle { animation: signal 1.8s var(--ease-out-quint) infinite; }
 }
 @keyframes tile-in { from { opacity: 0; translate: 0 1.5rem; } }
 @keyframes card-in { from { opacity: 0; translate: 1.25rem 0; scale: 0.97; } }
 @keyframes drawer-in { from { opacity: 0; translate: 100% 0; } }
-@keyframes signal { 0% { box-shadow: 0 0 0 0 var(--ds-accent); } 100% { box-shadow: 0 0 0 0.45rem transparent; } }
 </style>

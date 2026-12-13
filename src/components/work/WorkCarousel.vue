@@ -18,11 +18,6 @@ const DRAG_SLOP = 6
 const state = useContinuumState()
 const narrow = ref(false)
 const mode = computed(() => (state.isReducedMotion ? 'grid' : narrow.value ? 'strip' : 'ribbon'))
-const HINTS = {
-  ribbon: 'Scroll, drag or use the arrow keys. Open any project.',
-  strip: 'Swipe or use the arrows. Open any project.',
-  grid: 'Six projects. Open any one.',
-}
 
 const root = ref<HTMLElement | null>(null)
 const viewport = ref<HTMLElement | null>(null)
@@ -250,7 +245,6 @@ onUnmounted(() => {
     <div class="stage" :class="mode">
       <header id="work-title" class="head">
         <RippleHeading text="Work" class="title" />
-        <p class="data-text hint">{{ HINTS[mode] }}</p>
       </header>
 
       <div class="aperture">
@@ -343,7 +337,6 @@ onUnmounted(() => {
 }
 .head { position: relative; z-index: 1; display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 0.25rem 1.5rem; width: min(100%, 80rem); margin-inline: auto; padding-inline: clamp(1.25rem, 4vw, 3rem); }
 .title { margin: 0; font-size: clamp(2.25rem, 4vw, 3.5rem); line-height: 1; letter-spacing: -0.03em; }
-.hint { margin: 0; color: var(--ds-text-muted); }
 .aperture { position: relative; display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); min-height: 0; }
 .track { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; pointer-events: none; }
 .rail { fill: none; stroke-width: 1; }

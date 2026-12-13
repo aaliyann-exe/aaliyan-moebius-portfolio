@@ -370,7 +370,6 @@ onUnmounted(() => {
   <section id="worlds" ref="root" data-act="worlds" class="worlds relative z-10" aria-labelledby="worlds-title">
     <header class="intro">
       <RippleHeading id="worlds-title" tag="h2" text="Off-screen, what fuels the craft." :radius="180" class="cx-title" />
-      <p class="m-0 text-muted">Six things away from the editor. Pick a sticker.</p>
     </header>
 
     <div ref="stage" class="stage" data-no-blackhole @keydown.esc="closeCard()">
