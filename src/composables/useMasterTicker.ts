@@ -59,6 +59,8 @@ export interface ContinuumState {
   rawScrollY: number
   /** signed px per 60fps frame */
   scrollVelocity: number
+  /** scrollVelocity normalised to -1..1 */
+  velocity: number
   activeActIndex: number
   isReducedMotion: boolean
   isCoarsePointer: boolean
@@ -82,6 +84,10 @@ const MAX_POWER = 3.2
 /** hold this long before the pull starts, so a click stays a click */
 const HOLD_DELAY_MS = 180
 const HOLD_RAMP_MS = 1600
+/** longest frame step handed to Lenis readers and callbacks, so a stalled tab does not jump */
+const MAX_DELTA_MS = 50
+/** px per 60fps frame that reads as full velocity */
+const VELOCITY_RANGE = 60
 const INTERACTIVE = 'a, button, input, select, textarea, label, summary, [role="slider"], [data-no-blackhole]'
 const matches = (query: string) => typeof window !== 'undefined' && window.matchMedia(query).matches
 
@@ -89,6 +95,7 @@ const state: ContinuumState = reactive<ContinuumState>({
   scrollProgress: 0,
   rawScrollY: 0,
   scrollVelocity: 0,
+  velocity: 0,
   activeActIndex: 0,
   isReducedMotion: matches(REDUCED_QUERY),
   isCoarsePointer: matches(COARSE_QUERY),
@@ -132,6 +139,38 @@ let teardown: (() => void) | null = null
 let loopLength = 0
 let actTops: number[] = []
 let lastY = 0
+
+/** ref-counted by source, so one overlay closing cannot unlock another */
+const scrollLocks = new Set<string>()
+const inertLocks = new Set<string>()
+let overflowBefore: string | null = null
+
+function applyScrollLock(): void {
+  const root = document.documentElement
+  if (scrollLocks.size > 0) {
+    if (overflowBefore === null) overflowBefore = root.style.overflow
+    root.style.overflow = 'hidden'
+    lenis?.stop()
+  } else if (overflowBefore !== null) {
+    root.style.overflow = overflowBefore
+    overflowBefore = null
+    lenis?.start()
+  }
+  document.getElementById('app')?.toggleAttribute('inert', inertLocks.size > 0)
+}
+
+function onScrollLock(event: Event): void {
+  const detail = (event as CustomEvent<{ locked: boolean; source: string; inertApp?: boolean }>).detail
+  if (!detail?.source) return
+  if (detail.locked) {
+    scrollLocks.add(detail.source)
+    if (detail.inertApp !== false) inertLocks.add(detail.source)
+  } else {
+    scrollLocks.delete(detail.source)
+    inertLocks.delete(detail.source)
+  }
+  applyScrollLock()
+}
 
 export function useContinuumState(): ContinuumState {
   return state
@@ -207,6 +246,7 @@ function readScroll(deltaMs: number): void {
   lastY = y
   state.rawScrollY = y
   state.scrollVelocity = deltaMs > 0 ? delta * (1000 / 60 / deltaMs) : 0
+  state.velocity = Math.max(-1, Math.min(1, state.scrollVelocity / VELOCITY_RANGE))
 
   if (loopLength <= 0) {
     state.scrollProgress = 0
@@ -225,6 +265,7 @@ function readScroll(deltaMs: number): void {
 }
 
 function tick(time: number, deltaMs: number): void {
+  deltaMs = Math.min(deltaMs, MAX_DELTA_MS)
   lenis?.raf(time * 1000)
   readScroll(deltaMs)
   rampHold(deltaMs)
@@ -238,6 +279,7 @@ function createLenis(): void {
   if (!state.isInfiniteEnabled) return
   lenis = new Lenis({ infinite: true, autoRaf: false, lerp: 0.085, wheelMultiplier: 0.95 })
   lenis.on('scroll', ScrollTrigger.update)
+  if (scrollLocks.size > 0) lenis.stop()
 }
 
 export function initMasterTicker(): void {
@@ -264,6 +306,13 @@ export function initMasterTicker(): void {
     p.ny = 1 - (event.clientY / window.innerHeight) * 2
     p.active = true
     if (event.type === 'pointerdown') p.down = true
+    // sheen position for the kinetic buttons
+    const button = event.target instanceof Element ? event.target.closest<HTMLElement>('.btn-kinetic, .btn-pill-kinetic') : null
+    if (button) {
+      const box = button.getBoundingClientRect()
+      button.style.setProperty('--btn-x', `${(event.clientX - box.left).toFixed(0)}px`)
+      button.style.setProperty('--btn-y', `${(event.clientY - box.top).toFixed(0)}px`)
+    }
   }
   const onHoldStart = (event: PointerEvent) => {
     if (!event.isPrimary || event.button !== 0 || state.isReducedMotion) return
@@ -292,6 +341,7 @@ export function initMasterTicker(): void {
   window.addEventListener('pointerdown', onPointer, { passive: true })
   window.addEventListener('pointerdown', onHoldStart, { passive: true })
   window.addEventListener('blur', onBlur)
+  window.addEventListener('continuum:scroll-lock', onScrollLock)
   window.addEventListener('pointerup', onPointerEnd, { passive: true })
   window.addEventListener('pointercancel', onPointerEnd, { passive: true })
   document.documentElement.addEventListener('pointerleave', onPointerLeave)
@@ -318,6 +368,10 @@ export function initMasterTicker(): void {
     window.removeEventListener('pointerdown', onPointer)
     window.removeEventListener('pointerdown', onHoldStart)
     window.removeEventListener('blur', onBlur)
+    window.removeEventListener('continuum:scroll-lock', onScrollLock)
+    scrollLocks.clear()
+    inertLocks.clear()
+    applyScrollLock()
     endHold(false)
     window.removeEventListener('pointerup', onPointerEnd)
     window.removeEventListener('pointercancel', onPointerEnd)

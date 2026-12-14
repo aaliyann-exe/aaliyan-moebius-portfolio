@@ -148,10 +148,78 @@
       scale 160ms var(--ease-out-quint),
       border-color 180ms var(--ease-out-quint),
       color 180ms var(--ease-out-quint),
-      background-color 180ms var(--ease-out-quint);
+      background-color 180ms var(--ease-out-quint),
+      box-shadow 240ms var(--ease-out-quint);
   }
-  .interactive-chip:hover { translate: 0 -2px; border-color: var(--ds-accent); color: var(--ds-text); }
+  .interactive-chip:hover {
+    translate: 0 -2px;
+    border-color: var(--ds-accent);
+    color: var(--ds-text);
+    box-shadow: inset 0 -2px 0 var(--ds-accent);
+  }
   .interactive-chip:active { scale: 0.97; }
+
+  /* fill sweep + cursor sheen. Variants set --btn-fill. */
+  .btn-kinetic {
+    --btn-fill: var(--ds-accent);
+    --btn-x: 50%;
+    --btn-y: 50%;
+    position: relative;
+    isolation: isolate;
+    overflow: hidden;
+    gap: 0.6rem;
+    transition:
+      translate 320ms var(--ease-out-quint),
+      scale 160ms var(--ease-out-quint),
+      color 260ms var(--ease-out-quint),
+      border-color 260ms var(--ease-out-quint);
+  }
+  .btn-kinetic::before,
+  .btn-kinetic::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+  }
+  .btn-kinetic::before {
+    z-index: -1;
+    background: var(--btn-fill);
+    transform: scaleX(0);
+    transform-origin: right;
+    transition: transform 420ms var(--ease-out-expo);
+  }
+  .btn-kinetic::after {
+    background: radial-gradient(90px circle at var(--btn-x) var(--btn-y), color-mix(in oklab, var(--ds-text) 28%, transparent), transparent 70%);
+    opacity: 0;
+    transition: opacity 220ms var(--ease-out-quint);
+  }
+  .btn-kinetic:is(:hover, :focus-visible)::before { transform: scaleX(1); transform-origin: left; }
+  .btn-kinetic:is(:hover, :focus-visible)::after { opacity: 1; }
+  .btn-kinetic:active { scale: 0.97; }
+
+  /* masked dual label: the shadow is the second copy that rolls into the slot */
+  .btn-slot { display: block; height: 1.4em; overflow: clip; line-height: 1.4em; }
+  .btn-slot > span { display: block; text-shadow: 0 1.4em currentColor; transition: transform 420ms var(--ease-out-expo); }
+  :is(.btn-kinetic, .btn-pill-kinetic):is(:hover, :focus-visible) .btn-slot > span { transform: translateY(-1.4em); }
+
+  .btn-arrow { display: inline-block; transition: translate 320ms var(--ease-out-quint); }
+  :is(.btn-kinetic, .btn-pill-kinetic):is(:hover, :focus-visible) .btn-arrow { translate: 3px -3px; }
+
+  .btn-pill-kinetic {
+    --btn-x: 50%;
+    --btn-y: 50%;
+    transition:
+      translate 220ms var(--ease-out-quint),
+      scale 160ms var(--ease-out-quint),
+      border-color 220ms var(--ease-out-quint),
+      box-shadow 260ms var(--ease-out-quint);
+  }
+  .btn-pill-kinetic:is(:hover, :focus-visible) {
+    translate: 0 -2px;
+    border-color: var(--ds-accent);
+    box-shadow: 0 6px 18px -10px var(--ds-accent);
+  }
+  .btn-pill-kinetic:active { scale: 0.97; }
 
   .interactive-text {
     text-decoration: underline 1px transparent;
@@ -163,7 +231,8 @@
   }
   .interactive-text:hover { color: var(--ds-accent); text-decoration-color: currentcolor; text-underline-offset: 0.2em; }
 
-  .tactile { transition: scale 160ms var(--ease-out-quint); }
+  .tactile { transition: scale 160ms var(--ease-out-quint), translate 180ms var(--ease-out-quint), filter 180ms var(--ease-out-quint); }
+  .tactile:hover { translate: 0 -1px; filter: brightness(1.15); }
   .tactile:active { scale: 0.97; }
 
   .glyph-text { user-select: text; }
@@ -194,43 +263,96 @@ html.has-custom-cursor * { cursor: none !important; }
 }
 
 /*
- * Section boundaries, driven by useSectionTransitions. Only children are transformed,
- * and only while data-fx is present. philosophy -> work keeps WorkCarousel's own depth reveal.
+ * Section boundaries, driven by useSectionTransitions. Everything here is gated on data-fx,
+ * so a settled section carries no transform, clip or overlay and stays flat and selectable.
  */
 @media (prefers-reduced-motion: no-preference) {
   /* scaled children must not widen the page; clip (unlike hidden) keeps sticky working */
   [data-act] { overflow-x: clip; }
 
-  /* hero -> philosophy: the marquees rush in through an opening aperture */
-  [data-act='philosophy'][data-fx~='enter'] > :first-child {
-    transform: scale(calc(1 + (1 - var(--sec-enter)) * 0.22));
-    clip-path: ellipse(calc(12% + var(--sec-enter) * 100%) calc(var(--sec-enter) * 150%) at 50% 50%);
-    opacity: calc(0.2 + var(--sec-enter) * 0.8);
+  /* overlay layer for the traced edges */
+  [data-act='philosophy'][data-fx~='enter']::after,
+  [data-act='stack'][data-fx~='enter']::after,
+  [data-act='worlds'][data-fx~='enter']::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    z-index: 2;
+    pointer-events: none;
   }
-  [data-act='philosophy'][data-fx~='exit'] > * { opacity: calc(1 - var(--sec-exit) * 0.55); }
 
-  /* work -> stack: crisp rise */
+  /* hero -> philosophy: curved vermilion-rimmed aperture iris + scale rush */
+  [data-act='hero'][data-fx~='exit'] > * { opacity: calc(1 - var(--sec-exit) * 0.6); }
+  [data-act='philosophy'][data-fx~='enter'] {
+    --iris-x: calc(30% + var(--sec-enter) * 90%);
+    --iris-y: calc(6dvh + var(--sec-enter) * 120dvh);
+    clip-path: ellipse(var(--iris-x) var(--iris-y) at 50% 40dvh);
+  }
+  [data-act='philosophy'][data-fx~='enter']::after {
+    background: radial-gradient(ellipse var(--iris-x) var(--iris-y) at 50% 40dvh, transparent 97.6%, var(--ds-accent) 98.4% 100%, transparent 100%);
+    opacity: calc(1 - var(--sec-enter) * var(--sec-enter));
+  }
+  [data-act='philosophy'][data-fx~='enter'] > * {
+    transform-origin: 50% 20dvh;
+    transform: scale(calc(1 + (1 - var(--sec-enter)) * 0.18));
+  }
+
+  /* philosophy -> work: metric cards recede in depth, work rises as a tilted horizon */
+  [data-act='philosophy'][data-fx~='exit'] .metrics { perspective: 900px; }
+  [data-act='philosophy'][data-fx~='exit'] .metric {
+    translate: 0 calc(var(--sec-exit) * -1.5rem) calc(var(--sec-exit) * -180px);
+    opacity: calc(1 - var(--sec-exit) * 0.6);
+  }
+  [data-act='philosophy'][data-fx~='exit'] .metric:nth-child(even) {
+    translate: 0 calc(var(--sec-exit) * -3rem) calc(var(--sec-exit) * -340px);
+  }
+  [data-act='work'][data-fx~='enter'] > * {
+    transform-origin: 50% 0;
+    transform: perspective(1400px) translate3d(0, calc((1 - var(--sec-enter)) * 3rem), 0) rotateX(calc((1 - var(--sec-enter)) * 14deg));
+    opacity: calc(0.35 + var(--sec-enter) * 0.65);
+  }
+
+  /* work -> stack: upward curtain, then a diagonal wipe traced by a hairline scanner */
+  [data-act='work'][data-fx~='exit'] > * {
+    clip-path: inset(0 0 calc(var(--sec-exit) * 55%) 0);
+    transform: translate3d(0, calc(var(--sec-exit) * -9dvh), 0);
+    opacity: calc(1 - var(--sec-exit) * 0.4);
+  }
+  [data-act='stack'][data-fx~='enter'] { --wipe: calc(var(--sec-enter) * 140dvh); }
   [data-act='stack'][data-fx~='enter'] > * {
-    transform: translate3d(0, calc((1 - var(--sec-enter)) * 4rem), 0);
-    opacity: calc(0.25 + var(--sec-enter) * 0.75);
+    clip-path: polygon(-5% -5%, 105% -5%, 105% var(--wipe), -5% calc(var(--wipe) - 28dvh));
+    transform: translate3d(0, calc((1 - var(--sec-enter)) * 2.5rem), 0);
+  }
+  [data-act='stack'][data-fx~='enter']::after {
+    background: var(--ds-accent);
+    clip-path: polygon(0 calc(var(--wipe) - 28dvh), 100% var(--wipe), 100% calc(var(--wipe) + 1.5px), 0 calc(var(--wipe) - 28dvh + 1.5px));
+    opacity: calc(1 - var(--sec-enter) * var(--sec-enter) * var(--sec-enter));
   }
 
-  /* stack -> worlds: inward compression, then a radial wave out of the centre */
+  /* stack -> worlds: gravity well inward, constellation bloom out of the centre */
   [data-act='stack'][data-fx~='exit'] > * {
     transform-origin: 50% calc(100% - 50dvh);
-    transform: scale(calc(1 - var(--sec-exit) * 0.1));
+    transform: scale(calc(1 - var(--sec-exit) * 0.18));
+    clip-path: circle(calc(150vmax - var(--sec-exit) * 115vmax) at 50% calc(100% - 50dvh));
     opacity: calc(1 - var(--sec-exit) * 0.65);
   }
+  [data-act='worlds'][data-fx~='enter'] { --bloom: calc(var(--sec-enter) * 125vmax); }
   [data-act='worlds'][data-fx~='enter'] > * {
     transform-origin: 50% 50dvh;
-    transform: scale(calc(0.86 + var(--sec-enter) * 0.14));
-    clip-path: circle(calc(var(--sec-enter) * 125vmax) at 50% 50dvh);
+    transform: scale(calc(0.84 + var(--sec-enter) * 0.16));
+    clip-path: circle(var(--bloom) at 50% 50dvh);
     opacity: calc(0.3 + var(--sec-enter) * 0.7);
   }
+  [data-act='worlds'][data-fx~='enter']::after {
+    background:
+      radial-gradient(circle var(--bloom) at 50% 50dvh, transparent calc(100% - 2px), var(--ds-accent) calc(100% - 1px), transparent 100%),
+      radial-gradient(circle calc(var(--bloom) * 0.66) at 50% 50dvh, transparent calc(100% - 2px), var(--ds-particle-gold) calc(100% - 1px), transparent 100%);
+    opacity: calc(1 - var(--sec-enter));
+  }
 
-  /* worlds -> about: drift away, then a split shutter parting from a hairline */
+  /* worlds -> about: ethereal upward drift, dual-rail shutter parting from a hairline */
   [data-act='worlds'][data-fx~='exit'] > * {
-    transform: translate3d(0, calc(var(--sec-exit) * -8dvh), 0);
+    transform: translate3d(0, calc(var(--sec-exit) * -10dvh), 0) scale(calc(1 + var(--sec-exit) * 0.04));
     opacity: calc(1 - var(--sec-exit) * 0.75);
   }
   [data-act='about'][data-fx~='enter'] > * {
@@ -241,8 +363,9 @@ html.has-custom-cursor * { cursor: none !important; }
     content: '';
     position: absolute;
     top: 0;
+    z-index: 2;
     height: 100dvh;
-    width: 1px;
+    width: 2px;
     background: var(--ds-accent);
     opacity: calc(1 - var(--sec-enter));
     pointer-events: none;
@@ -250,15 +373,16 @@ html.has-custom-cursor * { cursor: none !important; }
   [data-act='about'][data-fx~='enter']::before { left: calc((1 - var(--sec-enter)) * 50%); }
   [data-act='about'][data-fx~='enter']::after { right: calc((1 - var(--sec-enter)) * 50%); }
 
-  /* about -> contact: about recedes, contact converges */
+  /* about -> contact: atmospheric recede, monumental horizontal release */
   [data-act='about'][data-fx~='exit'] > * {
     transform-origin: 50% calc(100% - 50dvh);
-    transform: perspective(1200px) translate3d(0, 0, calc(var(--sec-exit) * -220px));
+    transform: perspective(1200px) translate3d(0, 0, calc(var(--sec-exit) * -260px));
     opacity: calc(1 - var(--sec-exit) * 0.7);
   }
   [data-act='contact'][data-fx~='enter'] > * {
     transform-origin: 50% 40dvh;
-    transform: scale(calc(1 + (1 - var(--sec-enter)) * 0.14));
+    transform: scaleX(calc(1 + (1 - var(--sec-enter)) * 0.3));
+    clip-path: inset(0 calc((1 - var(--sec-enter)) * 22%));
     opacity: calc(0.15 + var(--sec-enter) * 0.85);
   }
 }

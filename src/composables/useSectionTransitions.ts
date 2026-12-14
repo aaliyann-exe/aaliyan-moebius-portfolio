@@ -7,57 +7,75 @@ const clamp = (v: number) => Math.min(1, Math.max(0, v))
 
 let stop: (() => void) | null = null
 
+type Box = { el: HTMLElement; top: number; height: number }
+
 /**
- * Writes --sec-enter, --sec-exit and --sec-p (0..1) on every [data-act] section.
+ * Writes --sec-enter, --sec-exit, --sec-p (0..1) and --sec-vel (-1..1) on every [data-act] section.
  * data-fx ("enter" / "exit") is present only away from rest, so CSS adds no transform to a settled section.
- * The sections themselves are never transformed: the ticker measures them for act offsets.
+ * The sections themselves are never transformed. Offsets are cached and re-read only after a resize.
  */
 export function initSectionTransitions(): () => void {
   if (stop) return stop
   const state = useContinuumState()
-  let sections: HTMLElement[] = []
-  const written = new WeakMap<HTMLElement, string>()
+  let boxes: Box[] = []
+  let dirty = true
+  const written = new Map<HTMLElement, string>()
+  const invalidate = () => { dirty = true }
+  const observer = new ResizeObserver(invalidate)
+  observer.observe(document.body)
+  window.addEventListener('resize', invalidate, { passive: true })
 
   const rest = (el: HTMLElement) => {
     el.removeAttribute('data-fx')
-    el.style.removeProperty('--sec-enter')
-    el.style.removeProperty('--sec-exit')
-    el.style.removeProperty('--sec-p')
+    for (const name of ['--sec-enter', '--sec-exit', '--sec-p', '--sec-vel']) el.style.removeProperty(name)
     written.delete(el)
   }
 
+  const measure = () => {
+    const y = window.scrollY
+    const sections = Array.from(document.querySelectorAll<HTMLElement>('[data-act]'))
+      .filter((el) => !el.closest('[data-loop-clone]'))
+    boxes = sections.map((el) => {
+      observer.observe(el)
+      const rect = el.getBoundingClientRect()
+      return { el, top: rect.top + y, height: rect.height }
+    })
+    // sections may still be mounting
+    dirty = boxes.length < 7
+  }
+
   const unregister = registerTickerCallback(() => {
-    if (sections.length < 7 || sections.some((el) => !el.isConnected)) {
-      sections = Array.from(document.querySelectorAll<HTMLElement>('[data-act]'))
-        .filter((el) => !el.closest('[data-loop-clone]'))
-    }
     if (state.isReducedMotion) {
-      sections.forEach((el) => { if (written.has(el)) rest(el) })
+      written.forEach((_, el) => rest(el))
       return
     }
+    if (dirty || boxes.some((box) => !box.el.isConnected)) measure()
     const vh = window.innerHeight
-    // read every rect before the first write
-    const rects = sections.map((el) => el.getBoundingClientRect())
-    sections.forEach((el, i) => {
-      const { top, bottom, height } = rects[i]!
+    for (const { el, top: offset, height } of boxes) {
+      const top = offset - state.rawScrollY
+      const bottom = top + height
       const enter = clamp((vh - top) / (vh * SPAN)).toFixed(3)
       const exit = clamp((vh - bottom) / (vh * SPAN)).toFixed(3)
       const p = clamp((vh - top) / (vh + height)).toFixed(3)
-      const key = `${enter}|${exit}|${p}`
-      if (written.get(el) === key) return
+      const vel = (top < vh && bottom > 0 ? state.velocity : 0).toFixed(2)
+      const key = `${enter}|${exit}|${p}|${vel}`
+      if (written.get(el) === key) continue
       written.set(el, key)
       el.style.setProperty('--sec-enter', enter)
       el.style.setProperty('--sec-exit', exit)
       el.style.setProperty('--sec-p', p)
+      el.style.setProperty('--sec-vel', vel)
       const fx = [Number(enter) < 1 ? 'enter' : '', Number(exit) > 0 ? 'exit' : ''].filter(Boolean).join(' ')
       if (fx) el.setAttribute('data-fx', fx)
       else el.removeAttribute('data-fx')
-    })
+    }
   })
 
   stop = () => {
     unregister()
-    sections.forEach(rest)
+    observer.disconnect()
+    window.removeEventListener('resize', invalidate)
+    boxes.forEach((box) => rest(box.el))
     stop = null
   }
   return stop
