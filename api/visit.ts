@@ -1,5 +1,19 @@
 import { ensureSchema, getClientIp, getSql, isOwnerIp, json, requestPath, safeDecode } from './_db.js'
 
+const clean = (value: unknown, size: number) => typeof value === 'string' ? value.replace(/[\u0000-\u001f]/g, '').trim().slice(0, size) : ''
+const clamp = (value: unknown, max: number) => typeof value === 'number' && Number.isFinite(value) ? Math.max(0, Math.min(max, Math.trunc(value))) : 0
+const labels = (value: unknown) => JSON.stringify(Array.isArray(value) ? [...new Set(value.slice(0, 20).map(v => clean(v, 64)).filter(Boolean))] : [])
+
+export function parseUserAgent(ua: string) {
+  const browser = /Edg/i.test(ua) ? 'Edge' : /OPR/i.test(ua) ? 'Opera' : /Firefox|FxiOS/i.test(ua) ? 'Firefox'
+    : /Chrome|CriOS/i.test(ua) ? 'Chrome' : /Safari/i.test(ua) ? 'Safari' : 'Other'
+  const os = /iPhone|iPad|iPod/i.test(ua) ? 'iOS' : /Android/i.test(ua) ? 'Android' : /Windows/i.test(ua) ? 'Windows'
+    : /CrOS/i.test(ua) ? 'ChromeOS' : /Mac/i.test(ua) ? 'macOS' : /Linux/i.test(ua) ? 'Linux' : 'Other'
+  const deviceType = /bot|crawler|spider/i.test(ua) ? 'Bot' : /iPad|Tablet|Android(?!.*Mobile)/i.test(ua) ? 'Tablet'
+    : /Mobile|iPhone/i.test(ua) ? 'Mobile' : 'Desktop'
+  return { deviceType, browser, os }
+}
+
 async function visit(request?: Request) {
   try {
     const sql = getSql()
@@ -11,10 +25,27 @@ async function visit(request?: Request) {
     const body = await request.json().catch(() => null)
     const ip = getClientIp(request)
     const headers = request.headers
+    const session = clean(body?.sessionId, 64)
+    if (body?.action === 'ping') {
+      if (!session) return json({ error: 'session_required' }, 400)
+      await sql`UPDATE visits SET duration_ms = greatest(duration_ms, ${clamp(body.durationMs, 14400000)}),
+        max_scroll_pct = greatest(max_scroll_pct, ${clamp(body.maxScrollPct, 100)}),
+        clicks_count = greatest(clicks_count, ${clamp(body.clicksCount, 10000)}),
+        sections_viewed = (SELECT coalesce(jsonb_agg(s),'[]') FROM (SELECT DISTINCT s FROM jsonb_array_elements_text(sections_viewed || ${labels(body.sectionsViewed)}::jsonb) t(s) ORDER BY s LIMIT 20) q),
+        projects_viewed = (SELECT coalesce(jsonb_agg(s),'[]') FROM (SELECT DISTINCT s FROM jsonb_array_elements_text(projects_viewed || ${labels(body.projectsViewed)}::jsonb) t(s) ORDER BY s LIMIT 20) q),
+        last_ping_at = now() WHERE session_id = ${session} AND ip = ${ip}`
+      return json({ ok: true })
+    }
+    const ua = clean(headers.get('user-agent'), 300)
+    const { deviceType, browser, os } = parseUserAgent(ua)
+    const geo = (key: string) => clean(safeDecode(headers.get('x-vercel-ip-' + key)), 128)
     const [, [row]] = await sql.transaction([
-      sql`INSERT INTO visits (ip, path, user_agent, country, city, is_owner)
-          VALUES (${ip}, ${requestPath(body?.path)}, ${(headers.get('user-agent') ?? '').slice(0, 300)},
-                  ${headers.get('x-vercel-ip-country') ?? ''}, ${safeDecode(headers.get('x-vercel-ip-city'))}, ${isOwnerIp(ip)})`,
+      sql`INSERT INTO visits (ip,path,user_agent,country,city,is_owner,session_id,region,latitude,longitude,timezone,
+          referrer,utm_source,viewport,language,device_type,browser,os)
+          VALUES (${ip},${requestPath(clean(body?.path,200))},${ua},${geo('country')},${geo('city')},${isOwnerIp(ip)},
+          ${session},${geo('country-region')},${geo('latitude')},${geo('longitude')},${geo('timezone') || clean(body?.timezone,64)},
+          ${clean(body?.referrer,300)},${clean(body?.utmSource,100)},${clean(body?.viewport,32)},${clean(body?.language,32)},
+          ${deviceType},${browser},${os})`,
       count,
     ])
     return json({ totalVisits: row.total, configured: true })

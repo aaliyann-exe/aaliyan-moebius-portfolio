@@ -392,6 +392,7 @@ onUnmounted(() => {
               <div v-for="(p, i) in ALL_PROJECTS" :key="p.slug" ref="slots" class="slot">
                 <article
                   class="card"
+                  :data-project-id="p.slug"
                   :class="{ front: mode === 'ribbon' && i === front, receded: parted && i !== activeIndex, before: i < activeIndex, lifted: lifted(i) }"
                   @click="onCard(i, $event)"
                   @pointerenter="state.setCursor('lens', mode !== 'ribbon' || i === front ? `Open ${p.number}` : `Show ${p.number}`)"

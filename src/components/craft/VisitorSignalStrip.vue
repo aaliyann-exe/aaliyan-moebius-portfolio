@@ -1,19 +1,5 @@
-<script lang="ts">
-let arrival: Promise<number | null> | undefined
-function recordArrival() {
-  return arrival ??= fetch('/api/visit', {
-    method: 'POST', headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ path: window.location.pathname }),
-  }).then(async response => {
-    if (!response.ok) return null
-    const data = await response.json()
-    return data.configured && Number.isSafeInteger(data.totalVisits) && data.totalVisits >= 0
-      ? data.totalVisits as number : null
-  }).catch(() => null)
-}
-</script>
-
 <script setup lang="ts">
+import { getVisitCount } from '@/composables/useVisitorTelemetry'
 import { computed, onMounted, onUnmounted, ref } from 'vue'
 
 const count = ref<number | null>(null)
@@ -38,7 +24,7 @@ async function copyHint() {
   window.clearTimeout(reset)
   reset = window.setTimeout(() => { feedback.value = '' }, 3500)
 }
-onMounted(async () => { count.value = await recordArrival() })
+onMounted(async () => { count.value = await getVisitCount() })
 onUnmounted(() => window.clearTimeout(reset))
 </script>
 
