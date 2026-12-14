@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { initConsoleBridge } from './composables/useConsoleBridge'
 import { onMounted, onUnmounted, ref } from 'vue'
 import CraftTelemetryHud from '@/components/chrome/CraftTelemetryHud.vue'
 import MusicDeck3D from '@/components/chrome/MusicDeck3D.vue'
@@ -28,6 +29,7 @@ function skipToContent() {
 }
 
 onMounted(() => {
+  initConsoleBridge()
   initMasterTicker()
   initProximityTilt()
 })

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import VisitorSignalStrip from './VisitorSignalStrip.vue'
 import { computed, onMounted, onUnmounted, ref } from 'vue'
 import RippleHeading from '@/components/ui/RippleHeading.vue'
 import { CAT_AVATARS, CONTACT_NOTES, PROFILE } from '@/data/portfolio'
@@ -151,6 +152,7 @@ onUnmounted(() => {
             </a>
           </li>
         </ol>
+        <VisitorSignalStrip />
         <div v-if="!state.isInfiniteEnabled" class="flex justify-end pt-6">
           <button type="button" class="cx-btn tactile" @click="state.scrollToTop()">Return to top ↑</button>
         </div>
