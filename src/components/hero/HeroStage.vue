@@ -3,7 +3,7 @@ import { onMounted, onUnmounted, ref } from 'vue'
 import RippleHeading from '@/components/ui/RippleHeading.vue'
 import { registerTickerCallback, scrollToAct, useContinuumState } from '@/composables/useMasterTicker'
 import { initSectionTransitions } from '@/composables/useSectionTransitions'
-import { PORTRAITS, PROFILE } from '@/data/portfolio'
+import { ACTS, PORTRAITS, PROFILE } from '@/data/portfolio'
 import { vMagnetic } from './magnetic'
 
 const props = withDefaults(defineProps<{ isLoopClone?: boolean }>(), { isLoopClone: false })
@@ -32,6 +32,12 @@ let lensR = 0
 let intro = 0
 let unregister: (() => void) | null = null
 let stopTransitions: (() => void) | null = null
+
+const foley = (detail: 'tick' | 'detent') => window.dispatchEvent(new CustomEvent('continuum:foley', { detail }))
+function go(act: 'work' | 'contact') {
+  foley('detent')
+  scrollToAct(act)
+}
 
 const clamp = (n: number) => Math.max(0, Math.min(1, n))
 const signed = (n: number) => Math.max(-1, Math.min(1, n))
@@ -71,19 +77,17 @@ function frame(_time: number, deltaMs: number) {
   const box = person.getBoundingClientRect()
   const upper = topBar.value!.getBoundingClientRect().top
   const lower = bottomBar.value!.getBoundingClientRect().bottom
-  const shift = e * box.height * 0.10
   const hover = active && lower - upper > 2 && x >= box.left && x <= box.right && y >= upper && y <= lower
   if (hover) {
     const follow = lensR < 0.1 ? 1 : ease
     lensX += (x - box.left - lensX) * follow
-    lensY += (y - box.top - shift - lensY) * follow
+    lensY += (y - box.top - lensY) * follow
   }
   lensR += ((hover ? 150 : 0) - lensR) * ease
   person.style.setProperty('--lens-r', `${lensR.toFixed(2)}px`)
   person.style.setProperty('--lens-x', `${lensX.toFixed(2)}px`)
   person.style.setProperty('--lens-y', `${lensY.toFixed(2)}px`)
   person.style.setProperty('--depth', String(e))
-  person.style.setProperty('--shift', `${shift}px`)
   person.style.setProperty('--bar-strength', String(1 - clamp((e - 0.85) / 0.15)))
   ghost.value.style.setProperty('--stroke', `${24 + e * 12}%`)
   glyphs.forEach((glyph, i) => {
@@ -181,7 +185,7 @@ onUnmounted(() => {
 
       <div ref="copy" class="copy relative mt-auto grid gap-4 px-5 pb-24 pl-10 lg:grid-cols-[minmax(0,26rem)_auto] lg:items-end lg:justify-start lg:gap-12 lg:pl-20">
         <div class="max-lg:pr-16">
-          <p class="font-display text-xl leading-snug text-ink lg:text-2xl">{{ PROFILE.headline }}</p>
+          <p class="font-display text-xl leading-snug text-ink lg:text-2xl">Loud motion. Quiet, selectable text.</p>
           <p class="mt-2 text-sm text-ink">{{ PROFILE.standing }}</p>
           <p class="text-sm text-muted">{{ PROFILE.role }}</p>
         </div>
@@ -192,20 +196,21 @@ onUnmounted(() => {
               v-magnetic
               :type="isLoopClone ? undefined : 'button'"
               :tabindex="isLoopClone ? -1 : undefined"
-              class="cta primary proximity-card"
-              data-proximity
-              @click="scrollToAct('work')"
-            >Explore Work</component>
+              class="cta primary btn-kinetic"
+              @pointerenter="foley('tick')"
+              @click="go('work')"
+            ><span class="btn-slot"><span>Explore Work</span></span><span class="btn-arrow" aria-hidden="true">↗</span></component>
             <component
               :is="isLoopClone ? 'span' : 'button'"
               v-magnetic
               :type="isLoopClone ? undefined : 'button'"
               :tabindex="isLoopClone ? -1 : undefined"
-              class="cta secondary proximity-card"
-              data-proximity
-              @click="scrollToAct('contact')"
-            >Get in Touch</component>
+              class="cta secondary btn-kinetic"
+              @pointerenter="foley('tick')"
+              @click="go('contact')"
+            ><span class="btn-slot"><span>Get in Touch</span></span><span class="btn-arrow" aria-hidden="true">↗</span></component>
           </div>
+          <p class="cue data-text text-muted" aria-hidden="true">↓ Scroll · {{ ACTS.length }} acts</p>
         </div>
       </div>
     </div>
@@ -219,6 +224,7 @@ onUnmounted(() => {
   line-height: 0.94;
   letter-spacing: -0.03em;
   color: var(--ds-text);
+  text-shadow: 0 0 24px var(--ds-surface);
 }
 .name-stack { display: flex; flex-direction: column; align-items: flex-start; width: fit-content; }
 .word { display: inline-block; transform-origin: top left; will-change: transform; }
@@ -271,7 +277,8 @@ onUnmounted(() => {
 .figure {
   --delay: 180ms;
   --hero-open: 0;
-  --inset: calc(50% * (1 - var(--hero-open) * (1 - var(--depth, 0))));
+  /* 42% editorial crop at rest, full body as the hero scrolls */
+  --inset: calc(100% * (1 - var(--hero-open) * (0.42 + 0.58 * var(--depth, 0))));
   right: 2vw;
   bottom: 3dvh;
   height: 76dvh;
@@ -279,16 +286,15 @@ onUnmounted(() => {
   aspect-ratio: 490 / 900;
   transform: translateX(120px);
   transition: transform 800ms var(--enter) var(--delay), opacity 600ms var(--enter) var(--delay),
-    --hero-open 780ms var(--enter) 440ms;
+    --hero-open 780ms var(--enter);
 }
 .ready :is(.ghost, .title, .figure, .copy) { opacity: 1; transform: none; }
 .copy { filter: opacity(var(--copy-opacity, 1)); }
 .ready .figure { --hero-open: 1; }
-.window { position: absolute; inset: 0; clip-path: inset(var(--inset) 0); }
+.window { position: absolute; inset: 0; clip-path: inset(0 0 var(--inset)); }
 .cutout {
   position: absolute; inset: 0; width: 100%; height: 100%;
   object-fit: cover; object-position: top;
-  transform: translateY(var(--shift, 0px));
 }
 .color {
   --lens: radial-gradient(circle var(--lens-r, 0px) at var(--lens-x, 50%) var(--lens-y, 50%), #000 0%, #000 56%, transparent 100%);
@@ -302,12 +308,13 @@ onUnmounted(() => {
   opacity: var(--bar-strength, 1);
   transform: scaleX(calc(0.84 + 0.16 * var(--bar-strength, 1)));
 }
-.bar-top { top: var(--inset); }
+.bar-top { top: 0; }
 .bar-bottom { bottom: var(--inset); }
 .is-clone :is(.ghost, .title, .figure, .copy) { transition: none; }
 @media (prefers-reduced-motion: reduce) {
   .stage :is(.ghost, .title, .figure, .copy) { transition: none; transform: none; opacity: 1; }
-  .figure { --hero-open: 1; }
+  .figure, .ready .figure { --hero-open: 1; --inset: 0%; }
+  .cue { display: none; }
 }
 .glow {
   right: -30vw;
@@ -335,12 +342,25 @@ onUnmounted(() => {
   border-radius: 2px;
   font-size: 0.95rem;
   font-weight: 600;
-  transition: translate 320ms var(--ease-out-quint), scale 160ms var(--ease-out-quint), border-color 180ms var(--ease-out-quint);
+  border: 1px solid var(--ds-border);
 }
-.cta:active { scale: 0.97; }
-.primary { background: var(--ds-accent); color: var(--ds-on-accent); }
+.primary { --btn-fill: var(--ds-text); background: var(--ds-accent); border-color: var(--ds-accent); color: var(--ds-on-accent); }
 .secondary {
   background: color-mix(in srgb, var(--ds-surface) 60%, transparent);
   color: var(--ds-text);
+}
+.secondary:is(:hover, :focus-visible) { color: var(--ds-on-accent); border-color: var(--ds-accent); }
+.cue { opacity: clamp(0, calc(var(--copy-opacity, 1) * 4 - 3), 1); }
+@media (max-width: 47.99rem) {
+  /* portrait starts below the two-line name */
+  .figure { top: 15.5rem; bottom: 3dvh; height: auto; }
+  .copy::before {
+    content: '';
+    position: absolute;
+    inset: -4rem 0 0;
+    z-index: -1;
+    pointer-events: none;
+    background: linear-gradient(to top, var(--ds-surface) 0%, color-mix(in srgb, var(--ds-surface) 92%, transparent) 75%, transparent 100%);
+  }
 }
 </style>
