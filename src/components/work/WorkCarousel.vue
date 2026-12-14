@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
+import { ScrollTrigger } from 'gsap/ScrollTrigger'
 import RippleHeading from '@/components/ui/RippleHeading.vue'
 import { registerTickerCallback, useContinuumState } from '@/composables/useMasterTicker'
 import { ALL_PROJECTS } from '@/data/portfolio'
@@ -19,7 +20,20 @@ const DRAG_SLOP = 6
 
 const state = useContinuumState()
 const narrow = ref(false)
-const mode = computed(() => (state.isReducedMotion ? 'grid' : narrow.value ? 'strip' : 'ribbon'))
+type Mode = 'ribbon' | 'strip' | 'grid'
+const choice = ref<Mode | null>(null)
+const mode = computed<Mode>(() => {
+  if (state.isReducedMotion) return 'grid'
+  const wanted = choice.value ?? 'ribbon'
+  return wanted === 'ribbon' && narrow.value ? 'strip' : wanted
+})
+const modes = computed<[Mode, string][]>(() => {
+  const all: [Mode, string][] = [['ribbon', 'Ribbon'], ['strip', 'Strip'], ['grid', 'Grid']]
+  if (state.isReducedMotion) return []
+  return narrow.value ? all.slice(1) : all
+})
+const pad = (n: number) => String(n).padStart(2, '0')
+const foley = (detail: 'snap' | 'tick') => window.dispatchEvent(new CustomEvent('continuum:foley', { detail }))
 
 const root = ref<HTMLElement | null>(null)
 const viewport = ref<HTMLElement | null>(null)
@@ -36,6 +50,10 @@ let current = 0
 let scrollPos = 0
 let offset = 0
 let drawn = ''
+/** degrees of spring-damped lean, fed by drag, wheel and swipe velocity */
+let bank = 0
+let bankVel = 0
+let lastPos = 0
 let drag: { id: number; x: number; from: number; moved: boolean } | null = null
 let swallowClick = false
 let query: MediaQueryList | null = null
@@ -77,8 +95,26 @@ const rails = computed(() => {
   return w ? { under: line(card * 0.4), over: line(-card * 0.4), mid: line(0) } : null
 })
 
+function lean(position: number, deltaMs: number) {
+  const steps = clamp(deltaMs / (1000 / 60), 0.25, 3)
+  const target = clamp(((position - lastPos) / steps) * -90, -6, 6)
+  lastPos = position
+  for (let left = steps; left > 0; left--) {
+    const h = Math.min(1, left)
+    bankVel = (bankVel + (target - bank) * 0.14 * h) * Math.pow(0.72, h)
+    bank = clamp(bank + bankVel * h, -6, 6)
+  }
+  if (!target && Math.abs(bank) < 0.01 && Math.abs(bankVel) < 0.01) bank = bankVel = 0
+}
+
 function frame(_time: number, deltaMs: number) {
   const el = root.value
+  if (mode.value === 'strip' && strip.value) {
+    // measured in cards, so the lean matches the ribbon's
+    lean(strip.value.scrollLeft / (size.value.card * 1.6 || 1), deltaMs)
+    strip.value.style.setProperty('--bank', `${bank.toFixed(2)}deg`)
+    return
+  }
   if (!el || mode.value !== 'ribbon' || !size.value.w) return
   const r = el.getBoundingClientRect()
   const vh = window.innerHeight
@@ -93,8 +129,9 @@ function frame(_time: number, deltaMs: number) {
   current += (scrollPos + offset - current) * (1 - Math.pow(0.86, deltaMs / (1000 / 60)))
   if (Math.abs(scrollPos + offset - current) < 0.001) current = scrollPos + offset
 
+  lean(current, deltaMs)
   const enter = smooth(1 - r.top / vh)
-  const key = `${current.toFixed(4)}|${enter.toFixed(3)}|${size.value.w}|${size.value.h}`
+  const key = `${bank.toFixed(2)}|${current.toFixed(4)}|${enter.toFixed(3)}|${size.value.w}|${size.value.h}`
   if (key === drawn) return
   drawn = key
 
@@ -102,7 +139,7 @@ function frame(_time: number, deltaMs: number) {
     const d = i - current
     const p = helix(d)
     const opacity = (1 - smooth((Math.abs(d) - 2.1) / 1.1)) * (0.2 + 0.8 * enter)
-    slot.style.transform = `translate(-50%, -50%) translate3d(${p.x.toFixed(1)}px, ${p.y.toFixed(1)}px, ${(p.z - (1 - enter) * 700).toFixed(1)}px) rotateY(${p.ry.toFixed(2)}deg) rotateZ(${p.rz.toFixed(2)}deg)`
+    slot.style.transform = `translate(-50%, -50%) translate3d(${p.x.toFixed(1)}px, ${p.y.toFixed(1)}px, ${(p.z - (1 - enter) * 700).toFixed(1)}px) rotateY(${(p.ry + bank).toFixed(2)}deg) rotateZ(${p.rz.toFixed(2)}deg)`
     slot.style.opacity = opacity.toFixed(3)
     slot.style.pointerEvents = opacity > 0.1 ? 'auto' : 'none'
     slot.style.setProperty('--veil', (0.62 * smooth(p.depth * 1.6)).toFixed(3))
@@ -217,9 +254,60 @@ watch(() => state.selectedProjectSlug, async (slug, previous) => {
   slots.value[index]?.querySelector<HTMLButtonElement>('.cue')?.focus({ preventScroll: true })
 })
 
+watch(front, () => foley('snap'))
+
+/** FLIP: measure, relayout, then glide every card from where it was */
+async function switchMode(next: Mode) {
+  if (next === mode.value) return
+  foley('tick')
+  const keep = front.value
+  const cards = slots.value.map((slot) => slot.firstElementChild as HTMLElement)
+  const before = cards.map((card) => card.getBoundingClientRect())
+  cards.forEach((card) => card.getAnimations().forEach((a) => a.id === 'flip' && a.cancel()))
+
+  choice.value = next
+  await nextTick()
+  const el = root.value
+  if (!el) return
+  // the section changes height, so re-anchor the page on it
+  ScrollTrigger.refresh()
+  const travel = next === 'ribbon' ? el.offsetHeight - window.innerHeight : 0
+  const top = el.getBoundingClientRect().top + window.scrollY + travel * (0.05 + (0.9 * keep) / LAST)
+  window.scrollTo({ top, behavior: 'instant' })
+  front.value = keep
+  const list = strip.value
+  const item = slots.value[keep]
+  if (list) list.scrollLeft = next === 'strip' && item ? item.offsetLeft - (list.clientWidth - item.offsetWidth) / 2 : 0
+  if (next === 'ribbon') {
+    measure()
+    scrollPos = current = lastPos = keep
+    offset = 0
+    drawn = ''
+    frame(0, 1000 / 60)
+  }
+  await nextTick()
+
+  cards.forEach((card, i) => {
+    const from = before[i]
+    const to = card.getBoundingClientRect()
+    if (!from.width || !to.width) return
+    // screen px back into the card's own space, which the helix may have scaled
+    const k = to.width / card.offsetWidth
+    const dx = (from.left + from.width / 2 - to.left - to.width / 2) / k
+    const dy = (from.top + from.height / 2 - to.top - to.height / 2) / k
+    const glide = card.animate(
+      [{ transform: `translate(${dx}px, ${dy}px) scale(${from.width / to.width})` }, { transform: 'translate(0px, 0px) scale(1)' }],
+      { duration: 620, delay: Math.abs(i - keep) * 25, easing: 'cubic-bezier(0.22, 1, 0.36, 1)', fill: 'backwards' },
+    )
+    glide.id = 'flip'
+  })
+}
+
 // the layouts share the DOM, so clear what the ticker wrote
 watch(mode, () => {
   drawn = ''
+  bank = bankVel = 0
+  strip.value?.style.removeProperty('--bank')
   slots.value.forEach((slot) => slot.removeAttribute('style'))
 })
 
@@ -257,6 +345,28 @@ onUnmounted(() => {
     <div class="stage" :class="[mode, { returning: chamberTransition.phase === 'closing' }]">
       <header id="work-title" class="head">
         <RippleHeading text="Work" class="title" />
+        <div class="tools" data-no-blackhole>
+          <div v-if="modes.length" class="chips" role="group" aria-label="Layout">
+            <button v-for="[name, label] in modes" :key="name" type="button" class="chip interactive-chip" :aria-pressed="mode === name" @click="switchMode(name)">{{ label }}</button>
+          </div>
+          <p class="data-text counter">{{ pad(front + 1) }} / {{ pad(COUNT) }}</p>
+          <nav v-if="mode !== 'grid'" class="controls" aria-label="Move through projects">
+            <button type="button" class="chip interactive-chip" data-proximity aria-label="Previous project" @click="goTo(heading() - 1)"><span class="arrow back" aria-hidden="true">←</span> Prev</button>
+            <div class="dots">
+              <button
+                v-for="(p, i) in ALL_PROJECTS"
+                :key="p.slug"
+                type="button"
+                class="chip dot data-text interactive-chip"
+                data-proximity
+                :aria-current="i === front ? 'true' : undefined"
+                :aria-label="`${p.number}: ${p.title}`"
+                @click="goTo(i)"
+              >{{ p.number }}</button>
+            </div>
+            <button type="button" class="chip interactive-chip" data-proximity aria-label="Next project" @click="goTo(heading() + 1)">Next <span class="arrow fwd" aria-hidden="true">→</span></button>
+          </nav>
+        </div>
       </header>
 
       <div class="aperture">
@@ -293,6 +403,7 @@ onUnmounted(() => {
                   </div>
                   <div class="shot">
                     <img :src="`/projects/${p.slug}.webp`" :alt="`${p.title} home page`" width="960" height="600" loading="lazy" decoding="async" draggable="false">
+                    <span class="glare" aria-hidden="true" />
                   </div>
                   <div class="meta">
                     <p class="data-text facts">
@@ -302,7 +413,7 @@ onUnmounted(() => {
                     </p>
                     <h3 class="name">{{ p.title }}</h3>
                     <button type="button" class="cue tactile" :aria-label="`Inspect project ${p.number}: ${p.title}`" aria-haspopup="dialog" @focus="onFocus(i, $event)">
-                      Inspect project <span aria-hidden="true">↗</span>
+                      Inspect project <span class="arrow" aria-hidden="true">↗</span>
                     </button>
                   </div>
                 </article>
@@ -312,22 +423,6 @@ onUnmounted(() => {
         </div>
       </div>
 
-      <nav v-if="mode !== 'grid'" class="controls" aria-label="Move through projects" data-no-blackhole>
-        <button type="button" class="chip interactive-chip" data-proximity aria-label="Previous project" @click="goTo(heading() - 1)">← Prev</button>
-        <div class="dots">
-          <button
-            v-for="(p, i) in ALL_PROJECTS"
-            :key="p.slug"
-            type="button"
-            class="chip dot data-text interactive-chip"
-            data-proximity
-            :aria-current="i === front ? 'true' : undefined"
-            :aria-label="`${p.number}: ${p.title}`"
-            @click="goTo(i)"
-          >{{ p.number }}</button>
-        </div>
-        <button type="button" class="chip interactive-chip" data-proximity aria-label="Next project" @click="goTo(heading() + 1)">Next →</button>
-      </nav>
     </div>
     <ProjectDetailView />
     <WormholePortalCanvas />
@@ -337,18 +432,18 @@ onUnmounted(() => {
 <style src="./work.css"></style>
 <style scoped>
 .stage {
-  --card-w: min(46vw, 680px, max(360px, (100dvh - 23rem) * 1.6));
+  --card-w: min(46vw, 680px, max(360px, (100dvh - 21rem) * 1.6));
   position: sticky;
   top: 0;
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  grid-template-rows: auto minmax(0, 1fr) auto;
+  grid-template-rows: auto minmax(0, 1fr);
   gap: 0.75rem;
   height: 100dvh;
   overflow: clip;
   padding: 5rem 0 1.25rem;
 }
-.head { position: relative; z-index: 1; display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 0.25rem 1.5rem; width: min(100%, 80rem); margin-inline: auto; padding-inline: clamp(1.25rem, 4vw, 3rem); }
+.head { position: relative; z-index: 1; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.25rem 1.5rem; width: min(100%, 80rem); margin-inline: auto; padding-inline: clamp(1.25rem, 4vw, 3rem); }
 .title { margin: 0; font-size: clamp(2.25rem, 4vw, 3.5rem); line-height: 1; letter-spacing: -0.03em; }
 .aperture { position: relative; display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); min-height: 0; }
 .track { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; pointer-events: none; }
@@ -376,17 +471,26 @@ onUnmounted(() => {
 .stage:not(.grid) .card.receded { transform: perspective(1200px) translateZ(-220px) rotateX(6deg) rotateY(-28deg); translate: 5rem 0; scale: 0.92; filter: opacity(0.35); }
 .stage:not(.grid) .card.receded.before { transform: perspective(1200px) translateZ(-220px) rotateX(6deg) rotateY(28deg); translate: -5rem 0; }
 /* held until the reverse tunnel starts to clear */
-.stage.returning:not(.grid) .card { transition-delay: 300ms; }
+.stage.returning:not(.grid) .card { transition-delay: 240ms; }
 .card.lifted { opacity: 0; }
 /* atmospheric depth; --veil is 0 on the front card */
 .card::after { content: ''; position: absolute; inset: 0; background: var(--ds-surface); opacity: var(--veil, 0); pointer-events: none; }
 .card.front { border-color: color-mix(in oklab, var(--ds-accent) 70%, var(--ds-border)); box-shadow: 0 28px 60px -28px rgb(0 0 0 / 0.9); }
-.shot { aspect-ratio: 16 / 10; background: var(--ds-surface-interactive); }
+.shot { position: relative; overflow: hidden; aspect-ratio: 16 / 10; background: var(--ds-surface-interactive); }
+.glare { position: absolute; inset: 0; background: linear-gradient(115deg, transparent 38%, rgb(243 241 236 / 0.16) 50%, transparent 62%); translate: -110% 0; pointer-events: none; }
+.card.front .glare { animation: glare 900ms var(--ease-out-quint); }
+.card:hover .glare { animation: glare-hover 800ms var(--ease-out-quint); }
+@keyframes glare { from { translate: -110% 0; } to { translate: 110% 0; } }
+@keyframes glare-hover { from { translate: -110% 0; } to { translate: 110% 0; } }
+@media (prefers-reduced-motion: reduce) { .card .glare { display: none; } }
+.stage.strip .card:not(.receded) { transform: perspective(1200px) rotateY(var(--bank, 0deg)); }
 .shot img { display: block; width: 100%; height: 100%; object-fit: cover; }
-.card:hover .cue, .cue:focus-visible { background: var(--ds-accent); color: var(--ds-on-accent); }
+.card:hover .cue, .cue:focus-visible { background-size: 100% 100%; border-color: var(--ds-accent); color: var(--ds-on-accent); }
 /* a click on a background card brings it forward; keyboard can still reach its button */
 .ribbon .card:not(.front) .cue { pointer-events: none; }
-.controls { position: relative; z-index: 1; display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 0.5rem 1rem; padding-inline: 1rem; }
+.tools { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 0.5rem 1rem; }
+.counter { margin: 0; color: var(--ds-text-muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.controls { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; }
 .dots { display: flex; gap: 0.35rem; }
 .dot { min-width: 2.5rem; padding-inline: 0.4rem; font-variant-numeric: tabular-nums; }
 .dot[aria-current='true'] { background: var(--ds-accent); border-color: var(--ds-accent); color: var(--ds-on-accent); }
@@ -403,6 +507,8 @@ onUnmounted(() => {
 .stage.strip .slot { flex: none; width: var(--card-w); scroll-snap-align: center; }
 .stage.strip .card, .stage.grid .card { height: 100%; }
 @media (max-width: 767px) {
-  .dots { order: 3; width: 100%; justify-content: center; }
+  .tools { width: 100%; justify-content: space-between; }
+  .controls { width: 100%; justify-content: space-between; }
+  .dots { order: 3; width: 100%; justify-content: space-between; }
 }
 </style>
