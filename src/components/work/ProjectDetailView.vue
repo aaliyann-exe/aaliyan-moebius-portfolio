@@ -120,7 +120,7 @@ async function close() {
     // hides the real card while the portal's copy flies back to it
     flip.originRect = card
     startWarp('exit', current, card)
-    play(space.value, [{ transform: NEAR }, { transform: 'perspective(1400px) translateZ(-260px) rotateX(0deg) scale(0.88)' }], { duration: 240, easing: 'cubic-bezier(0.5, 0, 0.75, 0)' })
+    play(space.value, [{ transform: NEAR }, { transform: 'perspective(1400px) translateZ(-260px) rotateX(0deg) scale(0.88)' }], { duration: 200, easing: 'cubic-bezier(0.5, 0, 0.75, 0)' })
     await play(root, [{ opacity }, { opacity, offset: 0.3 }, { opacity: 0, offset: 0.4 }, { opacity: 0 }], { duration: WARP_MS.exit })
   }
   if (token !== run) return
@@ -157,15 +157,57 @@ function onKey(event: KeyboardEvent) {
   go(event.key === 'ArrowRight' ? 1 : -1)
 }
 
-/** freezes the page behind while the view is open */
+const swallow = (event: Event) => { event.stopPropagation(); event.preventDefault() }
+
+/** a click or Escape during the warp jumps straight to where it was heading */
+function skip(event: Event) {
+  const warp = flip.warp
+  if (!warp || warp.kind === 'jump') return
+  if (event instanceof KeyboardEvent && event.key !== 'Escape') return
+  event.preventDefault()
+  event.stopPropagation()
+  if (event.type === 'pointerdown') {
+    // the click that follows must not land on whatever just appeared
+    window.addEventListener('click', swallow, true)
+    window.addEventListener('pointerup', () => setTimeout(() => window.removeEventListener('click', swallow, true)), { capture: true, once: true })
+  }
+  running.forEach((a) => a.finish())
+  endWarp()
+}
+
+let restore: (() => void) | null = null
+
+const announce = (locked: boolean) => window.dispatchEvent(new CustomEvent('continuum:scroll-lock', { detail: { locked, source: 'chamber' } }))
+
+/** freezes the page behind while the view is open; puts back what it found, so locks nest */
 function lock(on: boolean) {
-  const app = document.getElementById('app')
-  if (app) app.inert = on
-  // the gutter stays, so the card does not shift under the return flight
-  document.documentElement.style.scrollbarGutter = on ? 'stable' : ''
-  document.documentElement.style.overflow = on ? 'hidden' : ''
-  if (on) window.addEventListener('keydown', onKey)
-  else window.removeEventListener('keydown', onKey)
+  if (on === !!restore) return
+  if (on) {
+    const app = document.getElementById('app')
+    const html = document.documentElement.style
+    const before = { inert: app?.inert ?? false, gutter: html.scrollbarGutter, overflow: html.overflow }
+    restore = () => {
+      if (app) app.inert = before.inert
+      html.scrollbarGutter = before.gutter
+      html.overflow = before.overflow
+    }
+    announce(true)
+    if (app) app.inert = true
+    // the gutter stays, so the card does not shift under the return flight
+    html.scrollbarGutter = 'stable'
+    html.overflow = 'hidden'
+    window.addEventListener('keydown', skip, true)
+    window.addEventListener('pointerdown', skip, true)
+    window.addEventListener('keydown', onKey)
+  } else {
+    restore?.()
+    restore = null
+    window.removeEventListener('keydown', skip, true)
+    window.removeEventListener('pointerdown', skip, true)
+    window.removeEventListener('keydown', onKey)
+    // after restoring, so a lock manager can re-apply for any source still holding one
+    announce(false)
+  }
 }
 
 // --- pointer and scroll parallax ---
@@ -272,7 +314,7 @@ onUnmounted(() => {
       </div>
 
       <div class="bar">
-        <button ref="closeButton" type="button" class="chip interactive-chip" data-proximity aria-keyshortcuts="Escape" @click="close">← Back to work <kbd class="data-text" aria-hidden="true">Esc</kbd></button>
+        <button ref="closeButton" type="button" class="chip interactive-chip" data-proximity aria-keyshortcuts="Escape" @click="close"><span class="arrow back" aria-hidden="true">←</span> Back to work <kbd class="data-text" aria-hidden="true">Esc</kbd></button>
         <nav class="index" aria-label="Projects">
           <button
             v-for="p in ALL_PROJECTS"
@@ -285,8 +327,8 @@ onUnmounted(() => {
           >{{ p.number }}<span class="tip" aria-hidden="true">{{ p.title }}</span></button>
         </nav>
         <div class="chips">
-          <button type="button" class="chip interactive-chip" data-proximity :aria-label="`Previous project: ${neighbour(-1).title}`" @click="go(-1)">← Prev</button>
-          <button type="button" class="chip interactive-chip" data-proximity :aria-label="`Next project: ${neighbour(1).title}`" @click="go(1)">Next →</button>
+          <button type="button" class="chip interactive-chip" data-proximity :aria-label="`Previous project: ${neighbour(-1).title}`" @click="go(-1)"><span class="arrow back" aria-hidden="true">←</span> Prev</button>
+          <button type="button" class="chip interactive-chip" data-proximity :aria-label="`Next project: ${neighbour(1).title}`" @click="go(1)">Next <span class="arrow fwd" aria-hidden="true">→</span></button>
         </div>
         <span class="progress" aria-hidden="true" />
       </div>
@@ -462,7 +504,12 @@ kbd { padding: 0 0.35rem; border: 1px solid var(--ds-border); border-bottom-widt
 .work .hero-shot .chrome { height: auto; min-height: 2.5rem; }
 .modes { display: flex; gap: 0.25rem; margin-left: auto; }
 .modes button { min-height: 1.75rem; padding: 0.1rem 0.6rem; border: 1px solid var(--ds-border); border-radius: 2px; background: none; color: var(--ds-text-muted); font: inherit; white-space: nowrap; cursor: pointer; }
-.modes button:hover { border-color: var(--ds-accent); color: var(--ds-text); }
+.modes button {
+  background: linear-gradient(rgb(255 106 69 / 0.22), rgb(255 106 69 / 0.22)) left / 0% 100% no-repeat;
+  transition: background-size 260ms var(--ease-out-expo), border-color 180ms var(--ease-out-quint), color 180ms var(--ease-out-quint), translate 260ms cubic-bezier(0.34, 1.56, 0.64, 1), scale 160ms var(--ease-out-quint);
+}
+.modes button:hover, .modes button:focus-visible { border-color: var(--ds-accent); color: var(--ds-text); background-size: 100% 100%; translate: 0 -1px; }
+.modes button:active { scale: 0.97; }
 .modes button[aria-pressed='true'] { border-color: var(--ds-accent); background: var(--ds-accent); color: var(--ds-on-accent); }
 .port { position: relative; aspect-ratio: 16 / 10; background: var(--ds-surface); }
 .port img { display: block; width: 100%; height: 100%; object-fit: cover; transition: opacity 240ms var(--ease-out-quint); }
@@ -535,7 +582,8 @@ kbd { padding: 0 0.35rem; border: 1px solid var(--ds-border); border-bottom-widt
 .work .tech { transform: perspective(500px) rotateX(var(--tilt-rx, 0deg)) rotateY(var(--tilt-ry, 0deg)) translateZ(var(--tilt-z, 0px)); box-shadow: 0 4px 0 -1px var(--ds-border); }
 .used { display: flex; flex-wrap: wrap; align-items: center; gap: 0.25rem 1rem; min-height: 1.75rem; }
 .here { color: var(--ds-accent); }
-.jump-link { min-height: 1.75rem; padding: 0; border: 0; background: none; color: var(--ds-text); font: inherit; cursor: pointer; }
+.jump-link { min-height: 1.75rem; padding: 0; border: 0; background: linear-gradient(var(--ds-accent), var(--ds-accent)) left bottom / 0% 1px no-repeat; color: var(--ds-text); font: inherit; cursor: pointer; transition: background-size 260ms var(--ease-out-expo), color 180ms var(--ease-out-quint); }
+.jump-link:hover, .jump-link:focus-visible { background-size: 100% 1px; color: var(--ds-accent); }
 
 .console {
   min-width: 0; border-width: 1px; border-style: solid; border-radius: 4px; padding: 0.5rem;
