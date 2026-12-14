@@ -18,6 +18,7 @@ import { nextTick, onMounted, onUnmounted, ref, shallowRef, watch } from 'vue'
 import { startAuthentication, startRegistration, WebAuthnAbortService } from '@simplewebauthn/browser'
 import type { PublicKeyCredentialCreationOptionsJSON, PublicKeyCredentialRequestOptionsJSON } from '@simplewebauthn/browser'
 import AnalyticsCharts, { type Insights } from './AnalyticsCharts.vue'
+import { setCursorSuppressed } from '@/composables/useMasterTicker'
 
 type Challenge = { step:'register', options:PublicKeyCredentialCreationOptionsJSON } | { step:'authenticate', options:PublicKeyCredentialRequestOptionsJSON }
 const emit = defineEmits<{ close:[] }>()
@@ -130,13 +131,14 @@ onMounted(async ()=>{
   previous = document.activeElement instanceof HTMLElement ? document.activeElement : null
   dialog.value?.showModal()
   lock(true)
+  setCursorSuppressed('vault', true)
   try {
     if (unlockedInPage && (await auth()).authenticated) await dashboard()
     else await passkeyStart()
   }
   catch(e) { reset(); report(e) }
 })
-onUnmounted(()=>{ controller.abort(); WebAuthnAbortService.cancelCeremony(); lock(false); previous?.focus({preventScroll:true}) })
+onUnmounted(()=>{ controller.abort(); WebAuthnAbortService.cancelCeremony(); lock(false); setCursorSuppressed('vault', false); previous?.focus({preventScroll:true}) })
 </script>
 <template>
   <Teleport to="body">

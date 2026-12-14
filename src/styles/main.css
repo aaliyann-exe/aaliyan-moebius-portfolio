@@ -247,8 +247,8 @@
 }
 
 /* added by the custom cursor component while it is rendering */
-html.has-custom-cursor,
-html.has-custom-cursor * { cursor: none !important; }
+html.has-custom-cursor:not(:has(dialog:modal)),
+html.has-custom-cursor:not(:has(dialog:modal)) * { cursor: none !important; }
 
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after {
