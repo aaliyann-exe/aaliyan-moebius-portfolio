@@ -88,7 +88,7 @@ function frame(_time: number, deltaMs: number) {
   person.style.setProperty('--lens-x', `${lensX.toFixed(2)}px`)
   person.style.setProperty('--lens-y', `${lensY.toFixed(2)}px`)
   person.style.setProperty('--depth', String(e))
-  person.style.setProperty('--bar-strength', String(1 - clamp((e - 0.85) / 0.15)))
+  person.style.setProperty('--bar-strength', String(1 - clamp((e - 0.78) / 0.22)))
   ghost.value.style.setProperty('--stroke', `${24 + e * 12}%`)
   glyphs.forEach((glyph, i) => {
     proximity[i] += (targets[i].p - proximity[i]) * ease
@@ -277,8 +277,8 @@ onUnmounted(() => {
 .figure {
   --delay: 180ms;
   --hero-open: 0;
-  /* 42% editorial crop at rest, full body as the hero scrolls */
-  --inset: calc(100% * (1 - var(--hero-open) * (0.42 + 0.58 * var(--depth, 0))));
+  /* full body on load, closes into the top bar as the hero scrolls */
+  --inset: calc(100% * (1 - var(--hero-open) * (1 - var(--depth, 0))));
   right: 2vw;
   bottom: 3dvh;
   height: 76dvh;
@@ -291,7 +291,10 @@ onUnmounted(() => {
 .ready :is(.ghost, .title, .figure, .copy) { opacity: 1; transform: none; }
 .copy { filter: opacity(var(--copy-opacity, 1)); }
 .ready .figure { --hero-open: 1; }
-.window { position: absolute; inset: 0; clip-path: inset(0 0 var(--inset)); }
+.window {
+  position: absolute; inset: 0; clip-path: inset(0 0 var(--inset));
+  opacity: calc(1 - var(--depth, 0) * var(--depth, 0) * 0.9);
+}
 .cutout {
   position: absolute; inset: 0; width: 100%; height: 100%;
   object-fit: cover; object-position: top;
