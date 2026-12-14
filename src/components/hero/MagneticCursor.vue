@@ -12,7 +12,7 @@ const orbit = ref<SVGCircleElement | null>(null)
 const accretion = ref<SVGGElement | null>(null)
 const hovering = ref(false)
 
-const active = computed(() => !state.isCoarsePointer && !state.isReducedMotion && state.cursorMode !== 'hidden')
+const active = computed(() => !state.isCoarsePointer && !state.isReducedMotion && state.cursorMode !== 'hidden' && !state.cursorSuppressed)
 const visible = computed(() => active.value && state.pointer.active)
 const mode = computed(() => {
   if (state.particleControls.blackholeActive) return 'hole'

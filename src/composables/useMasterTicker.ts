@@ -68,6 +68,7 @@ export interface ContinuumState {
   pointer: PointerState
   cursorLabel: string
   cursorMode: CursorMode
+  cursorSuppressed: boolean
   setCursor: (mode: CursorMode, label?: string) => void
   particleControls: ParticleControls
   triggerShockwave: (nx?: number, ny?: number, power?: number) => void
@@ -103,6 +104,7 @@ const state: ContinuumState = reactive<ContinuumState>({
   pointer: { x: 0, y: 0, nx: 0, ny: 0, down: false, active: false },
   cursorLabel: '',
   cursorMode: 'default',
+  cursorSuppressed: false,
   setCursor,
   particleControls: {
     vortexStrength: 0,
@@ -143,6 +145,7 @@ let lastY = 0
 /** ref-counted by source, so one overlay closing cannot unlock another */
 const scrollLocks = new Set<string>()
 const inertLocks = new Set<string>()
+const cursorSuppressionLocks = new Set<string>()
 let overflowBefore: string | null = null
 
 function applyScrollLock(): void {
@@ -184,6 +187,12 @@ export function registerTickerCallback(fn: TickerCallback): () => void {
 export function setCursor(mode: CursorMode, label = ''): void {
   state.cursorMode = mode
   state.cursorLabel = label
+}
+
+export function setCursorSuppressed(source: string, suppressed: boolean): void {
+  if (suppressed) cursorSuppressionLocks.add(source)
+  else cursorSuppressionLocks.delete(source)
+  state.cursorSuppressed = cursorSuppressionLocks.size > 0
 }
 
 export function triggerShockwave(nx = state.pointer.nx, ny = state.pointer.ny, power = 1): void {
