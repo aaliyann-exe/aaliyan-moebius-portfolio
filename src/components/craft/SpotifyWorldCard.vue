@@ -32,6 +32,10 @@ const status = computed(() => {
   if (data.value.recentlyPlayed) return 'Last played'
   return hasTrack.value ? 'Paused' : 'Spotify is offline'
 })
+const offline = computed(() => !hasTrack.value)
+function spinDeck(): void {
+  window.dispatchEvent(new CustomEvent('continuum:toggle-deck', { detail: { open: true, play: true } }))
+}
 const ratio = computed(() => {
   const total = data.value?.durationMs
   return total ? Math.min(1, progress.value / total) : 0
@@ -125,7 +129,7 @@ function rest(): void {
   <article
     ref="root"
     class="sp"
-    :class="{ 'sp--live': live }"
+    :class="{ 'sp--live': live, 'sp--off': offline }"
     aria-label="Spotify player"
     @pointermove="tilt"
     @pointerleave="rest"
@@ -137,7 +141,10 @@ function rest(): void {
         <span class="sp-eq" aria-hidden="true"><i /><i /><i /><i /></span>
       </header>
 
-      <div class="sp-track">
+      <p v-if="offline" class="sp-note">Nothing playing right now. The lo-fi deck is always open.</p>
+      <button v-if="offline" type="button" class="sp-btn sp-btn--spin" @click="spinDeck">Spin Lo-Fi Deck</button>
+
+      <div v-if="!offline" class="sp-track">
         <img
           v-if="data?.albumImageUrl"
           class="sp-art"
@@ -171,7 +178,7 @@ function rest(): void {
         <span>{{ clock(data.durationMs) }}</span>
       </div>
 
-      <button v-if="data && !live" type="button" class="sp-btn" :aria-pressed="state.audio.playing" @click="state.audio.togglePlay()">
+      <button v-if="!offline && !live" type="button" class="sp-btn" :aria-pressed="state.audio.playing" @click="state.audio.togglePlay()">
         {{ state.audio.playing ? 'Pause Lo-Fi Deck' : 'Play Lo-Fi Deck' }}
       </button>
     </div>
@@ -223,7 +230,7 @@ function rest(): void {
 .sp:hover .sp-card::before { opacity: 1; }
 .sp-head { display: flex; align-items: center; gap: 0.625rem; min-width: 0; max-width: 100%; box-sizing: border-box; }
 .sp-logo { border-radius: 0.25rem; }
-.sp-status { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 0.875rem; color: var(--ds-text-muted); }
+.sp-status { min-width: 0; font-size: 0.875rem; color: var(--ds-text-muted); }
 .sp-eq { display: flex; align-items: flex-end; gap: 3px; height: 1rem; margin-left: auto; visibility: hidden; }
 .sp-eq i { width: 3px; height: 100%; background: var(--sp-green); transform-origin: bottom; transform: scaleY(0.4); }
 .sp--live .sp-eq { visibility: visible; }
@@ -260,9 +267,6 @@ function rest(): void {
   max-width: 100%;
   min-height: 2.75rem;
   padding: 0.5rem 0.75rem;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
   border: 1px solid var(--ds-text-muted);
   border-radius: 0.375rem;
   background: var(--ds-surface-interactive);
@@ -271,6 +275,13 @@ function rest(): void {
   font-size: 0.95rem;
   cursor: pointer;
 }
+.sp--off .sp-card { gap: 0.625rem; padding: 0.875rem; }
+.sp--off .sp-logo { width: 1.5rem; height: 1.5rem; filter: grayscale(1); opacity: 0.8; }
+.sp--off .sp-status::after { content: ''; display: inline-block; width: 0.375rem; height: 0.375rem; margin-left: 0.5rem; vertical-align: middle; border-radius: 50%; background: color-mix(in srgb, var(--sp-green) 55%, var(--ds-text-muted)); }
+.sp.sp--off:hover .sp-card, .sp.sp--off:focus-within .sp-card { border-color: var(--ds-text-muted); box-shadow: none; }
+.sp-note { margin: 0; font-size: 0.875rem; line-height: 1.45; color: var(--ds-text-muted); text-wrap: pretty; }
+.sp-btn--spin { border-color: var(--ds-accent); background: var(--ds-accent); color: var(--ds-on-accent); font-weight: 600; }
+.sp-btn--spin:active { scale: 0.97; }
 .sp-btn[aria-pressed='true'] { border-color: var(--sp-green); }
 .sp-btn:focus-visible, .sp-link:focus-visible { outline: 2px solid var(--ds-focus); outline-offset: 2px; }
 @media (prefers-reduced-motion: reduce) {

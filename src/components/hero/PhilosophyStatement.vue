@@ -116,7 +116,7 @@ onUnmounted(() => {
 
 <template>
   <section id="philosophy" ref="section" data-act="philosophy" class="relative z-10" style="min-height: 145dvh">
-    <div class="flex min-h-[24dvh] flex-col justify-center gap-2 overflow-clip py-8">
+    <div class="rails flex min-h-[24dvh] flex-col justify-center gap-2 overflow-clip pt-24 pb-8 lg:pt-28">
       <ul class="sr-only">
         <li v-for="term in terms" :key="term">{{ term }}</li>
       </ul>
@@ -160,6 +160,10 @@ onUnmounted(() => {
 </template>
 
 <style scoped>
+.rails {
+  -webkit-mask-image: linear-gradient(90deg, transparent, #000 9%, #000 91%, transparent);
+  mask-image: linear-gradient(90deg, transparent, #000 9%, #000 91%, transparent);
+}
 .marquee {
   display: flex;
   width: max-content;

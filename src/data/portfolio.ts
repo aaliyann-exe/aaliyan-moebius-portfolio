@@ -153,7 +153,7 @@ export const FLAGSHIP_PROJECTS: readonly FlagshipProject[] = [
       'The hard part was not the code. It was deciding what to leave out. A roadmap that lists everything is a search engine with extra steps, and the whole value is in the cutting.',
     ],
     whatIDoDifferently: 'I built the whole path structure before I had written a single step of content, so the shape came from what was easy to model rather than from what a beginner actually needs next. If I started again I would write six real steps first and let the data structure be whatever those six turned out to need.',
-    tech: ['Vue 3', 'Vite', 'Tailwind CSS', 'Vercel'],
+    tech: ['Vue 3', 'HTML', 'CSS', 'JavaScript', 'Vite', 'Tailwind CSS', 'Vercel'],
     links: [
       { label: 'Live site', href: 'https://coding-survival-roadmap.vercel.app' },
       { label: 'Source', href: 'https://github.com/aaliyann-exe/coding-survival-roadmap' },
@@ -172,7 +172,7 @@ export const FLAGSHIP_PROJECTS: readonly FlagshipProject[] = [
       'It is the first thing I built where the person using it was not me. That changed how much of it I was allowed to find obvious, and it is the reason I now write the labels before I write the layout.',
     ],
     whatIDoDifferently: 'The photographs are loaded at full size and then scaled down in CSS, which is fine on my laptop and not fine on a phone with two bars of signal — which is most of the people it is for. I would size them properly before I did anything else to it, and I would have noticed sooner if I had opened it anywhere but at my desk.',
-    tech: ['Vue 3', 'Vite', 'Tailwind CSS', 'Vercel'],
+    tech: ['Vue 3', 'HTML', 'CSS', 'JavaScript', 'Vite', 'Tailwind CSS', 'Vercel'],
     links: [{ label: 'Live site', href: 'https://zeen-crochet.vercel.app' }],
   },
   {
@@ -188,7 +188,7 @@ export const FLAGSHIP_PROJECTS: readonly FlagshipProject[] = [
       'That second rule exists because of a bug. For four phases, fourteen of the fifteen section links on the 3D version moved the page zero pixels, and every test passed. The tests checked that the links existed and pointed at the right place. None of them pressed one.',
     ],
     whatIDoDifferently: "I trusted one browser engine for too long. The 3D stage was blank in WebKit for most of a phase while every check that read the page's structure stayed green, and it was a screenshot that caught it. I would look at the page in a second browser on the first day, before trusting any number about it.",
-    tech: ['Vue 3', 'Three.js', 'Tailwind CSS', 'Playwright', 'Vercel'],
+    tech: ['Vue 3', 'TypeScript', 'HTML', 'CSS', 'Three.js', 'GSAP', 'Tailwind CSS', 'Playwright', 'Python', 'Vercel'],
     links: [],
   },
 ]
@@ -236,7 +236,7 @@ export const CLIENT_PROJECTS: readonly ClientProject[] = [
     role: 'Part of the team at Sideline Technologies',
     blurb: 'The website of an accredited private high school in Ontario: its programs, admissions and community.',
     hisPart: 'I built its home, open house, programs, contact and extracurricular activities pages.',
-    tech: ['Vue', 'Vite'],
+    tech: ['Vue', 'HTML', 'CSS', 'JavaScript', 'Vite'],
     links: [{ label: 'Live site', href: 'https://www.worldlifeedu.ca/' }],
   },
 ]
@@ -279,7 +279,7 @@ export type SkillLevel = 'learning' | 'working in it' | 'comfortable'
 export interface Skill { name: string; level: SkillLevel; note: string }
 
 export const SKILLS: readonly Skill[] = [
-  { name: 'HTML and CSS', level: 'comfortable', note: 'Where I am steadiest. Layout, type, and grids that behave like printed pages.' },
+  { name: 'HTML and CSS', level: 'comfortable', note: 'Where I am steadiest. Layout, type, and grids that hold their shape from a phone to a wide desktop.' },
   { name: 'JavaScript', level: 'working in it', note: 'Fine until it goes asynchronous, at which point I slow down and read it twice.' },
   { name: 'Vue 3', level: 'working in it', note: 'All three of my own projects are built in it. Composition API and script setup throughout.' },
   { name: 'Accessibility', level: 'working in it', note: 'Keyboard order, contrast, semantics. The parts you can actually check.' },

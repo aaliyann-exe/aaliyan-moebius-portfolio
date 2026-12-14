@@ -1,4 +1,4 @@
-﻿<script setup lang="ts">
+<script setup lang="ts">
 import { computed, onMounted, onUnmounted, ref } from 'vue'
 import { registerTickerCallback, useContinuumState } from '@/composables/useMasterTicker'
 
@@ -103,7 +103,9 @@ onUnmounted(finish)
     repeating-linear-gradient(0deg, #ffffff03 0 1px, transparent 1px 6px);
 }
 .slice:nth-child(even) { --direction: 1; }
-.tearing .slice { animation: tear 400ms linear var(--delay) both; }
+@media (prefers-reduced-motion: no-preference) {
+  .tearing .slice { animation: tear 400ms linear var(--delay) both; }
+}
 @keyframes tear {
   0% { transform: none; animation-timing-function: steps(1, end); }
   10% { transform: translate(calc(var(--direction) * 14px), -1px); animation-timing-function: steps(1, end); }

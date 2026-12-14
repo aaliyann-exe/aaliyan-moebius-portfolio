@@ -5,7 +5,7 @@ import { registerTickerCallback, scrollToAct, useContinuumState } from '@/compos
 import { ACTS, CAT_AVATARS, PROFILE, type ActId } from '@/data/portfolio'
 import { vMagnetic } from './magnetic'
 import MusicVisualizer from '@/components/chrome/MusicVisualizer.vue'
-import { readActiveSpectrum } from '@/components/chrome/lofiEngine'
+import { foley, isPlaying, readActiveSpectrum } from '@/components/chrome/lofiEngine'
 
 const links = [
   { label: 'Email', hint: PROFILE.email, href: `mailto:${PROFILE.email}` },
@@ -85,6 +85,23 @@ function jump(id: ActId) {
   pending = window.setTimeout(() => scrollToAct(id), 60)
 }
 
+function detent(event: PointerEvent) {
+  if (event.pointerType === 'mouse') foley('detent')
+}
+
+function toggleDeck(detail: { open?: boolean; play?: boolean } = {}) {
+  window.dispatchEvent(new CustomEvent('continuum:toggle-deck', { detail }))
+}
+
+function quick(action: 'deck' | 'telemetry') {
+  open.value = false
+  // after the dialog has handed focus back
+  pending = window.setTimeout(() => {
+    if (action === 'deck') toggleDeck()
+    else window.dispatchEvent(new CustomEvent('continuum:telemetry-toggle'))
+  }, 60)
+}
+
 onMounted(() => {
   unregister = registerTickerCallback(frame)
   window.addEventListener('keydown', onShortcut)
@@ -130,6 +147,7 @@ onUnmounted(() => {
                 :aria-current="state.activeActIndex === i ? 'location' : undefined"
                 :aria-label="item.label"
                 @click="scrollToAct(item.id)"
+                @pointerenter="detent"
               >
                 <span class="roll" aria-hidden="true">
                   <span>{{ item.label }}</span>
@@ -141,10 +159,21 @@ onUnmounted(() => {
         </nav>
 
         <div class="flex items-center gap-3">
-          <div class="header-wave" aria-hidden="true">
+          <button
+            type="button"
+            class="header-wave tactile"
+            :class="{ 'is-live': isPlaying }"
+            aria-label="Toggle Lo-Fi Deck"
+            :aria-hidden="!isPlaying"
+            :tabindex="isPlaying ? 0 : -1"
+            @click="toggleDeck()"
+          >
             <MusicVisualizer :read-spectrum="readActiveSpectrum" mode="compact" />
-          </div>
-          <DialogTrigger class="trigger tactile" aria-keyshortcuts="Control+K Meta+K">
+          </button>
+          <button type="button" class="audio tactile" aria-label="Open and play Lo-Fi Deck" @click="toggleDeck({ open: true, play: true })">
+            <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M5 11.5V3l9-1.5V10a2.25 2.25 0 1 1-1.5-2.1V4.8L6.5 5.8v5.7A2.25 2.25 0 1 1 5 9.4z" /></svg>
+          </button>
+          <DialogTrigger class="trigger tactile" aria-keyshortcuts="Control+K Meta+K" @pointerenter="detent">
             <span class="lg:hidden">Menu</span>
             <span class="hidden lg:inline">Index</span>
             <kbd class="data-text text-muted hidden lg:inline">{{ shortcut }}</kbd>
@@ -171,6 +200,19 @@ onUnmounted(() => {
               >
                 <span>{{ item.label }}</span>
                 <span class="data-text text-muted">{{ item.roman }}</span>
+              </button>
+            </li>
+          </ul>
+          <ul class="mt-3 border-t border-line pt-3" aria-label="Quick actions">
+            <li>
+              <button type="button" data-row class="row tactile" @click="quick('deck')">
+                <span>Toggle Lo-Fi Deck</span>
+              </button>
+            </li>
+            <li>
+              <button type="button" data-row class="row tactile" aria-keyshortcuts="Shift+D" @click="quick('telemetry')">
+                <span>Toggle Craft Telemetry HUD</span>
+                <kbd class="data-text text-muted">Shift + D</kbd>
               </button>
             </li>
           </ul>
@@ -260,7 +302,7 @@ onUnmounted(() => {
   font-size: 0.85rem;
   white-space: nowrap;
   color: var(--ds-text-muted);
-  transition: color 180ms var(--ease-out-quint), translate 320ms var(--ease-out-quint), scale 160ms var(--ease-out-quint);
+  transition: color 180ms var(--ease-out-quint), translate 320ms var(--ease-out-quint), scale 160ms var(--ease-out-quint), background-position 480ms var(--ease-out-quint);
 }
 .link:hover,
 .link.is-active { color: var(--ds-text); }
@@ -269,11 +311,49 @@ onUnmounted(() => {
 .link:hover .roll > span,
 .link:focus-visible .roll > span { transform: translateY(-100%); }
 
-.header-wave { display: flex; width: 4.5rem; align-items: center; }
-.header-wave :deep(canvas) { height: 1.5rem; }
-@media (min-width: 48rem) {
-  .header-wave { width: 7.5rem; }
+/* fully collapsed while silent, so no idle dashes */
+.header-wave {
+  display: flex;
+  width: 0;
+  min-height: 2.75rem;
+  margin-right: -0.75rem;
+  align-items: center;
+  overflow: hidden;
+  visibility: hidden;
+  opacity: 0;
+  border-radius: 999px;
+  transition:
+    width 520ms cubic-bezier(0.16, 1, 0.3, 1),
+    margin 520ms cubic-bezier(0.16, 1, 0.3, 1),
+    opacity 240ms var(--ease-out-quint),
+    visibility 0s 520ms;
 }
+.header-wave.is-live {
+  width: 4.5rem;
+  margin-right: 0;
+  visibility: visible;
+  opacity: 1;
+  transition-delay: 0s;
+}
+.header-wave :deep(canvas) { width: 4.5rem; height: 1.5rem; flex: none; }
+@media (min-width: 48rem) {
+  .header-wave.is-live,
+  .header-wave :deep(canvas) { width: 7.5rem; }
+}
+.audio {
+  display: grid;
+  width: 2.75rem;
+  height: 2.75rem;
+  flex: none;
+  place-items: center;
+  border: 1px solid var(--ds-text-muted);
+  border-radius: 50%;
+  color: var(--ds-text);
+}
+.audio svg { width: 1rem; height: 1rem; fill: currentcolor; }
+.audio:hover { border-color: var(--ds-accent); color: var(--ds-accent); }
+/* scoped display beats the md:hidden utility */
+@media (min-width: 48rem) { .audio { display: none; } }
 @media (min-width: 64rem) and (max-width: 71.9375rem) {
   .link { padding: 0 0.45rem; }
 }
@@ -292,6 +372,31 @@ onUnmounted(() => {
   color: var(--ds-text);
 }
 .trigger:hover { border-color: var(--ds-accent); }
+
+/* directional sheen */
+.link, .trigger, .row {
+  background-image: linear-gradient(105deg, transparent 38%, color-mix(in srgb, var(--ds-accent) 22%, transparent) 50%, transparent 62%);
+  background-size: 260% 100%;
+  background-position: 100% 0;
+  background-repeat: no-repeat;
+}
+.trigger { transition: background-position 480ms var(--ease-out-quint), border-color 180ms var(--ease-out-quint), translate 180ms var(--ease-out-quint), scale 160ms var(--ease-out-quint); }
+.row { transition: background-position 480ms var(--ease-out-quint), scale 160ms var(--ease-out-quint); }
+.link:hover, .trigger:hover, .row:hover { background-position: 0 0; }
+.trigger:hover { translate: 0 -1px; }
+.link::after {
+  content: '';
+  position: absolute;
+  right: 0.7rem;
+  bottom: 0.45rem;
+  left: 0.7rem;
+  height: 1px;
+  background: var(--ds-accent);
+  scale: 0 1;
+  transform-origin: right;
+  transition: scale 280ms var(--ease-out-quint);
+}
+.link:hover::after, .link:focus-visible::after { scale: 1 1; transform-origin: left; }
 
 .overlay {
   background: color-mix(in srgb, var(--ds-surface) 62%, transparent);

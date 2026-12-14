@@ -27,6 +27,10 @@ function sprite(rgb: string) {
 // Deterministic hash in 0..1, so the nebula is identical on every visit.
 const noise = (n: number) => { const x = Math.sin(n * 127.1) * 43758.5453; return x - Math.floor(x) }
 
+const PROMPT = 'aaliyan@t16:~$ '
+const WRAP = 68
+export type TerminalEffect = 'hire' | 'loop' | null
+
 function heroDisplay() {
   const canvas = document.createElement('canvas')
   canvas.width = 1280
@@ -50,9 +54,8 @@ function heroDisplay() {
   let alive = true
   let lastFrame = -Infinity
   let typed = ''
-  let status = ''
-  let lit = -Infinity
-  let now = 0
+  let log: string[] = []
+  let live = false
   // Visible part of the canvas once the panel covers the viewport.
   const view = { x: 0, y: 0, w: 1280, h: 800 }
   const rootStyle = getComputedStyle(document.documentElement)
@@ -221,22 +224,40 @@ function heroDisplay() {
       })
     }
 
-    // Terminal echo line: quiet until the deck is used.
-    const heat = Math.max(0, 1 - (time - lit) / 2.4)
-    const line = view.y + view.h - 24
-    ctx.fillStyle = `rgba(255,106,69,${0.12 + heat * 0.7})`
-    ctx.fillRect(x, line - 17, Math.min(560, w), 1)
-    ctx.font = '15px ui-monospace, Consolas, monospace'
-    ctx.fillStyle = heat > 0 || typed ? '#e5c07b' : '#9a989e99'
-    const caret = Math.floor(time * 2) % 2 ? '' : '▍'
-    const text = typed ? `> ${typed.slice(-48)}${caret}` : status || `> click the keys ${caret}`
-    ctx.fillText(text, x, line)
+    drawTerminal(time)
     ctx.textBaseline = 'alphabetic'
+  }
+
+  // Mini-OS window, bottom left: scrollback above a live prompt.
+  function drawTerminal(time: number) {
+    const w = Math.min(760, view.w - 80), h = log.length ? 204 : 72
+    const x = view.x + 56, y = view.y + view.h - h - 14
+    ctx.fillStyle = live || typed || log.length ? '#08080a' : '#08080ab8'
+    ctx.fillRect(x, y, w, h)
+    ctx.strokeStyle = live ? '#ff6a45' : '#f3f1ec24'
+    ctx.lineWidth = 1
+    ctx.strokeRect(x + 0.5, y + 0.5, w - 1, h - 1)
+    ctx.font = '17px ui-monospace, "Cascadia Mono", Consolas, monospace'
+    ctx.textBaseline = 'alphabetic'
+    const inner = w - 28
+    const columns = Math.max(8, Math.floor(inner / ctx.measureText('0').width))
+    const rows = log.length ? log : [live ? "KEYBOARD LIVE \u00b7 TYPE 'help'" : "click the deck or just type \u00b7 'help'"]
+    rows.slice(-6).forEach((row, i) => {
+      ctx.fillStyle = row.startsWith(PROMPT) ? '#9a989e' : log.length ? '#f3f1ec' : '#e5c07b'
+      ctx.fillText(row, x + 14, y + (log.length ? 30 : 27) + i * 24, inner)
+    })
+    const line = y + h - (log.length ? 18 : 16)
+    ctx.fillStyle = '#ff6a45'
+    ctx.fillText(PROMPT, x + 14, line)
+    const at = x + 14 + ctx.measureText(PROMPT).width
+    const shown = typed.slice(-Math.max(1, columns - PROMPT.length - 1))
+    ctx.fillStyle = '#f3f1ec'
+    ctx.fillText(shown, at, line)
+    if (Math.floor(time * 2) % 2 === 0) ctx.fillRect(at + ctx.measureText(shown).width + 2, line - 15, 9, 19)
   }
 
   /** `live` is false while the lid is shut: the panel is black, so nothing needs uploading. */
   function tick(time: number, live: boolean) {
-    now = time
     if (!dirty && (!live || (time >= lastFrame && time - lastFrame < 1 / 24))) return
     lastFrame = time
     if (dirty) drawArtwork()
@@ -248,24 +269,60 @@ function heroDisplay() {
     map.needsUpdate = true
   }
 
-  function type(label: string) {
-    status = ''
+  function print(line: string) {
+    // wrap to the terminal width so long answers stay readable
+    let row = ''
+    for (const word of line.split(' ')) {
+      const next = row ? `${row} ${word}` : word
+      if (row && next.length > WRAP) { log.push(row); row = word } else row = next
+    }
+    log.push(row)
+  }
+
+  function run(): TerminalEffect {
+    const said = typed.trim()
+    log.push(`${PROMPT}${typed}`)
+    typed = ''
+    const command = said.toLowerCase()
+    let effect: TerminalEffect = null
+    if (command === 'clear') log = []
+    else if (command === 'help') print('whoami \u00b7 work \u00b7 stack \u00b7 hire \u00b7 clear \u00b7 loop')
+    else if (command === 'whoami') print('Aaliyan Amjad \u2014 Software Engineer @ Sideline Tech \u00b7 BS CS @ Air Univ.')
+    else if (command === 'work') print('Roadmap \u00b7 Zeen Crochet \u00b7 Alluring Rugs \u00b7 Ruggedyann \u00b7 World Life \u00b7 This Site')
+    else if (command === 'stack') print('Vue 3 \u00b7 TypeScript \u00b7 Three.js \u00b7 GLSL \u00b7 GSAP \u00b7 Tailwind v4 \u00b7 Python')
+    else if (command === 'hire') { print(PROFILE.email); effect = 'hire' }
+    else if (command === 'loop') { print('warping to Act I\u2026'); effect = 'loop' }
+    else if (command) print(`cmd not found: ${said} (try 'help')`)
+    log = log.slice(-6)
+    return effect
+  }
+
+  function type(label: string): TerminalEffect {
+    let effect: TerminalEffect = null
     if (label === 'Back') typed = typed.slice(0, -1)
     else if (label === 'Esc') typed = ''
-    else if (label === 'Enter' || label === 'Ent') {
-      const said = typed.trim()
-      status = said ? `> ${said.slice(-32)} · received` : '> ready'
-      typed = ''
-    } else if (label === 'Space') typed += ' '
-    else if (label.length === 1 && !'❖↑↓←→'.includes(label)) typed += label === '’' ? "'" : label.toLowerCase()
-    else status = typed ? '' : `> ${label}`
+    else if (label === 'Enter' || label === 'Ent') effect = run()
+    else if (label === 'Space') { if (typed) typed += ' ' }
+    else if (label.length === 1 && !'\u2756\u2191\u2193\u2190\u2192'.includes(label)) typed += label === '\u2019' ? "'" : label.toLowerCase()
     typed = typed.slice(-64)
-    lit = now
+    lastFrame = -Infinity
+    return effect
+  }
+
+  /** Appends to the last line once the clipboard write settles. */
+  function note(suffix: string) {
+    if (log.length) log[log.length - 1] += ` ${suffix}`
+    lastFrame = -Infinity
+  }
+
+  function focus(on: boolean) {
+    if (live === on) return
+    live = on
     lastFrame = -Infinity
   }
 
   tick(0, true)
-  return { map, tick, type, resize() { dirty = true }, dispose() { alive = false; portrait.onload = null; map.dispose() } }
+  return { map, tick, type, note, focus, get empty() { return !typed }, resize() { dirty = true }, dispose() { alive = false; portrait.onload = null; map.dispose() } }
 }
 
 export class ThinkPadT16Scene {
@@ -284,6 +341,10 @@ export class ThinkPadT16Scene {
   private readonly ray = new Raycaster()
   private readonly ndc = new Vector2()
   private typable = false
+  private opened = 0
+  private readonly tip = new Vector3()
+  /** TrackPoint in canvas px, plus lid travel 0..1; refreshed by render(). */
+  readonly nub = { x: 0, y: 0, visible: false }
 
   constructor(private readonly canvas: HTMLCanvasElement, context: WebGL2RenderingContext) {
     this.renderer = new WebGLRenderer({ canvas, context, alpha: true, antialias: true })
@@ -312,6 +373,11 @@ export class ThinkPadT16Scene {
   /** True while the deck is open enough, and still in frame, to be used. */
   get interactive() { return this.typable }
 
+  /** 0..1 lid travel on the last render. */
+  get openProgress() { return this.opened }
+
+  get promptEmpty() { return this.artwork.empty }
+
   /** Key under the pointer (canvas NDC), or null. */
   pick(x: number, y: number): number | null {
     if (!this.typable) return null
@@ -324,12 +390,25 @@ export class ThinkPadT16Scene {
     return key === null ? '' : this.model.keys.label(key)
   }
 
-  press(key: number): string {
+  press(key: number, hold = false): { label: string, effect: TerminalEffect } {
     const label = this.model.keys.label(key)
-    this.model.keys.press(key)
-    this.artwork.type(label)
-    return label
+    this.model.keys.press(key, hold)
+    return { label, effect: this.artwork.type(label) }
   }
+
+  /** Cap indices for a legend; a legend can appear twice (Shift, digits). */
+  keysFor(legend: string): number[] { return this.model.keys.find(legend) }
+
+  release(key: number) { this.model.keys.release(key) }
+
+  releaseAll() { this.model.keys.releaseAll() }
+
+  focusTerminal(on: boolean) { this.artwork.focus(on) }
+
+  note(suffix: string) { this.artwork.note(suffix) }
+
+  /** `charge` 0..1 lights the TrackPoint as the conduit pulse lands. */
+  ignite(charge: number) { this.model.nubGlow.emissiveIntensity = 0.25 + charge * 2.2 }
 
   render(progress: number, time: number, dt: number, nx: number, ny: number) {
     const opening = smoothstep(progress, 0, 0.32)
@@ -342,6 +421,7 @@ export class ThinkPadT16Scene {
     display.color.setScalar(lerp(0.008, 1, opening))
     backlight.emissiveIntensity = opening * 0.48
     this.artwork.tick(time, opening > 0.02)
+    this.opened = opening
     this.typable = opening > 0.25 && zoom < 0.6
     this.model.keys.update(dt)
 
@@ -363,6 +443,11 @@ export class ThinkPadT16Scene {
     this.front.copy(this.normal).multiplyScalar(fill * 0.998).add(this.center)
     this.camera.position.copy(this.eye).lerp(this.front, zoom)
     this.camera.lookAt(this.target)
+    this.camera.updateMatrixWorld()
+    this.model.tip.getWorldPosition(this.tip).project(this.camera)
+    this.nub.x = (this.tip.x + 1) / 2 * this.canvas.clientWidth
+    this.nub.y = (1 - this.tip.y) / 2 * this.canvas.clientHeight
+    this.nub.visible = this.tip.z > -1 && this.tip.z < 1
     this.renderer.render(this.world, this.camera)
   }
 

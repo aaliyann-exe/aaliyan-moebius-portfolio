@@ -9,7 +9,16 @@ import './craft.css'
 const BEATS = ['Origin', 'Practice', 'Craft'] as const
 const beat = ref(0)
 const all = ref(false)
+const detent = () => window.dispatchEvent(new CustomEvent('continuum:foley', { detail: 'detent' }))
+function toggleAll() {
+  detent()
+  all.value = !all.value
+}
+function onLab(event: MouseEvent) {
+  if ((event.target as Element).closest('button')) detent()
+}
 function showBeat(i: number) {
+  detent()
   beat.value = i
   all.value = false
 }
@@ -36,10 +45,10 @@ function showBeat(i: number) {
         <div class="grid gap-4">
           <div class="flex flex-wrap gap-2" role="group" aria-label="Story">
             <button
-              v-for="(name, i) in BEATS" :key="name" type="button" class="cx-btn interactive-chip tabular-nums"
+              v-for="(name, i) in BEATS" :key="name" type="button" class="cx-btn interactive-chip btn-pill-kinetic tabular-nums"
               :aria-pressed="!all && beat === i" @click="showBeat(i)"
             >0{{ i + 1 }} / {{ name }}</button>
-            <button type="button" class="cx-btn interactive-chip ml-auto" :aria-pressed="all" @click="all = !all">Expand all</button>
+            <button type="button" class="cx-btn interactive-chip btn-pill-kinetic ml-auto" :aria-pressed="all" @click="toggleAll">Expand all</button>
           </div>
           <div class="story" :class="{ 'story--all': all }">
             <p v-for="(paragraph, i) in BIO_PARAGRAPHS" v-show="all || beat === i" :key="i" class="beat">{{ paragraph }}</p>
@@ -51,7 +60,7 @@ function showBeat(i: number) {
 
       <div>
         <RippleHeading tag="h3" text="Engineering principles" class="cx-sub" />
-        <ol class="labs">
+        <ol class="labs" @click="onLab">
           <li v-for="(principle, i) in PRINCIPLES" :key="principle" class="cx-obsidian grid min-w-0 grid-cols-[minmax(0,1fr)] content-between gap-4">
             <p class="m-0 font-display text-lg leading-snug">{{ principle }}</p>
             <PrincipleDemo :index="i" />
@@ -83,7 +92,12 @@ function showBeat(i: number) {
   .dossier { grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); }
 }
 
+.labs :deep(button:hover) { border-color: var(--ds-accent); }
+
 @media (prefers-reduced-motion: no-preference) {
+  .labs :deep(button) { transition: translate 200ms var(--ease-out-expo), scale 140ms var(--ease-out-quint), border-color 160ms; }
+  .labs :deep(button:hover) { translate: 0 -2px; }
+  .labs :deep(button:active) { translate: 0 0; scale: 0.97; }
   .beat { animation: unmask 620ms var(--ease-out-expo); }
   .cat-avatar img { transition: opacity 260ms var(--ease-out-quint), scale 260ms var(--ease-out-quint); }
 }
