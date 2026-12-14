@@ -1,6 +1,6 @@
 import {
   BoxGeometry, CanvasTexture, CircleGeometry, CylinderGeometry, Group,
-  InstancedMesh, Mesh, MeshBasicMaterial, MeshStandardMaterial, Object3D, PlaneGeometry,
+  Color, InstancedMesh, Mesh, MeshBasicMaterial, RingGeometry, MeshStandardMaterial, Object3D, PlaneGeometry,
   AdditiveBlending, BufferGeometry, Float32BufferAttribute, SphereGeometry, SRGBColorSpace,
   TextureLoader, type Material, type Raycaster,
 } from 'three'
@@ -132,10 +132,28 @@ function keyboard(base: Group, trackPoint: Group) {
   const nubIndex = objects.length
   trackPoint.userData = { keyLabel: 'TrackPoint', baseY: 0 }
   objects.push(trackPoint)
-  group.add(caps, legends, glow, trackPoint, ...objects.slice(0, nubIndex))
+  // One additive rim per held key: a vermilion frame that hugs the cap and travels down with it.
+  const rimGeo = new RingGeometry(Math.SQRT1_2 * 0.84, Math.SQRT1_2 * 1.08, 4, 1, Math.PI / 4)
+  rimGeo.rotateX(-Math.PI / 2)
+  const rimMat = new MeshBasicMaterial({ color: 0x000000, transparent: true, depthWrite: false, blending: AdditiveBlending, toneMapped: false })
+  const rims = new InstancedMesh(rimGeo, rimMat, keys.length)
+  const tint = new Color()
+  const accent = new Color(0xff6a45)
+  matrix.scale.set(0, 0, 0)
+  matrix.updateMatrix()
+  for (let i = 0; i < keys.length; i++) {
+    rims.setMatrixAt(i, matrix.matrix)
+    rims.setColorAt(i, tint.setRGB(0, 0, 0))
+  }
+  rimMat.color.set(0xffffff)
+  rims.frustumCulled = false
+  rims.raycast = () => {}
+  group.add(caps, legends, glow, rims, trackPoint, ...objects.slice(0, nubIndex))
   base.add(group, sockets)
 
   const springs = new Map<number, { y: number, v: number }>()
+  const held = new Set<number>()
+  const pulses = new Map<number, number>()
   let hovered: number | null = null
   const placeGlow = () => {
     if (hovered === null) return
@@ -148,6 +166,17 @@ function keyboard(base: Group, trackPoint: Group) {
       glow.position.set(x, 0.243 + drop, z)
       glow.scale.set(w * 0.9, h * 0.86, 1)
     }
+  }
+  const rim = (i: number, y: number, level: number) => {
+    if (i === nubIndex) return
+    const [, x, z, w, h] = keys[i]
+    matrix.position.set(x, 0.247 + y, z)
+    matrix.scale.set(level ? w : 0, 1, level ? h : 0)
+    matrix.updateMatrix()
+    rims.setMatrixAt(i, matrix.matrix)
+    rims.setColorAt(i, tint.copy(accent).multiplyScalar(level))
+    rims.instanceMatrix.needsUpdate = true
+    rims.instanceColor!.needsUpdate = true
   }
   const sink = (i: number, y: number) => {
     const key = objects[i]
@@ -175,18 +204,35 @@ function keyboard(base: Group, trackPoint: Group) {
       glow.visible = i !== null
       placeGlow()
     },
-    press(i: number) { springs.set(i, { y: -0.036, v: 0 }) },
+    /** Indices of every cap carrying this legend (both Shifts, the number row and the pad). */
+    find: (legend: string): number[] =>
+      objects.flatMap((key, i) => key.userData.keyLabel === legend ? [i] : []),
+    /** `hold` keeps the cap down until release(); otherwise it springs straight back. */
+    press(i: number, hold = false) {
+      springs.set(i, { y: -0.036, v: 0 })
+      pulses.set(i, 1)
+      if (hold) held.add(i)
+      sink(i, -0.036)
+      rim(i, -0.036, 1)
+    },
+    release(i: number) { held.delete(i) },
+    releaseAll() { held.clear() },
     update(dtMs: number) {
       if (!springs.size) return
       const step = Math.min(dtMs, 48) / 3000
       for (const [i, s] of springs) {
-        for (let n = 0; n < 3; n++) {
+        const down = held.has(i)
+        for (let n = 0; n < 3 && !down; n++) {
           s.v += (-520 * s.y - 26 * s.v) * step
           s.y += s.v * step
         }
-        const done = Math.abs(s.y) < 0.0004 && Math.abs(s.v) < 0.01
+        // the flash decays to a steady rim while held, to nothing once released
+        const pulse = Math.max(down ? 0.55 : 0, (pulses.get(i) ?? 0) - Math.min(dtMs, 48) / 320)
+        pulses.set(i, pulse)
+        const done = !down && pulse === 0 && Math.abs(s.y) < 0.0004 && Math.abs(s.v) < 0.01
         sink(i, done ? 0 : s.y)
-        if (done) springs.delete(i)
+        rim(i, s.y, done ? 0 : pulse)
+        if (done) { springs.delete(i); pulses.delete(i) }
       }
       placeGlow()
     },
@@ -324,5 +370,13 @@ export function makeThinkPad(screenMap: CanvasTexture) {
   stickers(lid)
   batch(base)
   batch(lid)
-  return { base, lid, screen, display, backlight, keys }
+  // world anchor and emissive for the TrackPoint conduit
+  const tip = new Object3D()
+  tip.position.set(nubX, 0.296, nubZ)
+  base.add(tip)
+  const nubGlow = solid(0xff6a45, 0.5)
+  nubGlow.emissive.set(0xff6a45)
+  nubGlow.emissiveIntensity = 0.25
+  trackPoint.traverse(object => { if (object instanceof Mesh && object.material === accent) object.material = nubGlow })
+  return { base, lid, screen, display, backlight, keys, tip, nubGlow }
 }
