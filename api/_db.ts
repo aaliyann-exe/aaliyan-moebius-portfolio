@@ -61,6 +61,20 @@ export function ensureSchema(sql: Sql) {
   return schema
 }
 
+// Hot routes skip the DDL on cold start: it runs only after a query hits a missing table (42P01)
+// or column (42703, legacy visits table). The failed statement/transaction is atomic, so retrying is safe.
+export async function withSchema<T>(sql: Sql, query: () => PromiseLike<T>): Promise<T> {
+  try {
+    return await query()
+  } catch (error) {
+    const code = (error as { code?: string } | null)?.code
+    if (code !== '42P01' && code !== '42703') throw error
+    schema = undefined // this instance's memoised run predates the failure
+    await ensureSchema(sql)
+    return await query()
+  }
+}
+
 export function getClientIp(request: Request) {
   return request.headers.get('x-forwarded-for')?.split(',')[0].trim() || request.headers.get('x-real-ip')?.trim() || 'unknown'
 }
@@ -81,8 +95,8 @@ export function requestPath(path: unknown) {
   return typeof path === 'string' && path ? path.slice(0, 200) : '/'
 }
 
-export function json(body: unknown, status = 200) {
-  return Response.json(body, { status, headers: { 'Cache-Control': 'no-store' } })
+export function json(body: unknown, status = 200, cacheControl = 'no-store') {
+  return Response.json(body, { status, headers: { 'Cache-Control': cacheControl } })
 }
 
 type InsightsOptions = { limit?: number, includeOwnerLogs?: boolean, excludeOwner?: boolean, range?: '24h' | '7d' | '30d' | 'all' }
