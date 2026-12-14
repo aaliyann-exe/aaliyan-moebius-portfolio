@@ -13,9 +13,12 @@ let untick: (() => void) | undefined
 let observer: ResizeObserver | undefined
 
 const portalStart = shallowRef(0.9)
+const ACT_STRENGTH = [1, 0.32, 0.78, 0.34, 0.88, 0.32, 0.36]
+/** false while the canvas has no layout box */
+let sized = true
 const strength = computed(() => {
   if (state.scrollProgress >= portalStart.value) return 1
-  return [1, 0.32, 0.78, 0.34, 0.88, 0.32, 0.36][state.activeActIndex] ?? 0.4
+  return ACT_STRENGTH[state.activeActIndex] ?? 0.4
 })
 
 function setAvailable(active: boolean) {
@@ -39,6 +42,7 @@ function onRestored() {
 }
 
 function resize() {
+  sized = !!surface && surface.clientWidth > 0 && surface.clientHeight > 0
   if (visible.value) engine.value?.resize()
   const portal = document.querySelector('[data-thinkpad-loop]')
   if (!engine.value || !portal) return
@@ -77,7 +81,7 @@ onMounted(() => {
   observer.observe(document.body)
   window.addEventListener('resize', resize, { passive: true })
   untick = registerTickerCallback((_, deltaMs) => {
-    if (visible.value) engine.value?.tick(state, deltaMs)
+    if (visible.value && sized && !document.hidden) engine.value?.tick(state, deltaMs)
   })
 })
 

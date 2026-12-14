@@ -2,7 +2,7 @@
 import { computed, markRaw, nextTick, onMounted, onUnmounted, reactive, ref, shallowRef, watch } from 'vue'
 import RippleHeading from '@/components/ui/RippleHeading.vue'
 import { registerTickerCallback, useContinuumState } from '@/composables/useMasterTicker'
-import { MusicDeckScene } from '@/webgl/MusicDeckScene'
+import type { MusicDeckScene } from '@/webgl/MusicDeckScene'
 import { createLofiPlayer, foley, setSfxEnabled, sfxEnabled, TRACKS, type Track } from './lofiEngine'
 import MusicVisualizer from './MusicVisualizer.vue'
 
@@ -60,15 +60,27 @@ function syncDisc() {
   else scene.value?.loadDisc(item.index, item.title, item.accentHex, item.labelRingHex)
 }
 
-function mountScene() {
+/** invalidates a chunk load that was overtaken by a close or reopen */
+let generation = 0
+let stageVisible = true
+
+async function mountScene() {
   if (!canvas.value || !stage.value || scene.value) return
+  const ticket = ++generation
   try {
+    const { MusicDeckScene } = await import('@/webgl/MusicDeckScene')
+    if (ticket !== generation || !open.value || !canvas.value || !stage.value || scene.value) return
     const next = markRaw(new MusicDeckScene(canvas.value))
     next.setReducedMotion(state.isReducedMotion)
     next.setPlaying(audio.playing)
+    next.setDropHover(dropHover.value)
     scene.value = next
     syncDisc()
-    observer = new ResizeObserver(() => scene.value?.resize())
+    stageVisible = true
+    observer = new ResizeObserver(([entry]) => {
+      stageVisible = entry.contentRect.width > 0 && entry.contentRect.height > 0
+      if (stageVisible) scene.value?.resize()
+    })
     observer.observe(stage.value)
   } catch {
     webgl.value = false
@@ -76,6 +88,7 @@ function mountScene() {
 }
 
 function disposeScene() {
+  generation++
   observer?.disconnect()
   observer = null
   scene.value?.dispose()
@@ -94,7 +107,7 @@ async function toggleOpen(value: boolean) {
   foley(value ? 'whoosh' : 'snap')
   await nextTick()
   if (value) {
-    mountScene()
+    void mountScene()
     collapser.value?.focus({ preventScroll: true })
   } else {
     // the pill is display:none on small screens
@@ -276,7 +289,8 @@ onMounted(() => {
   })
   stopTicker = registerTickerCallback((time, deltaMs) => {
     const deck = scene.value
-    if (!deck) return
+    // collapsed decks have no scene; an exiting one keeps spinning until it has faded
+    if (!deck || !stageVisible || document.hidden) return
     deck.setReducedMotion(state.isReducedMotion)
     deck.setAudioEnergy(player?.getEnergy() ?? 0)
     deck.setPointer(state.pointer.nx, state.pointer.ny)
