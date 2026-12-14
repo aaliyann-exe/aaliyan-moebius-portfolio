@@ -6,7 +6,7 @@ import { registerTickerCallback, useContinuumState } from '@/composables/useMast
 import WorldEmblem from './WorldEmblem.vue'
 import VoxelEasterEgg from './VoxelEasterEgg.vue'
 import SpotifyWorldCard from './SpotifyWorldCard.vue'
-import { PersonalWorldsScene } from '@/webgl/worlds/PersonalWorldsScene'
+import type { PersonalWorldsScene } from '@/webgl/worlds/PersonalWorldsScene'
 import type { World3DId } from '@/webgl/worlds/types'
 import './craft.css'
 
@@ -47,6 +47,8 @@ const medallion = ref<HTMLElement | null>(null)
 const card = ref<HTMLElement | null>(null)
 const webglCanvas = ref<HTMLCanvasElement | null>(null)
 const scene = shallowRef<PersonalWorldsScene | null>(null)
+/** bumped on release: a force-lost context cannot be reused, so the canvas is replaced */
+const canvasKey = ref(0)
 const selected = ref<WorldId | null>(null)
 const hovered = ref<WorldId | null>(null)
 const gameOpen = ref(false)
@@ -150,6 +152,9 @@ function onExplode() {
 
 function poke(id: World3DId) {
   if (id !== 'coffee') scene.value?.triggerClick(id)
+  // the two toys that keep their state, remembered across a scene release
+  if (scene.value && id === 'anime') machinePlush = !machinePlush
+  if (scene.value && id === 'blender') donutBites = (donutBites + 1) % 4
   if (id !== GAME_ID) void pick(id)
   // without WebGL there is no block to blow up
   else if (!scene.value) gameOpen.value = true
@@ -189,7 +194,7 @@ const DRAG_THRESHOLD = 6
 /** elliptical polar coords: radius is a fraction of the stage half-extents, so it survives resizes */
 const orbits = new Map<WorldId, { radius: number; angle: number }>()
 let narrow: boolean | null = null
-let drag: { id: WorldId; pointerId: number; target: Element; px: number; py: number; x: number; y: number; moved: boolean } | null = null
+let drag: { id: WorldId; pointerId: number; target: Element; px: number; py: number; x: number; y: number; moved: boolean; dx: number; dy: number; dirty: boolean } | null = null
 let suppressClick = false
 
 const axes = () => ({ ax: width / 2 || 1, ay: Math.min(centre.y, height - centre.y) || 1 })
@@ -258,8 +263,8 @@ function onSlotDown(id: WorldId, event: PointerEvent) {
   const target = event.target as Element
   const slot = slots.find((s) => s.id === id)
   if (drag || !slot || event.button !== 0 || target.closest('.slot--music .name--button, a, .sp-btn')) return
-  drag = { id, pointerId: event.pointerId, target, px: event.clientX, py: event.clientY, x: slot.lx, y: slot.ly, moved: false }
-  window.addEventListener('pointermove', onDragMove)
+  drag = { id, pointerId: event.pointerId, target, px: event.clientX, py: event.clientY, x: slot.lx, y: slot.ly, moved: false, dx: 0, dy: 0, dirty: false }
+  window.addEventListener('pointermove', onDragMove, { passive: true })
   window.addEventListener('pointerup', onDragEnd)
   window.addEventListener('pointercancel', onDragEnd)
 }
@@ -276,7 +281,18 @@ function onDragMove(event: PointerEvent) {
     drag.target.setPointerCapture(event.pointerId)
     slot.el.classList.add('is-dragging')
   }
-  Object.assign(slot, contain(slot, drag.x + dx, drag.y + dy))
+  drag.dx = dx
+  drag.dy = dy
+  drag.dirty = true
+}
+
+/** applies the latest pointer position once per frame */
+function flushDrag() {
+  if (!drag?.dirty) return
+  drag.dirty = false
+  const slot = slots.find((s) => s.id === drag!.id)
+  if (!slot) return
+  Object.assign(slot, contain(slot, drag.x + drag.dx, drag.y + drag.dy))
   place(lastTime, 0)
   if (selected.value === slot.id) placeCard()
   if (state.isReducedMotion) { shape(0); draw(0, 0) }
@@ -291,6 +307,7 @@ function stopDragListeners() {
 function onDragEnd(event: PointerEvent) {
   if (!drag || event.pointerId !== drag.pointerId) return
   const { id, moved } = drag
+  flushDrag()
   drag = null
   stopDragListeners()
   if (isToy(id)) hold(id, false)
@@ -343,9 +360,9 @@ let width = 0
 let height = 0
 let centre = { x: 0, y: 0, r: 100 }
 let lastPointer: { x: number; y: number } | null = null
-let visible = false
+/** within the observer margin; the scene only exists while this holds */
+let near = false
 let unregister: (() => void) | null = null
-let observer: IntersectionObserver | null = null
 let resizer: ResizeObserver | null = null
 
 /** layout reads happen here, never per frame */
@@ -528,7 +545,11 @@ function draw(time: number, dt: number) {
 
 function frame(time: number, deltaMs: number) {
   const el = canvas.value
-  if (!visible || gameOpen.value) return
+  if (!near || gameOpen.value || !root.value) return
+  // exact viewport test: the observer margin is much wider than the screen
+  const box = root.value.getBoundingClientRect()
+  if (box.bottom <= 0 || box.top >= window.innerHeight) return
+  flushDrag()
   // toys keep rendering under reduced motion so poking them still responds
   lastTime = time
   place(time, Math.min(deltaMs, 100) / 1000)
@@ -580,25 +601,63 @@ function onContextLost() {
   scene.value = null
 }
 
-function createScene() {
-  const el = webglCanvas.value
-  if (!el) return
+const RELEASE_DELAY_MS = 2000
+let releaseTimer: number | undefined
+let sceneLoading = false
+let sceneFailed = false
+let canvasUsed = false
+let unmounted = false
+let machinePlush = false
+let donutBites = 0
+
+async function createScene() {
+  if (scene.value || sceneLoading || sceneFailed) return
+  sceneLoading = true
   try {
+    const { PersonalWorldsScene } = await import('@/webgl/worlds/PersonalWorldsScene')
+    const el = webglCanvas.value
+    if (unmounted || !near || !el) return
     const lite = window.matchMedia('(pointer: coarse)').matches
     el.addEventListener('webglcontextlost', onContextLost, { once: true })
-    scene.value = markRaw(new PersonalWorldsScene(el, onExplode, lite))
+    canvasUsed = true
+    const next = markRaw(new PersonalWorldsScene(el, onExplode, lite))
+    scene.value = next
     measure()
+    restoreToys(next)
   } catch (error) {
+    sceneFailed = true
     console.warn('3D toys unavailable, showing stickers', error)
+  } finally {
+    sceneLoading = false
   }
 }
 
+/** replays kept toy state with motion reduced, so it lands settled instead of animating */
+function restoreToys(next: PersonalWorldsScene) {
+  if (!machinePlush && !donutBites) return
+  next.render(lastTime, 0, true)
+  if (machinePlush) next.triggerClick('anime')
+  for (let i = 0; i < donutBites; i++) next.triggerClick('blender')
+  next.render(lastTime, 0, true)
+}
+
+function releaseScene() {
+  if (!canvasUsed) return
+  canvasUsed = false
+  // dispose() forces a context loss; the listener must not outlive this scene
+  webglCanvas.value?.removeEventListener('webglcontextlost', onContextLost)
+  scene.value?.dispose()
+  scene.value = null
+  canvasKey.value++
+}
+
 onMounted(() => {
-  sceneObserver = new IntersectionObserver(([entry]) => {
-    if (!entry.isIntersecting) return
-    sceneObserver?.disconnect()
-    createScene()
-  }, { rootMargin: '320px' })
+  sceneObserver = new IntersectionObserver((entries) => {
+    near = entries[entries.length - 1].isIntersecting
+    window.clearTimeout(releaseTimer)
+    if (near) void createScene()
+    else releaseTimer = window.setTimeout(releaseScene, RELEASE_DELAY_MS)
+  }, { rootMargin: `${Math.max(320, Math.round(window.innerHeight * 1.5))}px 0px` })
   if (root.value) sceneObserver.observe(root.value)
   refresh()
   resizer = new ResizeObserver(refresh)
@@ -606,15 +665,14 @@ onMounted(() => {
   // the player grows when track data arrives
   const player = stage.value?.querySelector('.slot--music')
   if (player) resizer.observe(player)
-  observer = new IntersectionObserver(([e]) => { visible = e.isIntersecting })
-  if (root.value) observer.observe(root.value)
   unregister = registerTickerCallback(frame)
   document.addEventListener('pointerdown', onOutside)
 })
 
 onUnmounted(() => {
+  unmounted = true
   unregister?.()
-  observer?.disconnect()
+  window.clearTimeout(releaseTimer)
   resizer?.disconnect()
   document.removeEventListener('pointerdown', onOutside)
   window.clearTimeout(boomTimer)
@@ -636,7 +694,7 @@ onUnmounted(() => {
 
     <div ref="stage" class="stage" data-no-blackhole>
       <canvas ref="canvas" class="field" aria-hidden="true" />
-      <canvas ref="webglCanvas" class="worlds-3d" aria-hidden="true" />
+      <canvas :key="canvasKey" ref="webglCanvas" class="worlds-3d" aria-hidden="true" />
 
       <figure ref="medallion" class="medallion" @pointermove="tilt" @pointerleave="untilt">
         <span class="pulse" aria-hidden="true" /><span class="pulse pulse--late" aria-hidden="true" />

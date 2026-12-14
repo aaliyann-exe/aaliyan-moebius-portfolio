@@ -38,7 +38,13 @@ function place() {
 }
 watch(() => state.activeActIndex, () => { void nextTick(place) })
 
+let seenY = -1
+let seenProgress = -1
+
 function frame() {
+  if (state.rawScrollY === seenY && state.scrollProgress === seenProgress) return
+  seenY = state.rawScrollY
+  seenProgress = state.scrollProgress
   condensed.value = state.rawScrollY > 48
   ring.value?.setAttribute('stroke-dashoffset', (1 - state.scrollProgress).toFixed(4))
 }

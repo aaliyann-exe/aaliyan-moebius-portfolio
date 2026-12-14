@@ -230,7 +230,9 @@ function rampHold(deltaMs: number): void {
   const controls = state.particleControls
   controls.blackholeActive = true
   controls.blackholeStrength = Math.min(1, (held - HOLD_DELAY_MS) / HOLD_RAMP_MS)
-  controls.blackholeOrigin = { x: state.pointer.nx, y: state.pointer.ny }
+  // written every held frame, so mutate instead of allocating
+  controls.blackholeOrigin.x = state.pointer.nx
+  controls.blackholeOrigin.y = state.pointer.ny
 }
 
 /** Re-reads loop length and act offsets. */
@@ -274,6 +276,7 @@ function readScroll(deltaMs: number): void {
 }
 
 function tick(time: number, deltaMs: number): void {
+  if (document.hidden) return
   deltaMs = Math.min(deltaMs, MAX_DELTA_MS)
   lenis?.raf(time * 1000)
   readScroll(deltaMs)
