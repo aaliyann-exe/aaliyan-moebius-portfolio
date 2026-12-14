@@ -8,13 +8,18 @@ const state = useContinuumState()
 
 <template>
   <!-- pointer shortcut only; the navigation bar is the accessible route -->
-  <div class="pointer-events-none fixed inset-y-0 left-2.5 z-20 w-px md:left-5 lg:left-8" aria-hidden="true">
+  <!-- small screens get a top hairline so the rail never crosses body text -->
+  <div class="pointer-events-none fixed inset-x-0 top-0 z-50 h-0.5 md:hidden" aria-hidden="true">
+    <div class="bar h-full" :style="{ transform: `scaleX(${state.scrollProgress})` }" />
+  </div>
+  <div class="pointer-events-none fixed inset-y-0 left-5 z-20 hidden w-px md:block lg:left-8" aria-hidden="true">
     <div class="absolute inset-0 bg-line" />
     <div class="trail absolute inset-0" :style="{ transform: `scaleY(${state.scrollProgress})` }" />
     <div class="absolute inset-0" :style="{ transform: `translateY(${state.scrollProgress * 100}%)` }">
       <span class="pulse" />
       <span class="head" />
     </div>
+    <span class="converge" :class="{ 'is-on': state.scrollProgress > 0.88 }"><i /><i /></span>
     <button
       v-for="(act, i) in ACTS"
       :key="act.id"
@@ -34,6 +39,33 @@ const state = useContinuumState()
 </template>
 
 <style scoped>
+.bar { background: var(--ds-accent); transform-origin: left; }
+
+/* rings collapse into the foot of the rail, toward the singularity */
+.converge { position: absolute; bottom: 14px; left: 0.5px; opacity: 0; transition: opacity 400ms var(--ease-out-quint); }
+.converge.is-on { opacity: 1; }
+.converge i {
+  position: absolute;
+  top: -9px;
+  left: -9px;
+  width: 18px;
+  height: 18px;
+  border: 1px solid var(--ds-accent);
+  border-radius: 50%;
+  scale: 0.45;
+  box-shadow: 0 0 10px color-mix(in srgb, var(--ds-accent) 55%, transparent);
+}
+.converge.is-on i { animation: converge 1.6s cubic-bezier(0.16, 1, 0.3, 1) infinite; }
+.converge.is-on i + i { animation-delay: 0.8s; }
+@keyframes converge {
+  from { scale: 1.3; opacity: 0; }
+  40% { opacity: 1; }
+  to { scale: 0.15; opacity: 0; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .converge.is-on i { animation: none; }
+}
+
 .trail { background: color-mix(in srgb, var(--ds-accent) 45%, transparent); transform-origin: top; }
 
 .stop {

@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { onMounted, onUnmounted, ref } from 'vue'
-import LofiDeck3D from '@/components/chrome/LofiDeck3D.vue'
+import CraftTelemetryHud from '@/components/chrome/CraftTelemetryHud.vue'
+import MusicDeck3D from '@/components/chrome/MusicDeck3D.vue'
 import AboutAndTrajectory from '@/components/craft/AboutAndTrajectory.vue'
 import EmployerContactPortal from '@/components/craft/EmployerContactPortal.vue'
 import PersonalWorlds from '@/components/craft/PersonalWorlds.vue'
@@ -44,7 +45,8 @@ onUnmounted(() => {
   <NavigationBar />
   <LoopProgressRing />
   <MagneticCursor />
-  <LofiDeck3D />
+  <MusicDeck3D />
+  <CraftTelemetryHud />
   <main id="main-content" ref="main" tabindex="-1" class="relative z-10">
     <HeroStage />
     <PhilosophyStatement />

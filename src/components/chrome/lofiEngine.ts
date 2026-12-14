@@ -1,5 +1,8 @@
 /** Music Deck playback: a dropped file, else /audio/lofi.mp3 when present, else a small Web Audio generator. */
 
+import { computed, ref } from 'vue'
+import { useContinuumState } from '@/composables/useMasterTicker'
+
 const FILE_URL = '/audio/lofi.mp3'
 const LOOKAHEAD_S = 1.4
 const TIMER_MS = 120
@@ -9,6 +12,85 @@ let activeSpectrum: ((out: Uint8Array) => boolean) | null = null
 
 export function readActiveSpectrum(target: Uint8Array): boolean {
   return activeSpectrum ? activeSpectrum(target) : false
+}
+
+/** single source of truth for every play indicator */
+export const isPlaying = computed(() => useContinuumState().audio.playing)
+
+/* Micro-Foley UI bus: silent until a user gesture enables it */
+export type FoleyKind = 'tick' | 'snap' | 'detent' | 'chime' | 'whoosh' | 'key'
+
+/** [wave | noise, start Hz, end Hz, seconds, peak gain] */
+const FOLEY: Record<FoleyKind, [OscillatorType | 'noise', number, number, number, number]> = {
+  tick: ['square', 2600, 2000, 0.012, 0.04],
+  snap: ['noise', 3200, 1400, 0.022, 0.08],
+  detent: ['triangle', 900, 520, 0.02, 0.05],
+  chime: ['sine', 1318, 1760, 0.044, 0.06],
+  whoosh: ['noise', 400, 2400, 0.044, 0.07],
+  key: ['noise', 1800, 900, 0.018, 0.06],
+}
+
+export const sfxEnabled = ref(false)
+let foleyCtx: AudioContext | null = null
+let foleyNoise: AudioBuffer | null = null
+let foleyLast = 0
+
+/** call from a click or key press so the context is allowed to start */
+export function setSfxEnabled(on: boolean) {
+  sfxEnabled.value = on
+  if (!on) return
+  foleyCtx ??= new AudioContext()
+  if (foleyCtx.state === 'suspended') void foleyCtx.resume().catch(() => {})
+}
+
+export function foley(kind: FoleyKind) {
+  window.dispatchEvent(new CustomEvent<FoleyKind>('continuum:foley', { detail: kind }))
+}
+
+function playFoley(event: Event) {
+  const spec = FOLEY[(event as CustomEvent<FoleyKind>).detail]
+  const ctx = foleyCtx
+  if (!spec || !sfxEnabled.value || !ctx || ctx.state !== 'running' || document.hidden) return
+  const at = ctx.currentTime
+  if (at - foleyLast < 0.035) return
+  foleyLast = at
+  const [type, from, to, length, peak] = spec
+  const gain = ctx.createGain()
+  gain.gain.setValueAtTime(0.0001, at)
+  gain.gain.exponentialRampToValueAtTime(peak, at + 0.003)
+  gain.gain.exponentialRampToValueAtTime(0.0001, at + length)
+  gain.connect(ctx.destination)
+  let source: AudioScheduledSourceNode
+  if (type === 'noise') {
+    if (!foleyNoise) {
+      foleyNoise = ctx.createBuffer(1, Math.floor(ctx.sampleRate * 0.1), ctx.sampleRate)
+      const data = foleyNoise.getChannelData(0)
+      for (let i = 0; i < data.length; i++) data[i] = Math.random() * 2 - 1
+    }
+    const node = ctx.createBufferSource()
+    const filter = ctx.createBiquadFilter()
+    node.buffer = foleyNoise
+    filter.type = 'bandpass'
+    filter.frequency.setValueAtTime(from, at)
+    filter.frequency.exponentialRampToValueAtTime(to, at + length)
+    node.connect(filter).connect(gain)
+    source = node
+  } else {
+    const node = ctx.createOscillator()
+    node.type = type
+    node.frequency.setValueAtTime(from, at)
+    node.frequency.exponentialRampToValueAtTime(to, at + length)
+    node.connect(gain)
+    source = node
+  }
+  source.onended = () => gain.disconnect()
+  source.start(at)
+  source.stop(at + length)
+}
+
+if (typeof window !== 'undefined') {
+  window.addEventListener('continuum:foley', playFoley)
+  import.meta.hot?.dispose(() => window.removeEventListener('continuum:foley', playFoley))
 }
 
 interface Mood {

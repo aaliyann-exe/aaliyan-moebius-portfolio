@@ -20,7 +20,7 @@ function advance() {
 </script>
 
 <template>
-  <div class="dock fixed right-4 bottom-4 z-40 flex flex-col items-end max-sm:hidden" data-no-blackhole>
+  <div class="dock fixed right-3 bottom-3 z-40 flex flex-col items-end max-md:hidden" :class="{ 'is-quiet': state.activeActIndex === 0 }" data-no-blackhole>
     <ul class="menu">
       <li v-for="(item, i) in ACTS" :key="item.id">
         <button
@@ -41,17 +41,16 @@ function advance() {
     </ul>
     <button
       type="button"
-      class="dial proximity-card flex items-center gap-3 p-1.5"
+      class="dial proximity-card flex items-center p-1"
       data-proximity
-      data-tilt="10"
       :aria-label="label"
       @click="advance"
     >
-      <span class="pl-2 text-right leading-tight">
+      <span class="caption text-right leading-tight">
         <span class="data-text block text-muted">{{ act?.roman }}</span>
         <RippleHeading tag="span" :text="act?.label ?? ''" :radius="80" class="block text-sm text-ink" />
       </span>
-      <span class="relative grid size-14 place-items-center">
+      <span class="relative grid size-12 place-items-center">
         <svg class="absolute inset-0 size-full -rotate-90 overflow-visible" viewBox="0 0 56 56" aria-hidden="true">
           <circle cx="28" cy="28" r="23" fill="none" stroke="var(--ds-border)" stroke-width="1.5" />
           <circle
@@ -79,6 +78,14 @@ function advance() {
   background: color-mix(in srgb, var(--ds-surface) 92%, transparent);
   border-radius: 2px;
 }
+.dial {
+  transition: translate 180ms var(--ease-out-quint), scale 160ms var(--ease-out-quint), border-color 180ms var(--ease-out-quint);
+}
+.dial:hover { translate: 0 -2px; border-color: var(--ds-accent); }
+.dial:active { scale: 0.97; }
+.caption { padding-inline: 0.5rem 0.75rem; }
+/* on the hero only the ring shows, clear of the aperture bar */
+.is-quiet:not(:hover, :focus-within) .caption { display: none; }
 .menu {
   position: relative;
   width: 11rem;
