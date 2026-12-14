@@ -1,7 +1,9 @@
 import {
   DirectionalLight,
   HemisphereLight,
+  Light,
   MathUtils,
+  type Object3D,
   PerspectiveCamera,
   Scene,
   WebGLRenderer,
@@ -28,31 +30,41 @@ const FIT: Record<World3DId, { extent: number; y: number }> = {
 
 interface Entry {
   model: WorldModelController
-  /** one scene per model: the donut ships its own lights, which must not leak onto the others */
+  /** one scene per model, each with its own copy of the rig */
   scene: Scene
   camera: PerspectiveCamera
   rect: { cx: number; cy: number; size: number }
   state: WorldModelFrameState
 }
 
+/** Dark Continuum rig: warm gold key, vermilion back rim, cool obsidian fill */
 function studio(scene: Scene): void {
-  const key = new DirectionalLight('#fff1de', 2.2)
+  const key = new DirectionalLight('#e5c07b', 2.7)
   key.position.set(-2.5, 3, 4)
-  const fill = new DirectionalLight('#cfe0ff', 0.8)
-  fill.position.set(3, 0.5, 2.5)
-  const rim = new DirectionalLight('#ffb59a', 1.8)
-  rim.position.set(1.5, 2, -3)
-  scene.add(new HemisphereLight('#eef4ff', '#2a1c18', 1.1), key, fill, rim)
+  const fill = new DirectionalLight('#4a5270', 1.1)
+  fill.position.set(3, 0.2, 2.5)
+  const rim = new DirectionalLight('#ff6a45', 3.2)
+  rim.position.set(2.2, 1.6, -2.6)
+  scene.add(new HemisphereLight('#d8d2e0', '#121016', 0.9), key, fill, rim)
+}
+
+/** the donut ships its own flat lights; drop them so it shares the rig */
+function unlight(root: Object3D): void {
+  const lights: Object3D[] = []
+  root.traverse((node) => { if (node instanceof Light) lights.push(node) })
+  for (const light of lights) light.removeFromParent()
 }
 
 export class PersonalWorldsScene {
   private readonly renderer: WebGLRenderer
   private readonly entries = new Map<World3DId, Entry>()
   private height = 0
+  private readonly maxDpr: number
 
   /** throws when no WebGL context is available */
-  constructor(canvas: HTMLCanvasElement, onExplode?: () => void) {
-    this.renderer = new WebGLRenderer({ canvas, alpha: true, antialias: true })
+  constructor(canvas: HTMLCanvasElement, onExplode?: () => void, lite = false) {
+    this.maxDpr = lite ? 1.25 : 2
+    this.renderer = new WebGLRenderer({ canvas, alpha: true, antialias: !lite })
     this.renderer.setClearColor(0x000000, 0)
     this.renderer.autoClear = false
 
@@ -60,7 +72,8 @@ export class PersonalWorldsScene {
     for (const model of models) {
       const { extent, y } = FIT[model.id]
       const scene = new Scene()
-      if (model.id !== 'blender') studio(scene)
+      unlight(model.group)
+      studio(scene)
       scene.add(model.group)
       const distance = (extent * PAD) / 2 / Math.tan(MathUtils.degToRad(FOV / 2))
       const camera = new PerspectiveCamera(FOV, 1, 0.1, distance + 10)
@@ -102,7 +115,7 @@ export class PersonalWorldsScene {
 
   resize(w: number, h: number): void {
     this.height = h
-    this.renderer.setPixelRatio(Math.min(2, window.devicePixelRatio || 1))
+    this.renderer.setPixelRatio(Math.min(this.maxDpr, window.devicePixelRatio || 1))
     this.renderer.setSize(w, h, false)
   }
 

@@ -84,6 +84,7 @@ const entered = ref(false)
 const playhead = ref<HTMLElement | null>(null)
 const month = ref(monthAt(target.value))
 let current = target.value
+let scrolled = 0
 let receivers: { el: HTMLElement; x: number }[] = []
 function place(x: number) {
   current = x
@@ -113,10 +114,14 @@ onMounted(() => {
   unregister = registerTickerCallback((_time, deltaMs) => {
     if (!visible.value || state.isReducedMotion) return
     if (wide.matches) {
+      // 0 as the loom enters from below, 1 as it leaves above
+      const box = loom.value!.getBoundingClientRect()
+      scrolled = Math.min(1, Math.max(0, (window.innerHeight - box.top) / (window.innerHeight + box.height)))
+      loom.value!.style.setProperty('--glow', scrolled.toFixed(3))
       for (const packet of packets) {
         const speed = packet.el.dataset.track === activeTrack.value ? 0.19 : 0.105
         packet.phase = (packet.phase + Math.min(64, deltaMs) * speed) % 500
-        packet.el.style.strokeDashoffset = String(-packet.phase)
+        packet.el.style.strokeDashoffset = String(-((packet.phase + scrolled * 750) % 500))
       }
     }
     const gap = target.value - current
@@ -348,7 +353,7 @@ const AXIS = [
 .tag { display: grid; gap: 0.1rem; min-width: 0; }
 .when { color: var(--c); }
 .name { font-size: 0.95rem; line-height: 1.25; }
-.org { font-size: 0.8rem; color: var(--ds-text-muted); }
+.org { font-size: 0.8rem; color: color-mix(in srgb, var(--ds-text) 55%, var(--ds-text-muted)); }
 
 .beacon { grid-row: 5; display: flex; align-items: center; gap: 0.5rem; }
 .beacon i { position: relative; width: 0.875rem; height: 0.875rem; border-radius: 50%; }
@@ -426,7 +431,7 @@ const AXIS = [
   .packet { display: none; stroke: var(--c); stroke-dasharray: 12 488; stroke-linecap: round; filter: drop-shadow(0 0 3px var(--c)); }
   .packet[data-track='engineering'] { --c: var(--eng); }
   .packet[data-track='academia'] { --c: var(--uni); }
-  .loom[data-track='engineering'] .rail--eng, .loom[data-track='academia'] .rail--uni { filter: drop-shadow(0 0 4px currentColor); opacity: 1; }
+  .loom[data-track='engineering'] .rail--eng, .loom[data-track='academia'] .rail--uni { filter: drop-shadow(0 0 calc(2px + var(--glow, 0) * 7px) currentColor); opacity: 1; }
   .rail--eng { color: var(--eng); }
   .rail--uni { color: var(--uni); }
   .loom[data-track='engineering'] .packet[data-track='engineering'], .loom[data-track='academia'] .packet[data-track='academia'] {
@@ -450,7 +455,7 @@ const AXIS = [
   /* the dot centre sits on the rail: padding 0.4rem + 1px border + half a dot */
   .node, .node--origin, .node--academia, .node--sideline-intern, .node--sideline-engineer {
     --pin: calc(0.4rem + 1px + 0.4375rem);
-    position: absolute; z-index: 2; left: var(--x); width: 11rem; flex-direction: column; align-items: center;
+    position: absolute; z-index: 3; left: var(--x); width: 11rem; flex-direction: column; align-items: center;
     gap: 0.4rem; padding: 0.4rem; text-align: center;
   }
   .node--engineering { top: 30%; flex-direction: column-reverse; translate: -50% calc(-100% + var(--pin)); }
@@ -458,8 +463,7 @@ const AXIS = [
   .node--origin { top: 51%; width: 9.5rem; align-items: flex-start; text-align: left; translate: calc(-1 * var(--pin)) calc(-1 * var(--pin)); }
   .when { display: none; }
   /* keeps the playhead from striking through labels */
-  .tag { justify-items: inherit; padding-inline: 0.25rem; background: var(--ds-surface-elevated); }
-  .node[aria-pressed='true'] .tag { background: var(--ds-surface-interactive); }
+  .tag { justify-items: inherit; padding: 0.2rem 0.4rem; border: 1px solid var(--ds-border); border-radius: 0.25rem; background: rgb(17 17 21 / 0.9); }
 
   .beacon { position: absolute; left: 96%; translate: -0.4375rem -0.4375rem; flex-direction: column; align-items: flex-start; gap: 0.25rem; }
   .beacon--eng { top: 30%; }
@@ -470,7 +474,7 @@ const AXIS = [
   .axis span:first-child { translate: -0.4375rem 0; }
   .axis span:last-child { translate: -70% 0; }
 
-  .playhead { display: block; position: absolute; inset: 0; pointer-events: none; }
+  .playhead { display: block; position: absolute; inset: 0; z-index: 1; pointer-events: none; }
   .playhead span { position: absolute; top: 0; bottom: 1.5rem; left: 0; width: 1px; background: var(--eng); box-shadow: 0 0 6px var(--eng); }
   .playhead::before { content: ''; position: absolute; inset: 0 auto 1.5rem -2.5rem; width: 5rem; background: linear-gradient(90deg, transparent, color-mix(in srgb, var(--eng) 9%, transparent), transparent); }
   .playhead span::before { content: ''; position: absolute; top: 0; left: -3px; width: 7px; height: 7px; background: var(--eng); rotate: 45deg; }
