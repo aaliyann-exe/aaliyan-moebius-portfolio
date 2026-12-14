@@ -1,7 +1,8 @@
 <script setup lang="ts">
 import { computed, markRaw, onMounted, onUnmounted, shallowRef, watch } from 'vue'
 import { registerTickerCallback, setCursor, triggerShockwave, useContinuumState } from '@/composables/useMasterTicker'
-import type { ThinkPadT16Scene } from '@/webgl/ThinkPadT16Scene'
+import { PROFILE } from '@/data/portfolio'
+import type { TerminalEffect, ThinkPadT16Scene } from '@/webgl/ThinkPadT16Scene'
 
 const state = useContinuumState()
 const portalRef = shallowRef<HTMLElement | null>(null)
@@ -9,6 +10,8 @@ const stage = shallowRef<HTMLElement | null>(null)
 const canvas = shallowRef<HTMLCanvasElement | null>(null)
 const scene = shallowRef<ThinkPadT16Scene | null>(null)
 const unavailable = shallowRef(false)
+const conduit = shallowRef<SVGSVGElement | null>(null)
+const announcement = shallowRef('')
 const still = computed(() => state.isReducedMotion || state.isCoarsePointer || unavailable.value)
 const overlapActive = computed(() => state.isInfiniteEnabled && !still.value)
 let visible = false
@@ -59,6 +62,143 @@ function setHover(key: number | null) {
   // keeps the particle field's hold gesture off the keycaps
   portalRef.value?.toggleAttribute('data-no-blackhole', key !== null)
   setCursor(key === null ? 'default' : 'pointer', label)
+}
+
+/** physical key `code` -> caps currently held by it */
+const down = new Map<string, number[]>()
+let terminalFocus = false
+
+const PUNCTUATION: Record<string, string> = {
+  Backquote: '~', Minus: '-', Equal: '=', BracketLeft: '[', BracketRight: ']', Backslash: '\\',
+  Semicolon: ';', Quote: '\u2019', Comma: ',', Period: '.', Slash: '/',
+}
+const NAMED: Record<string, string> = {
+  Space: 'Space', Enter: 'Enter', NumpadEnter: 'Ent', Backspace: 'Back', Tab: 'Tab', Escape: 'Esc',
+  CapsLock: 'Caps', ShiftLeft: 'Shift', ShiftRight: 'Shift', ControlLeft: 'Ctrl', ControlRight: 'Ctrl',
+  AltLeft: 'Alt', AltRight: 'Alt', MetaLeft: '\u2756', ArrowUp: '\u2191', ArrowDown: '\u2193',
+  ArrowLeft: '\u2190', ArrowRight: '\u2192', Home: 'Home', End: 'End', Insert: 'Ins', Delete: 'Del',
+  NumLock: 'Num', NumpadDivide: '/', NumpadMultiply: '*', NumpadSubtract: '-', NumpadAdd: '+', NumpadDecimal: '.',
+}
+
+function legendFor(event: KeyboardEvent): string {
+  const { code, key } = event
+  if (/^[a-z0-9]$/i.test(key)) return key.toUpperCase()
+  if (NAMED[code]) return NAMED[code]
+  if (PUNCTUATION[code]) return PUNCTUATION[code]
+  return /^F\d+$/.test(code) ? code : ''
+}
+
+function occupied(target: EventTarget | null): boolean {
+  if (target instanceof HTMLElement && (target.isContentEditable || target.closest('input, textarea, select, [role="slider"], [role="tablist"]'))) return true
+  return !!document.querySelector('dialog[open], [role="dialog"], .chamber-open') || !!portalRef.value?.closest('[inert]')
+}
+
+/** The deck listens only while it is on screen and the lid is usefully open. */
+function listening() {
+  return visible && !still.value && !!scene.value && scene.value.openProgress > 0.35 && scene.value.interactive
+}
+
+function announce(effect: TerminalEffect) {
+  if (effect === 'loop') {
+    triggerShockwave(0, 0, 2)
+    blurTerminal()
+    state.scrollToTop()
+  } else if (effect === 'hire') {
+    foley('chime')
+    triggerShockwave(0.5, 0.5)
+    const done = (copied: boolean) => {
+      scene.value?.note(copied ? '(copied!)' : '(copy blocked)')
+      announcement.value = `${PROFILE.email} ${copied ? 'copied' : 'not copied'}`
+    }
+    if (navigator.clipboard) navigator.clipboard.writeText(PROFILE.email).then(() => done(true), () => done(false))
+    else done(false)
+  }
+}
+
+const foley = (detail: 'key' | 'chime') => window.dispatchEvent(new CustomEvent('continuum:foley', { detail }))
+
+function strike(key: number, hold: boolean) {
+  const result = scene.value!.press(key, hold)
+  click()
+  foley('key')
+  announce(result.effect)
+  return result.label
+}
+
+function focusTerminal() {
+  terminalFocus = true
+  scene.value?.focusTerminal(true)
+}
+
+function blurTerminal() {
+  terminalFocus = false
+  scene.value?.focusTerminal(false)
+}
+
+function keyDown(event: KeyboardEvent) {
+  if (event.defaultPrevented || event.isComposing || event.ctrlKey || event.metaKey || event.altKey) return
+  if ((event.shiftKey && event.code === 'KeyD') || !listening() || occupied(event.target)) return
+  const legend = legendFor(event)
+  if (!legend) return
+  const onControl = event.target instanceof Element && !!event.target.closest('a, button, summary')
+  // Enter and Space keep activating a focused control; Tab, arrows and paging always keep their job
+  if (onControl && (event.code === 'Space' || event.key === 'Enter')) return
+  const prompting = terminalFocus || !scene.value!.promptEmpty
+  const space = event.code === 'Space'
+  const types = event.key.length === 1 && !space
+  if (types || event.key === 'Backspace' || event.key === 'Enter' || (space && prompting)) event.preventDefault()
+  if (types) focusTerminal()
+  // an idle Space still scrolls the page; the cap just travels with it
+  const passive = space && !prompting
+  const caps = scene.value!.keysFor(legend)
+  if (!caps.length) return
+  // left/right and number-pad twins: pick the one that was actually struck
+  const twin = event.code.endsWith('Right') || event.code.startsWith('Numpad') ? caps.length - 1 : 0
+  const cap = caps[twin]!
+  if (event.repeat) {
+    if (types || event.key === 'Backspace') scene.value!.press(cap, true)
+    return
+  }
+  down.set(event.code, [cap])
+  if (event.code === 'Escape') blurTerminal()
+  if (space && !passive && scene.value!.promptEmpty) triggerShockwave(0, -0.3)
+  if (passive) { scene.value!.press(cap, true); click(); foley('key') }
+  else strike(cap, true)
+}
+
+function keyUp(event: KeyboardEvent) {
+  for (const cap of down.get(event.code) ?? []) scene.value?.release(cap)
+  down.delete(event.code)
+}
+
+function releaseKeys() {
+  down.clear()
+  scene.value?.releaseAll()
+}
+
+// Conduit from the signal spine into the TrackPoint, drawn while the lid opens.
+function drawConduit(p: number, time: number) {
+  const svg = conduit.value, current = scene.value
+  if (!svg || !current) return
+  const ramp = (from: number, to: number) => Math.min(1, Math.max(0, (p / 0.32 - from) / (to - from)))
+  // opening 0.15..0.85 of lid travel, gone before the camera reaches the LCD
+  const grow = ramp(0.15, 0.6)
+  const alpha = Math.min(1, Math.max(0, (p - 0.048) / 0.05)) * (1 - Math.min(1, Math.max(0, (p - 0.55) / 0.13)))
+  svg.style.opacity = String(current.nub.visible ? alpha : 0)
+  if (alpha <= 0) { current.ignite(0); return }
+  const { x, y } = current.nub
+  const start = window.innerWidth >= 1024 ? 32 : window.innerWidth >= 768 ? 20 : 12
+  const path = `M ${start} 0 C ${start} ${y * 0.72}, ${x - (x - start) * 0.55} ${y + 46}, ${x} ${y}`
+  const [halo, core, pulse] = svg.children as unknown as [SVGPathElement, SVGPathElement, SVGCircleElement]
+  for (const line of [halo, core]) {
+    line.setAttribute('d', path)
+    line.style.strokeDashoffset = String(1 - grow)
+  }
+  const travel = (time * 0.55) % 1
+  const at = core.getPointAtLength(core.getTotalLength() * travel * grow)
+  pulse.setAttribute('cx', String(at.x))
+  pulse.setAttribute('cy', String(at.y))
+  current.ignite(grow === 1 ? alpha * Math.max(0, (travel - 0.8) / 0.2) : 0)
 }
 
 function keyUnder(event: PointerEvent): number | null {
@@ -113,11 +253,16 @@ function pointerMove(event: PointerEvent) {
 function pointerDown(event: PointerEvent) {
   if (event.button !== 0 || !event.isPrimary) return
   const key = keyUnder(event)
-  if (key === null || !scene.value) return
+  if (key === null || !scene.value) {
+    // a click on the open laptop arms the prompt; a click anywhere else lets it go
+    if (listening() && event.target instanceof Node && portalRef.value?.contains(event.target)) focusTerminal()
+    else blurTerminal()
+    return
+  }
   setHover(key)
-  const label = scene.value.press(key)
-  click()
-  if (label === 'Space') {
+  focusTerminal()
+  const idle = scene.value.promptEmpty
+  if (strike(key, false) === 'Space' && idle) {
     triggerShockwave((event.clientX / window.innerWidth) * 2 - 1, 1 - (event.clientY / window.innerHeight) * 2)
   }
 }
@@ -148,6 +293,8 @@ async function activate() {
 
 function releaseScene() {
   setHover(null)
+  releaseKeys()
+  terminalFocus = false
   clearHandoff()
   // Remove the loss handler before releasing our own context.
   surfaceWithContext?.removeEventListener('webglcontextlost', loseContext)
@@ -164,6 +311,7 @@ function frame(time: number, dt: number) {
   if (clone && blend === 1) return
   const point = state.pointer
   scene.value.render(p, time, dt, point.active ? point.nx : 0, point.active ? point.ny : 0)
+  drawConduit(p, time)
   if (hovered !== null && !scene.value.interactive) setHover(null)
 }
 
@@ -175,8 +323,7 @@ watch(still, fixed => {
 watch(overlapActive, active => {
   if (active) handoff()
   else clearHandoff()
-  // loop length changes with the overlap margin
-  requestAnimationFrame(() => window.dispatchEvent(new Event('resize')))
+  // the ticker's ResizeObserver on <body> re-measures the loop when the margin changes
 }, { immediate: true, flush: 'post' })
 
 onMounted(() => {
@@ -184,7 +331,11 @@ onMounted(() => {
   intersection = new IntersectionObserver(([entry]) => {
     visible = entry.isIntersecting
     if (visible) void activate()
-    else setHover(null)
+    else {
+      setHover(null)
+      releaseKeys()
+      blurTerminal()
+    }
   })
   intersection.observe(portalRef.value!)
   size = new ResizeObserver(() => scene.value?.resize())
@@ -193,6 +344,9 @@ onMounted(() => {
   // passive window listeners: the stage never captures wheel or scroll
   window.addEventListener('pointermove', pointerMove, { passive: true })
   window.addEventListener('pointerdown', pointerDown, { passive: true })
+  window.addEventListener('keydown', keyDown)
+  window.addEventListener('keyup', keyUp)
+  window.addEventListener('blur', releaseKeys)
 })
 
 onUnmounted(() => {
@@ -202,6 +356,9 @@ onUnmounted(() => {
   size?.disconnect()
   window.removeEventListener('pointermove', pointerMove)
   window.removeEventListener('pointerdown', pointerDown)
+  window.removeEventListener('keydown', keyDown)
+  window.removeEventListener('keyup', keyUp)
+  window.removeEventListener('blur', releaseKeys)
   void audio?.close().catch(() => {})
   releaseScene()
 })
@@ -212,6 +369,12 @@ onUnmounted(() => {
     <div ref="stage" class="portal-stage">
       <template v-if="!still">
         <div class="studio" aria-hidden="true"><canvas ref="canvas" /></div>
+        <svg ref="conduit" class="conduit" aria-hidden="true">
+          <path class="halo" pathLength="1" />
+          <path class="core" pathLength="1" />
+          <circle r="4" />
+        </svg>
+        <p class="sr-only" aria-live="polite">{{ announcement }}</p>
       </template>
       <div v-else class="still-portal">
         <div class="still-panel">
@@ -232,6 +395,11 @@ onUnmounted(() => {
   background: radial-gradient(ellipse at 48% 55%, #242125df, #08080ad9 76%);
 }
 .studio canvas { display: block; }
+.conduit { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; overflow: visible; opacity: 0; }
+.conduit path { fill: none; stroke: var(--ds-accent); stroke-linecap: round; stroke-dasharray: 1 1; stroke-dashoffset: 1; }
+.conduit .halo { stroke-width: 7; opacity: 0.18; }
+.conduit .core { stroke-width: 1.5; }
+.conduit circle { fill: var(--ds-accent); filter: drop-shadow(0 0 6px var(--ds-accent)); }
 .still-portal { display: grid; place-items: center; padding: 1.25rem; }
 .still-panel {
   width: min(100%, 38rem);
