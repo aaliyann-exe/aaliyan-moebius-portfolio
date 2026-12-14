@@ -12,7 +12,7 @@ Standalone reference. Facts are verbatim from the portfolio's source data unless
 | Short name | Aaliyan |
 | Headline / pitch | I build web pages that stay readable. |
 | Standing | First-semester CS student at Air University. |
-| Role | Software Engineering Intern, Sideline Technologies (PVT) LTD |
+| Role | Software Engineer, Sideline Technologies (PVT) LTD |
 | Availability | Not actively looking, but open to work. |
 | Location | Islamabad, Pakistan (on-site work) |
 | Time zone | Asia/Karachi (PKT, UTC+5) |
@@ -42,7 +42,7 @@ Seeking-status sentence (use verbatim wherever availability is stated): "Not act
 
 > I am a first-semester computer science student, and I have been programming as a hobby since September 2022. Most of what I know arrived the same way: pick something I wanted to exist, start it badly, then rewrite it once I understood what I had actually built.
 >
-> Three of the projects here are my own: a set of learning roadmaps for people starting out in programming, a storefront for a custom crochet business, and this site. The other three are client sites I worked on as part of the team at Sideline Technologies, where I have been a software engineering intern since December 2025.
+> Three of the projects here are my own: a set of learning roadmaps for people starting out in programming, a storefront for a custom crochet business, and this site. The other three are client sites I worked on as part of the team at Sideline Technologies, where I was a software engineering intern from December 2025 to September 2026. Since September 2026 I have been a software engineer there, working in the daytime in parallel with my evening BS Computer Science classes at Air University, which started in August 2026.
 >
 > The part of the web I care about is the part closest to the reader: layout, type, the moment a page stops looking like a wireframe. This site is the argument for that. Every word in this site is real text you can select, search, and translate.
 
@@ -52,7 +52,15 @@ Seeking-status sentence (use verbatim wherever availability is stated): "Not act
 - Treats accessibility as checkable work: keyboard order, contrast, semantics.
 - Writes labels before layout when the person using the thing is not him.
 
-**Personal interests:** None recorded in the source data. The site's live music and GitHub-activity panels are runtime feeds and are not personal facts; they are not recorded here.
+**Personal worlds** (source order):
+- **Coffee:** Slow pour, short pause. Something warm beside the keyboard while a stubborn bug waits its turn.
+- **Minecraft:** One block, then the next. A flat patch of ground, a rough plan, and the freedom to tear it down and build it better.
+- **Blender:** Start with the default cube. Vertices, lights and camera angles: the same patience as layout, with one more axis.
+- **Anime:** One more episode. Bold framing, held silences and openings worth not skipping.
+- **Perfumes:** The part a screen cannot carry. Top notes leave first. What stays on the collar an hour later is the real answer.
+- **Music:** Hit play and stay a while. A steady loop to work to. The control here is the same one as the deck.
+
+The site's live music and GitHub-activity panels are runtime feeds and are not personal facts; they are not recorded here.
 
 ---
 
@@ -60,18 +68,23 @@ Seeking-status sentence (use verbatim wherever availability is stated): "Not act
 
 ### Experience
 
+**Software Engineer — Sideline Technologies (PVT) LTD**
+- Type: Islamabad, on-site
+- Dates: September 2026 – Present
+- Note: Daytime engineering at Sideline Technologies, in parallel with evening classes at Air University.
+
 **Software Engineering Intern — Sideline Technologies (PVT) LTD**
 - Type: Internship · Islamabad, on-site
-- Dates: December 2025 – Present
+- Dates: December 2025 – September 2026
 - Note: Front-end work on client websites, as part of the team. Three of them are projects 04 to 06 (Ruggedyann, Alluring Rugs, World Life Education Centre).
 
-Total experience entries: **1**
+Total experience entries: **2**
 
 ### Education
 
 **BS Computer Science — Air University**
+- Dates: August 2026 – Present
 - Note: First semester, evening programme.
-- No start month given (semester only).
 
 Certifications: None listed.
 
@@ -145,7 +158,7 @@ Six projects. Projects 01–03 are personal; 04–06 are client work at Sideline
 
 | Skill | Level | Note |
 |---|---|---|
-| HTML and CSS | comfortable | Where I am steadiest. Layout, type, and grids that behave like printed pages. |
+| HTML and CSS | comfortable | Where I am steadiest. Layout, type, and grids. |
 | JavaScript | working in it | Fine until it goes asynchronous, at which point I slow down and read it twice. |
 | Vue 3 | working in it | All three of my own projects are built in it. Composition API and script setup throughout. |
 | Accessibility | working in it | Keyboard order, contrast, semantics. The parts you can actually check. |
