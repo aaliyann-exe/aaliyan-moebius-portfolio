@@ -1,3 +1,18 @@
+<script lang="ts">
+let unlockedInPage = false
+let pagehideBound = false
+function markUnlocked() {
+  unlockedInPage = true
+  if (!pagehideBound) {
+    pagehideBound = true
+    window.addEventListener('pagehide', () => {
+      if (unlockedInPage) {
+        navigator.sendBeacon('/api/admin-auth', new Blob([JSON.stringify({ action: 'logout' })], { type: 'application/json' }))
+      }
+    })
+  }
+}
+</script>
 <script setup lang="ts">
 import { nextTick, onMounted, onUnmounted, ref, shallowRef, watch } from 'vue'
 import { startAuthentication, startRegistration, WebAuthnAbortService } from '@simplewebauthn/browser'
@@ -68,6 +83,7 @@ async function scan() {
       : await startAuthentication({ optionsJSON:current.options })
     submitted = true
     await auth({ action:register ? 'register_verify':'auth_verify',response })
+    markUnlocked()
     await dashboard()
   } catch(e) {
     if (controller.signal.aborted) return
@@ -92,16 +108,32 @@ async function begin(enroll = false) {
   scanButton.value?.focus()
   await scan()
 }
+async function passkeyStart() {
+  const res = await auth({ action:'passkey_start' })
+  if (res.step === 'authenticate') {
+    challenge.value = res
+    enrolling.value = false
+    stage.value = 'scan'
+    await nextTick()
+    scanButton.value?.focus()
+    await scan()
+  } else {
+    reset()
+  }
+}
 async function logout() {
   busy.value = true
-  try { await auth({ action:'logout' }); username.value = ''; message.value = ''; reset() }
+  try { await auth({ action:'logout' }); unlockedInPage = false; username.value = ''; message.value = ''; reset() }
   catch(e) { report(e) } finally { busy.value = false }
 }
 onMounted(async ()=>{
   previous = document.activeElement instanceof HTMLElement ? document.activeElement : null
   dialog.value?.showModal()
   lock(true)
-  try { if ((await auth()).authenticated) await dashboard(); else reset() }
+  try {
+    if (unlockedInPage && (await auth()).authenticated) await dashboard()
+    else await passkeyStart()
+  }
   catch(e) { reset(); report(e) }
 })
 onUnmounted(()=>{ controller.abort(); WebAuthnAbortService.cancelCeremony(); lock(false); previous?.focus({preventScroll:true}) })
@@ -121,7 +153,7 @@ onUnmounted(()=>{ controller.abort(); WebAuthnAbortService.cancelCeremony(); loc
       </form>
       <div v-if="stage==='scan'"><p>Verify with your device to {{ enrolling ? 'enroll this passkey' : 'continue' }}.</p>
         <button ref="scanButton" class="primary" :disabled="busy" @click="scan">Scan Fingerprint</button>
-        <button :disabled="busy" @click="enrolling ? dashboard() : reset()">Back</button></div>
+        <button :disabled="busy" @click="enrolling ? dashboard() : reset()">{{ enrolling ? 'Back' : 'Use password' }}</button></div>
       <template v-if="stage==='dashboard'">
         <div class="toolbar"><label for="vault-range">Range</label>
           <select id="vault-range" v-model="range"><option v-for="r in ['24h','7d','30d','all']" :key="r">{{ r }}</option></select>

@@ -27,15 +27,15 @@ export function relyingParty(request: Request) {
 export function cookie(request: Request, name: string) {
   return request.headers.get('cookie')?.split(';').map(v => v.trim()).find(v => v.startsWith(name + '='))?.slice(name.length + 1) ?? ''
 }
-export function setCookie(request: Request, name: string, value: string, seconds: number) {
-  return name + '=' + value + '; HttpOnly; SameSite=Strict; Path=/api; Max-Age=' + seconds + (relyingParty(request).secure ? '; Secure' : '')
+export function setCookie(request: Request, name: string, value: string, seconds?: number) {
+  return name + '=' + value + '; HttpOnly; SameSite=Strict; Path=/api' + (seconds !== undefined ? '; Max-Age=' + seconds : '') + (relyingParty(request).secure ? '; Secure' : '')
 }
 function sign(payload: string, origin: string) {
   return createHmac('sha256', process.env.ADMIN_SECRET!).update(origin + '|' + payload).digest('base64url')
 }
 export function newSession(request: Request) {
-  const payload = (Date.now() + 8 * 3600000) + '.' + randomBytes(24).toString('hex')
-  return setCookie(request, 'admin_session', payload + '.' + sign(payload, relyingParty(request).origin), 28800)
+  const payload = (Date.now() + 3600000) + '.' + randomBytes(24).toString('hex')
+  return setCookie(request, 'admin_session', payload + '.' + sign(payload, relyingParty(request).origin))
 }
 export function hasSession(request: Request) {
   if (!process.env.ADMIN_SECRET) return false
