@@ -132,6 +132,7 @@ export class MusicDeckScene {
   private readonly ndc = new Vector2()
   private readonly target = new Vector3(0.2, -0.05, 0.05)
 
+  private readonly maxDpr = window.matchMedia('(pointer: coarse)').matches ? 1.5 : 2
   private reducedMotion = false
   private playing = false
   private hover = false
@@ -258,7 +259,7 @@ export class MusicDeckScene {
   resize(): void {
     const w = Math.max(1, this.canvas.clientWidth)
     const h = Math.max(1, this.canvas.clientHeight)
-    this.renderer.setDrawingBufferSize(w, h, Math.min(2, window.devicePixelRatio || 1))
+    this.renderer.setDrawingBufferSize(w, h, Math.min(this.maxDpr, window.devicePixelRatio || 1))
     this.camera.aspect = w / h
     this.camera.updateProjectionMatrix()
   }

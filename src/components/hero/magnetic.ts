@@ -1,7 +1,21 @@
 import type { Directive } from 'vue'
-import { setCursor, useContinuumState } from '@/composables/useMasterTicker'
+import { registerTickerCallback, setCursor, useContinuumState } from '@/composables/useMasterTicker'
 
 const cleanups = new WeakMap<HTMLElement, () => void>()
+
+/** latest move, applied once per master tick; only one element is hovered at a time */
+let target: HTMLElement | null = null
+let clientX = 0
+let clientY = 0
+
+registerTickerCallback(() => {
+  if (!target) return
+  const r = target.getBoundingClientRect()
+  const x = (clientX - r.left - r.width / 2) * 0.18
+  const y = (clientY - r.top - r.height / 2) * 0.28
+  target.style.translate = `${x.toFixed(1)}px ${y.toFixed(1)}px`
+  target = null
+})
 
 /** Pointer-follow pull plus the ring cursor. Easing lives in the element's `translate` transition. */
 export const vMagnetic: Directive<HTMLElement> = {
@@ -10,18 +24,18 @@ export const vMagnetic: Directive<HTMLElement> = {
     const enter = () => setCursor('pointer')
     const move = (event: PointerEvent) => {
       if (state.isReducedMotion || state.isCoarsePointer) return
-      const r = el.getBoundingClientRect()
-      const x = (event.clientX - r.left - r.width / 2) * 0.18
-      const y = (event.clientY - r.top - r.height / 2) * 0.28
-      el.style.translate = `${x.toFixed(1)}px ${y.toFixed(1)}px`
+      target = el
+      clientX = event.clientX
+      clientY = event.clientY
     }
     const leave = () => {
+      if (target === el) target = null
       el.style.translate = ''
       setCursor('default')
     }
-    el.addEventListener('pointerenter', enter)
-    el.addEventListener('pointermove', move)
-    el.addEventListener('pointerleave', leave)
+    el.addEventListener('pointerenter', enter, { passive: true })
+    el.addEventListener('pointermove', move, { passive: true })
+    el.addEventListener('pointerleave', leave, { passive: true })
     cleanups.set(el, () => {
       el.removeEventListener('pointerenter', enter)
       el.removeEventListener('pointermove', move)
@@ -29,6 +43,7 @@ export const vMagnetic: Directive<HTMLElement> = {
     })
   },
   unmounted(el) {
+    if (target === el) target = null
     cleanups.get(el)?.()
     cleanups.delete(el)
   },
