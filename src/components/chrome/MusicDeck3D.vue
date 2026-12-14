@@ -3,7 +3,7 @@ import { computed, markRaw, nextTick, onMounted, onUnmounted, reactive, ref, sha
 import RippleHeading from '@/components/ui/RippleHeading.vue'
 import { registerTickerCallback, useContinuumState } from '@/composables/useMasterTicker'
 import { MusicDeckScene } from '@/webgl/MusicDeckScene'
-import { createLofiPlayer, TRACKS, type Track } from './lofiEngine'
+import { createLofiPlayer, foley, setSfxEnabled, sfxEnabled, TRACKS, type Track } from './lofiEngine'
 import MusicVisualizer from './MusicVisualizer.vue'
 
 const DISC_MIME = 'application/x-music-disc'
@@ -16,7 +16,6 @@ const ICON = {
   next: 'M11 3h2v10h-2zM3 3l7 5-7 5z',
   sound: 'M2 6h3l4-3.5v11L5 10H2zM11 5.2l1-1a5.4 5.4 0 0 1 0 7.6l-1-1a4 4 0 0 0 0-5.6z',
   muted: 'M2 6h3l4-3.5v11L5 10H2zM10.5 6.5l1-1L13 7l1.5-1.5 1 1L14 8l1.5 1.5-1 1L13 9l-1.5 1.5-1-1L12 8z',
-  expand: 'M8 4.5 13 10l-1.2 1.1L8 7l-3.8 4.1L3 10z',
   close: 'M8 11.5 3 6l1.2-1.1L8 9l3.8-4.1L13 6z',
 } as const
 
@@ -33,6 +32,7 @@ const overPlatter = ref(false)
 const drag = reactive({ index: -1, pointer: -1, active: false, x: 0, y: 0, startX: 0, startY: 0 })
 
 const expander = ref<HTMLButtonElement | null>(null)
+let returnTo: HTMLElement | null = null
 const collapser = ref<HTMLButtonElement | null>(null)
 const stage = ref<HTMLElement | null>(null)
 const canvas = ref<HTMLCanvasElement | null>(null)
@@ -83,12 +83,36 @@ function disposeScene() {
 }
 
 async function toggleOpen(value: boolean) {
+  if (value === open.value) return
   resetDrag()
-  if (!value) disposeScene()
+  // a reopen during the exit must not keep the old canvas
+  if (value) {
+    disposeScene()
+    returnTo = document.activeElement as HTMLElement | null
+  }
   open.value = value
+  foley(value ? 'whoosh' : 'snap')
   await nextTick()
-  if (value) mountScene()
-  ;(value ? collapser : expander).value?.focus({ preventScroll: true })
+  if (value) {
+    mountScene()
+    collapser.value?.focus({ preventScroll: true })
+  } else {
+    // the pill is display:none on small screens
+    const pill = expander.value
+    ;(pill?.getClientRects().length ? pill : returnTo)?.focus({ preventScroll: true })
+  }
+}
+
+/** the scene stays alive until the exit has played */
+function onClosed() {
+  if (!open.value) disposeScene()
+}
+
+function onToggleDeck(event: Event) {
+  const { open: next, play } = (event as CustomEvent<{ open?: boolean; play?: boolean } | null>).detail ?? {}
+  if (play !== undefined) audio.playing = play
+  if (next !== undefined) void toggleOpen(next)
+  else if (play === undefined) void toggleOpen(!open.value)
 }
 
 function setHover(active: boolean) {
@@ -237,6 +261,7 @@ function onEscape() {
 
 watch(() => audio.playing, (on) => {
   scene.value?.setPlaying(on)
+  if (on) setSfxEnabled(true)
   if (on) void player?.play(audio.trackIndex, audio.volume)
   else player?.pause()
 })
@@ -258,8 +283,10 @@ onMounted(() => {
     deck.update(time, deltaMs)
   })
   if (audio.playing) void player.play(audio.trackIndex, audio.volume)
+  window.addEventListener('continuum:toggle-deck', onToggleDeck)
 })
 onUnmounted(() => {
+  window.removeEventListener('continuum:toggle-deck', onToggleDeck)
   stopTicker?.()
   disposeScene()
   player?.destroy()
@@ -276,37 +303,29 @@ onUnmounted(() => {
     data-no-blackhole
     @keydown.esc="onEscape"
   >
-    <div v-if="!open" class="console glass proximity-card" data-proximity data-no-blackhole role="group" aria-label="Music Deck">
-      <span class="emblem vinyl" aria-hidden="true" />
-      <div class="controls">
-        <button type="button" class="key tactile" aria-label="Previous track" :disabled="override && !customName" @click="skip(-1)">
-          <svg viewBox="0 0 16 16" aria-hidden="true"><path :d="ICON.prev" /></svg>
+    <Transition name="pill" :duration="{ enter: 560, leave: 220 }">
+      <div v-if="!open" class="console glass" data-no-blackhole role="group" aria-label="Music Deck" @click="toggleOpen(true)">
+        <button ref="expander" type="button" class="opener tactile" aria-label="Open Music Deck" aria-expanded="false" @click.stop="toggleOpen(true)">
+          <span class="emblem vinyl" aria-hidden="true" />
+          <span class="data-text">Lo-Fi</span>
         </button>
-        <button type="button" class="key main tactile" :aria-label="audio.playing ? 'Pause Music Deck' : 'Play Music Deck'" @click="audio.togglePlay()">
+        <button type="button" class="key main" :aria-label="audio.playing ? 'Pause Music Deck' : 'Play Music Deck'" @click.stop="audio.togglePlay()">
           <svg viewBox="0 0 16 16" aria-hidden="true"><path :d="audio.playing ? ICON.pause : ICON.play" /></svg>
         </button>
-        <button type="button" class="key tactile" aria-label="Next track" :disabled="override && !customName" @click="skip(1)">
-          <svg viewBox="0 0 16 16" aria-hidden="true"><path :d="ICON.next" /></svg>
-        </button>
-        <button type="button" class="key tactile" aria-label="Mute Music Deck" :aria-pressed="audio.volume === 0" @click="toggleMute">
-          <svg viewBox="0 0 16 16" aria-hidden="true"><path :d="audio.volume === 0 ? ICON.muted : ICON.sound" /></svg>
-        </button>
-        <button ref="expander" type="button" class="key tactile" aria-label="Open Music Deck" aria-expanded="false" @click="toggleOpen(true)">
-          <svg viewBox="0 0 16 16" aria-hidden="true"><path :d="ICON.expand" /></svg>
-        </button>
       </div>
-    </div>
+    </Transition>
 
-    <section
-      v-else
-      class="panel glass proximity-card"
-      tabindex="-1"
-      data-proximity
-      data-no-blackhole
-      aria-label="Music Deck"
-      @dragover="swallowFiles"
-      @drop="swallowFiles"
-    >
+    <Transition name="morph" :duration="{ enter: 720, leave: 420 }" @after-leave="onClosed">
+      <section
+        v-if="open"
+        class="panel glass proximity-card"
+        tabindex="-1"
+        data-proximity
+        data-no-blackhole
+        aria-label="Music Deck"
+        @dragover="swallowFiles"
+        @drop="swallowFiles"
+      >
       <div class="body" data-lenis-prevent>
         <header class="head">
           <span class="led" aria-hidden="true" />
@@ -377,9 +396,11 @@ onUnmounted(() => {
           <button type="button" class="key tactile" aria-label="Next track" :disabled="override && !customName" @click="skip(1)">
             <svg viewBox="0 0 16 16" aria-hidden="true"><path :d="ICON.next" /></svg>
           </button>
+          <button type="button" class="key tactile" aria-label="Mute Music Deck" :aria-pressed="audio.volume === 0" @click="toggleMute">
+            <svg viewBox="0 0 16 16" aria-hidden="true"><path :d="audio.volume === 0 ? ICON.muted : ICON.sound" /></svg>
+          </button>
           <label class="level data-text">
             <span class="sr-only">Volume</span>
-            <svg viewBox="0 0 16 16" aria-hidden="true"><path :d="audio.volume === 0 ? ICON.muted : ICON.sound" /></svg>
             <input v-model.number="audio.volume" type="range" min="0" max="1" step="0.01" />
             <span class="value tabular-nums">{{ volumeLabel }}</span>
           </label>
@@ -391,11 +412,15 @@ onUnmounted(() => {
             <input class="sr-only" type="file" accept="audio/*,.mp3,.wav,.ogg,.m4a" @change="onPick" />
           </label>
           <button v-if="customName" type="button" class="file data-text interactive-chip" @click="ejectFile">Eject file</button>
-          <p class="data-text hint">or drop one on the turntable</p>
+          <button type="button" class="file data-text interactive-chip" :aria-pressed="sfxEnabled" @click="setSfxEnabled(!sfxEnabled)">
+            UI sound {{ sfxEnabled ? 'on' : 'off' }}
+          </button>
+          <p class="data-text hint">or drop a file on the turntable</p>
         </div>
         <p v-if="notice" class="data-text notice" role="alert">{{ notice }}</p>
       </div>
-    </section>
+      </section>
+    </Transition>
 
     <Teleport to="body">
       <span
@@ -417,20 +442,29 @@ onUnmounted(() => {
   box-shadow: 0 18px 40px -18px var(--ds-surface);
 }
 
+.console, .panel {
+  position: absolute;
+  bottom: 0;
+  left: 0;
+  transform-origin: bottom left;
+}
 .console {
   display: flex;
-  width: fit-content;
-  max-width: calc(100vw - 2rem);
+  width: max-content;
   align-items: center;
-  gap: 0.45rem;
-  padding: 0.4rem 0.5rem;
+  gap: 0.35rem;
+  padding: 0.25rem;
+  border: 1px solid var(--ds-border);
+  border-radius: 999px;
+  cursor: pointer;
+  transition: border-color 180ms var(--ease-out-quint), translate 180ms var(--ease-out-quint);
 }
-.emblem { width: 2.25rem; }
-.controls { display: flex; gap: 0.25rem; }
-.console .key { width: 2.15rem; }
-
-@media (min-width: 40rem) {
-  .console .key { width: 2.25rem; }
+.console:hover { border-color: var(--ds-accent); translate: 0 -2px; }
+.opener { display: flex; align-items: center; gap: 0.45rem; padding-right: 0.2rem; border-radius: 999px; color: var(--ds-text); }
+.emblem { width: 2rem; }
+.console .key { width: 2rem; height: 2rem; border-radius: 50%; }
+@media (max-width: 47.9375rem) {
+  .console { display: none; }
 }
 
 .vinyl {
@@ -458,16 +492,47 @@ onUnmounted(() => {
   border-radius: 4px;
   background: var(--ds-surface-interactive);
   color: var(--ds-text);
-  transition: scale 160ms var(--ease-out-quint), border-color 180ms var(--ease-out-quint), color 180ms var(--ease-out-quint);
+  transition: scale 160ms var(--ease-out-quint), translate 180ms var(--ease-out-quint), border-color 180ms var(--ease-out-quint), color 180ms var(--ease-out-quint), box-shadow 180ms var(--ease-out-quint);
 }
-.key:hover:not(:disabled) { border-color: var(--ds-accent); color: var(--ds-accent); }
+.key:hover:not(:disabled) {
+  translate: 0 -2px;
+  border-color: var(--ds-accent);
+  color: var(--ds-accent);
+  box-shadow: 0 6px 14px -6px color-mix(in srgb, var(--ds-accent) 60%, transparent);
+}
 .key:active:not(:disabled) { scale: 0.97; }
-.key svg, .level svg { width: 0.85rem; height: 0.85rem; flex: none; fill: currentcolor; }
+.key svg { width: 0.85rem; height: 0.85rem; flex: none; fill: currentcolor; }
 .key.main { border-color: var(--ds-accent); background: var(--ds-accent); color: var(--ds-on-accent); }
 .key.main:hover { color: var(--ds-on-accent); }
 button:disabled { opacity: 0.4; }
 
 .panel { width: min(26rem, calc(100vw - 2rem)); }
+
+/* pill <-> deck morph */
+.morph-enter-active { transition: clip-path 620ms cubic-bezier(0.16, 1, 0.3, 1), scale 620ms cubic-bezier(0.16, 1, 0.3, 1), opacity 180ms linear; }
+.morph-leave-active { pointer-events: none; transition: clip-path 360ms cubic-bezier(0.16, 1, 0.3, 1) 60ms, scale 360ms cubic-bezier(0.16, 1, 0.3, 1) 60ms, opacity 200ms linear 200ms; }
+.morph-enter-from, .morph-leave-to { opacity: 0; scale: 0.94; clip-path: inset(calc(100% - 2.75rem) calc(100% - 8rem) 0 0 round 22px); }
+.morph-enter-to, .morph-leave-from { clip-path: inset(0 0 0 0 round 8px); }
+.morph-enter-active .body > * { transition: opacity 420ms cubic-bezier(0.16, 1, 0.3, 1), translate 520ms cubic-bezier(0.16, 1, 0.3, 1); transition-delay: 80ms; }
+.morph-leave-active .body > * { transition: opacity 160ms cubic-bezier(0.16, 1, 0.3, 1), translate 200ms cubic-bezier(0.16, 1, 0.3, 1); }
+.morph-enter-from .body > *, .morph-leave-to .body > * { opacity: 0; translate: 0 12px; }
+.morph-enter-active .body > :nth-child(2) { transition-delay: 120ms; }
+.morph-enter-active .body > :nth-child(3) { transition-delay: 160ms; }
+.morph-enter-active .body > :nth-child(4) { transition-delay: 200ms; }
+.morph-enter-active .body > :nth-child(5) { transition-delay: 240ms; }
+.morph-enter-active .body > :nth-child(6) { transition-delay: 280ms; }
+.morph-leave-active .body > :nth-child(1) { transition-delay: 100ms; }
+.morph-leave-active .body > :nth-child(2) { transition-delay: 80ms; }
+.morph-leave-active .body > :nth-child(3) { transition-delay: 60ms; }
+.morph-leave-active .body > :nth-child(4) { transition-delay: 40ms; }
+.morph-leave-active .body > :nth-child(5) { transition-delay: 20ms; }
+/* platter spin-up */
+.morph-enter-active .stage > :is(.scene, .flat) { transition: rotate 700ms cubic-bezier(0.16, 1, 0.3, 1) 120ms, scale 700ms cubic-bezier(0.16, 1, 0.3, 1) 120ms; }
+.morph-enter-from .stage > :is(.scene, .flat) { rotate: -35deg; scale: 0.7; }
+
+.pill-enter-active { transition: opacity 260ms cubic-bezier(0.16, 1, 0.3, 1) 260ms, scale 300ms cubic-bezier(0.16, 1, 0.3, 1) 260ms; }
+.pill-leave-active { pointer-events: none; transition: opacity 200ms cubic-bezier(0.16, 1, 0.3, 1), scale 200ms cubic-bezier(0.16, 1, 0.3, 1); }
+.pill-enter-from, .pill-leave-to { opacity: 0; scale: 0.9; }
 .body {
   display: flex;
   max-height: calc(100dvh - 2rem);
@@ -554,5 +619,6 @@ button:disabled { opacity: 0.4; }
 @media (prefers-reduced-motion: reduce) {
   .emblem, .flat { animation: none; }
   .pick:hover:not(:disabled) .vinyl { translate: none; }
+  .console, .panel, .body > *, .stage > * { transition: none !important; }
 }
 </style>
