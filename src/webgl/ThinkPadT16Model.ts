@@ -248,9 +248,9 @@ const lidY = (v: number) => 0.015 + v * 3.97
 function stickers(lid: Group) {
   const loader = new TextureLoader()
   const specs = [
-    ['/assets/crumble-red.png', 0.89, 0.88, 0.55, 0.55],
-    ['/assets/crumble-blue.png', 0.89, 0.15, 0.55, 0.55],
-    ['/assets/sticker-frieren.png', 0.48, 0.50, 0.86, 0.86 * 440 / 736],
+    ['/assets/crumble-red.webp', 0.89, 0.88, 0.55, 0.55],
+    ['/assets/crumble-blue.webp', 0.89, 0.15, 0.55, 0.55],
+    ['/assets/sticker-frieren.webp', 0.48, 0.50, 0.86, 0.86 * 440 / 736],
   ] as const
   for (const [url, u, v, w, h] of specs) {
     const map = loader.load(url)
