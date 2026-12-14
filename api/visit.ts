@@ -1,4 +1,4 @@
-import { ensureSchema, getClientIp, getSql, isOwnerIp, json, requestPath, safeDecode } from './_db.js'
+import { getClientIp, getSql, isOwnerIp, json, requestPath, safeDecode, withSchema } from './_db.js'
 
 const clean = (value: unknown, size: number) => typeof value === 'string' ? value.replace(/[\u0000-\u001f]/g, '').trim().slice(0, size) : ''
 const clamp = (value: unknown, max: number) => typeof value === 'number' && Number.isFinite(value) ? Math.max(0, Math.min(max, Math.trunc(value))) : 0
@@ -18,9 +18,9 @@ async function visit(request?: Request) {
   try {
     const sql = getSql()
     if (!sql) return json({ totalVisits: null, configured: false })
-    await ensureSchema(sql)
-    const count = sql`SELECT COUNT(*)::int AS total FROM visits`
-    if (!request) return json({ totalVisits: (await count)[0].total, configured: true })
+    // Exact total is part of the response; only GET and page-view POST pay for it (never pings).
+    const count = () => sql`SELECT COUNT(*)::int AS total FROM visits`
+    if (!request) return json({ totalVisits: (await withSchema(sql, count))[0].total, configured: true })
 
     const body = await request.json().catch(() => null)
     const ip = getClientIp(request)
@@ -28,26 +28,26 @@ async function visit(request?: Request) {
     const session = clean(body?.sessionId, 64)
     if (body?.action === 'ping') {
       if (!session) return json({ error: 'session_required' }, 400)
-      await sql`UPDATE visits SET duration_ms = greatest(duration_ms, ${clamp(body.durationMs, 14400000)}),
+      await withSchema(sql, () => sql`UPDATE visits SET duration_ms = greatest(duration_ms, ${clamp(body.durationMs, 14400000)}),
         max_scroll_pct = greatest(max_scroll_pct, ${clamp(body.maxScrollPct, 100)}),
         clicks_count = greatest(clicks_count, ${clamp(body.clicksCount, 10000)}),
         sections_viewed = (SELECT coalesce(jsonb_agg(s),'[]') FROM (SELECT DISTINCT s FROM jsonb_array_elements_text(sections_viewed || ${labels(body.sectionsViewed)}::jsonb) t(s) ORDER BY s LIMIT 20) q),
         projects_viewed = (SELECT coalesce(jsonb_agg(s),'[]') FROM (SELECT DISTINCT s FROM jsonb_array_elements_text(projects_viewed || ${labels(body.projectsViewed)}::jsonb) t(s) ORDER BY s LIMIT 20) q),
-        last_ping_at = now() WHERE session_id = ${session} AND ip = ${ip}`
+        last_ping_at = now() WHERE session_id = ${session} AND ip = ${ip}`)
       return json({ ok: true })
     }
     const ua = clean(headers.get('user-agent'), 300)
     const { deviceType, browser, os } = parseUserAgent(ua)
     const geo = (key: string) => clean(safeDecode(headers.get('x-vercel-ip-' + key)), 128)
-    const [, [row]] = await sql.transaction([
+    const [, [row]] = await withSchema(sql, () => sql.transaction([
       sql`INSERT INTO visits (ip,path,user_agent,country,city,is_owner,session_id,region,latitude,longitude,timezone,
           referrer,utm_source,viewport,language,device_type,browser,os)
           VALUES (${ip},${requestPath(clean(body?.path,200))},${ua},${geo('country')},${geo('city')},${isOwnerIp(ip)},
           ${session},${geo('country-region')},${geo('latitude')},${geo('longitude')},${geo('timezone') || clean(body?.timezone,64)},
           ${clean(body?.referrer,300)},${clean(body?.utmSource,100)},${clean(body?.viewport,32)},${clean(body?.language,32)},
           ${deviceType},${browser},${os})`,
-      count,
-    ])
+      count(),
+    ]))
     return json({ totalVisits: row.total, configured: true })
   } catch {
     return json({ configured: true, totalVisits: null, error: 'database_unavailable' }, 503)
