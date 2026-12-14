@@ -30,6 +30,7 @@ let lensX = 0
 let lensY = 0
 let lensR = 0
 let intro = 0
+let offscreenKey = ''
 let unregister: (() => void) | null = null
 let stopTransitions: (() => void) | null = null
 
@@ -44,8 +45,13 @@ const signed = (n: number) => Math.max(-1, Math.min(1, n))
 
 function frame(_time: number, deltaMs: number) {
   if (props.isLoopClone || !stage.value || !ghost.value || !figure.value || !titleAnchor.value || !firstWord.value || !secondWord.value) return
+  // Skip the layout read while the stage is offscreen and neither scroll nor viewport moved.
+  const key = `${state.rawScrollY}|${window.innerWidth}|${window.innerHeight}`
+  if (key === offscreenKey) return
   const plane = stage.value.getBoundingClientRect()
-  if (plane.bottom <= 0 || plane.top >= window.innerHeight) return
+  const offscreen = plane.bottom <= 0 || plane.top >= window.innerHeight
+  offscreenKey = offscreen ? key : ''
+  if (offscreen) return
 
   const depth = state.isReducedMotion ? 0 : clamp(state.rawScrollY / (0.55 * window.innerHeight))
   const e = depth * depth * (3 - 2 * depth)
@@ -165,8 +171,8 @@ onUnmounted(() => {
       <div class="glow pointer-events-none absolute" />
       <div ref="figure" class="figure portrait-aperture pointer-events-none absolute">
         <div class="window">
-          <img :src="portrait.webp" :alt="isLoopClone ? '' : portrait.alt" class="cutout" fetchpriority="high" draggable="false" />
-          <img :src="portrait.colorPng" alt="" class="cutout color" draggable="false" />
+          <img :src="portrait.webp" :alt="isLoopClone ? '' : portrait.alt" class="cutout" decoding="async" fetchpriority="high" draggable="false" />
+          <img :src="portrait.color" alt="" class="cutout color" decoding="async" fetchpriority="low" draggable="false" />
         </div>
         <span ref="topBar" class="bar bar-top" />
         <span ref="bottomBar" class="bar bar-bottom" />

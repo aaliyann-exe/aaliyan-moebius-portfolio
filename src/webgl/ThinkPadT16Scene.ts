@@ -75,7 +75,7 @@ function heroDisplay() {
     pen.fillRect(0, 0, torso.width, torso.height)
     dirty = true
   }
-  portrait.src = PORTRAITS.standing.png
+  portrait.src = PORTRAITS.standing.webp
   void document.fonts.ready.then(() => { if (alive) dirty = true })
 
   function drawArtwork() {
@@ -364,7 +364,7 @@ export class ThinkPadT16Scene {
 
   resize() {
     const w = Math.max(1, this.canvas.clientWidth), h = Math.max(1, this.canvas.clientHeight)
-    this.renderer.setDrawingBufferSize(w, h, Math.min(2, devicePixelRatio || 1))
+    this.renderer.setDrawingBufferSize(w, h, Math.min(matchMedia('(pointer: coarse)').matches ? 1.5 : 2, devicePixelRatio || 1))
     this.camera.aspect = w / h
     this.camera.updateProjectionMatrix()
     this.artwork.resize()
