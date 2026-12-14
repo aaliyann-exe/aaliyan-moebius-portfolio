@@ -1,14 +1,10 @@
 <script setup lang="ts">
 import { initConsoleBridge } from './composables/useConsoleBridge'
-import { defineAsyncComponent, onMounted, onUnmounted, ref } from 'vue'
+import { ScrollTrigger } from 'gsap/ScrollTrigger'
+import { defineAsyncComponent, h, onMounted, onUnmounted, ref, type Component } from 'vue'
 import { initVisitorTelemetry } from '@/composables/useVisitorTelemetry'
 import { useVaultTrigger } from '@/composables/useVaultTrigger'
 import CraftTelemetryHud from '@/components/chrome/CraftTelemetryHud.vue'
-import MusicDeck3D from '@/components/chrome/MusicDeck3D.vue'
-import AboutAndTrajectory from '@/components/craft/AboutAndTrajectory.vue'
-import EmployerContactPortal from '@/components/craft/EmployerContactPortal.vue'
-import PersonalWorlds from '@/components/craft/PersonalWorlds.vue'
-import TechStackGrid from '@/components/craft/TechStackGrid.vue'
 import HeroStage from '@/components/hero/HeroStage.vue'
 import IntroPreloader from '@/components/hero/IntroPreloader.vue'
 import LoopProgressRing from '@/components/hero/LoopProgressRing.vue'
@@ -17,16 +13,37 @@ import NavigationBar from '@/components/hero/NavigationBar.vue'
 import PhilosophyStatement from '@/components/hero/PhilosophyStatement.vue'
 import SignalSpine from '@/components/hero/SignalSpine.vue'
 import ParticleContinuumCanvas from '@/components/webgl/ParticleContinuumCanvas.vue'
-import ThinkPadLoopPortal from '@/components/webgl/ThinkPadLoopPortal.vue'
-import WorkCarousel from '@/components/work/WorkCarousel.vue'
 import { destroyMasterTicker, initMasterTicker, useContinuumState } from '@/composables/useMasterTicker'
 import { destroyProximityTilt, initProximityTilt } from '@/composables/useProximityTilt'
 
 const state = useContinuumState()
+
+const pending: (() => Promise<unknown>)[] = []
+/** Lazy section; the placeholder holds its height so the loop length stays close while the chunk loads. */
+function lazy<T extends Component>(loader: () => Promise<{ default: T }>, minHeight?: string) {
+  let request: Promise<{ default: T }> | undefined
+  const load = () => (request ??= loader())
+  pending.push(load)
+  return defineAsyncComponent({
+    loader: load,
+    delay: 0,
+    loadingComponent: minHeight ? () => h('div', { style: { minHeight }, 'aria-hidden': 'true' }) : undefined,
+  })
+}
+
+const MusicDeck3D = lazy(() => import('@/components/chrome/MusicDeck3D.vue'))
+const WorkCarousel = lazy(() => import('@/components/work/WorkCarousel.vue'), '420dvh')
+const TechStackGrid = lazy(() => import('@/components/craft/TechStackGrid.vue'), '100dvh')
+const PersonalWorlds = lazy(() => import('@/components/craft/PersonalWorlds.vue'), '120dvh')
+const AboutAndTrajectory = lazy(() => import('@/components/craft/AboutAndTrajectory.vue'), '100dvh')
+const EmployerContactPortal = lazy(() => import('@/components/craft/EmployerContactPortal.vue'), '100dvh')
+const ThinkPadLoopPortal = lazy(() => import('@/components/webgl/ThinkPadLoopPortal.vue'), '220dvh')
+
 const AdminVaultModal = defineAsyncComponent(() => import('@/components/admin/AdminVaultModal.vue'))
 const vaultOpen = ref(false)
 useVaultTrigger(() => { vaultOpen.value = true })
 let stopTelemetry: (() => void) | undefined
+let disposed = false
 const main = ref<HTMLElement | null>(null)
 
 // focus without a hash jump, which would fight the looping scroll
@@ -35,12 +52,20 @@ function skipToContent() {
 }
 
 onMounted(() => {
-  stopTelemetry = initVisitorTelemetry()
   initConsoleBridge()
   initMasterTicker()
   initProximityTilt()
+  // telemetry observes [data-act] once, so it starts after the lazy sections are in the DOM
+  void Promise.allSettled(pending.map((load) => load())).then(() => {
+    window.setTimeout(() => {
+      if (disposed) return
+      stopTelemetry = initVisitorTelemetry()
+      ScrollTrigger.refresh()
+    })
+  })
 })
 onUnmounted(() => {
+  disposed = true
   stopTelemetry?.()
   destroyProximityTilt()
   destroyMasterTicker()
