@@ -332,7 +332,7 @@ function frame(_: number, deltaMs: number) {
 /* ---------- modal + site skin ---------- */
 let unregister: (() => void) | null = null
 let opener: HTMLElement | null = null
-let previousOverflow = ''
+const scrollLock = (locked: boolean) => window.dispatchEvent(new CustomEvent('continuum:scroll-lock', { detail: { locked, source: 'voxel' } }))
 
 function stop() {
   unregister?.()
@@ -343,8 +343,7 @@ function stop() {
 watch(open, async (on) => {
   if (on) {
     opener = document.activeElement as HTMLElement | null
-    previousOverflow = document.documentElement.style.overflow
-    document.documentElement.style.overflow = 'hidden'
+    scrollLock(true)
     const wanted = window.innerWidth < 640 ? 14 : 22
     const fresh = !world.length || wanted !== cols.value
     cols.value = wanted
@@ -359,7 +358,7 @@ watch(open, async (on) => {
     panel.value?.focus({ preventScroll: true })
   } else {
     stop()
-    document.documentElement.style.overflow = previousOverflow
+    scrollLock(false)
     await nextTick()
     opener?.focus({ preventScroll: true })
   }
@@ -380,7 +379,8 @@ function trapTab(event: KeyboardEvent) {
   const first = items[0]
   const last = items[items.length - 1]
   const active = document.activeElement
-  if (event.shiftKey && (active === first || active === panel.value)) { event.preventDefault(); last?.focus() }
+  if (!panel.value?.contains(active)) { event.preventDefault(); (event.shiftKey ? last : first)?.focus() }
+  else if (event.shiftKey && (active === first || active === panel.value)) { event.preventDefault(); last?.focus() }
   else if (!event.shiftKey && active === last) { event.preventDefault(); first?.focus() }
 }
 
@@ -400,7 +400,7 @@ onMounted(() => window.addEventListener('keydown', onKey))
 onUnmounted(() => {
   window.removeEventListener('keydown', onKey)
   stop()
-  if (open.value) document.documentElement.style.overflow = previousOverflow
+  if (open.value) scrollLock(false)
   setGridMode(false)
   void audio?.close()
   audio = null

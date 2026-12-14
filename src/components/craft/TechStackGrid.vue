@@ -20,7 +20,12 @@ const groups = computed(() => CATEGORIES
 const preview = ref<TechItem | null>(null)
 const pinned = ref<TechItem | null>(null)
 const pointed = ref('')
-const current = computed(() => pinned.value ?? preview.value ?? groups.value[0].items[0])
+const flagship = computed(() => {
+  const items = groups.value.flatMap((g) => g.items)
+  return items.find((t) => t.id === 'vue') ?? items[0]
+})
+const current = computed(() => pinned.value ?? preview.value ?? flagship.value)
+const tick = () => window.dispatchEvent(new CustomEvent('continuum:foley', { detail: 'tick' }))
 const bursts = reactive<Record<string, number>>({})
 
 const warm = (category: TechCategory) => category === '3D & Motion' || category === 'Client & QA'
@@ -36,11 +41,13 @@ let chipOpener: HTMLElement | null = null
 
 function hover(event: PointerEvent, item: TechItem) {
   if (event.pointerType !== 'mouse') return
+  tick()
   pointed.value = item.id
   preview.value = item
 }
 
 async function pin(event: MouseEvent, item: TechItem) {
+  tick()
   tileOpener = event.currentTarget as HTMLElement
   pinned.value = item
   preview.value = item
@@ -57,6 +64,7 @@ function release() {
 }
 
 function choose(next: (typeof FILTERS)[number]) {
+  tick()
   filter.value = next
   const keeps = (item: TechItem | null) => !!item && (next === 'All' || item.category === next)
   if (!keeps(pinned.value)) pinned.value = null
@@ -69,6 +77,7 @@ function leaveMatrix() {
 }
 
 function openProject(event: MouseEvent, slug: string) {
+  tick()
   chipOpener = event.currentTarget as HTMLElement
   state.selectProject(slug)
 }
@@ -118,15 +127,16 @@ onUnmounted(() => {
         <RippleHeading id="stack-title" tag="h2" text="Tools & Stack" :radius="180" class="cx-title" />
         <div class="flex flex-wrap gap-2" role="group" aria-label="Filter tools by category">
           <button
-            v-for="f in FILTERS" :key="f" type="button" class="cx-btn interactive-chip"
+            v-for="f in FILTERS" :key="f" type="button" class="cx-btn interactive-chip btn-pill-kinetic"
             :aria-pressed="filter === f" @click="choose(f)"
           >{{ f }}</button>
         </div>
       </header>
 
       <div class="matrix" @pointerleave="leaveMatrix">
-        <div ref="grid" class="grid min-w-0 content-start gap-6" :class="{ 'is-in': entered }">
-          <div v-for="group in groups" :key="group.category">
+        <div class="groups-host">
+        <div ref="grid" class="groups" :class="{ 'is-in': entered }">
+          <div v-for="group in groups" :key="group.category" class="group" :style="{ '--count': group.items.length }">
             <h3 class="group-title data-text">{{ group.category }}</h3>
             <ul class="tiles m-0 list-none p-0">
               <li v-for="(t, i) in group.items" :key="t.id" class="slot" :style="{ '--i': i }">
@@ -143,6 +153,7 @@ onUnmounted(() => {
               </li>
             </ul>
           </div>
+        </div>
         </div>
 
         <div class="rail">
@@ -173,16 +184,16 @@ onUnmounted(() => {
                   <p class="data-text m-0 text-accent">{{ current.skillLevel }}</p>
                   <p v-if="current.skillNote" class="m-0">{{ current.skillNote }}</p>
                 </div>
-                <p v-else class="m-0 text-muted">In the stack, with no self-rating or note listed for it.</p>
+                <p v-else class="m-0 text-muted">Part of the working kit. The projects below show it in use better than a self-rating would.</p>
 
                 <div class="grid gap-2">
                   <h4 class="m-0 text-sm font-semibold">Shipped In</h4>
                   <ul v-if="shipped.length" class="m-0 flex list-none flex-wrap gap-2 p-0">
                     <li v-for="p in shipped" :key="p.slug">
-                      <button type="button" class="cx-btn interactive-chip" @click="openProject($event, p.slug)">{{ p.title }}</button>
+                      <button type="button" class="cx-btn interactive-chip btn-pill-kinetic" @click="openProject($event, p.slug)">{{ p.title }}</button>
                     </li>
                   </ul>
-                  <p v-else class="m-0 text-sm text-muted">No project here lists this tool in its tags.</p>
+                  <p v-else class="m-0 text-sm text-muted">Practised off the clock, not yet part of a published build.</p>
                 </div>
               </div>
             </aside>
@@ -197,14 +208,23 @@ onUnmounted(() => {
 <style scoped>
 .matrix { display: grid; grid-template-columns: minmax(0, 1fr); gap: 2rem; }
 .group-title { margin: 0 0 0.6rem; color: var(--ds-text-muted); font-weight: 500; }
-.tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(7.25rem, 1fr)); gap: 0.625rem; }
+.groups-host { container-type: inline-size; min-width: 0; }
+.groups { display: flex; flex-wrap: wrap; align-content: start; gap: 1.25rem 0.75rem; }
+.group { flex: 1 0 100%; min-width: 0; }
+.tiles { display: grid; grid-template-columns: repeat(min(var(--count), 3), minmax(0, 1fr)); gap: 0.5rem; }
+/* wide: a six-track composition (6 / 2 + 3 / 5 + 1), so no row is left ragged */
+@container (min-width: 42rem) {
+  .group { flex: var(--count) 1 calc(var(--count) * (100% - 3.75rem) / 6); }
+  .tiles { grid-template-columns: repeat(var(--count), minmax(0, 1fr)); }
+}
 .slot { display: grid; min-width: 0; }
 .tile {
   display: grid; justify-items: start; align-content: space-between; gap: 0.75rem;
-  min-height: 7rem; padding: 0.85rem; border-radius: 0.5rem;
+  min-width: 0; min-height: 6.5rem; padding: 0.7rem; border-radius: 0.5rem;
   background: var(--ds-surface-elevated); color: var(--ds-text); font: inherit; text-align: left; cursor: pointer;
 }
-.tile-name { font-size: 0.875rem; line-height: 1.2; white-space: nowrap; }
+.tile-name { max-width: 100%; font-size: 0.8125rem; line-height: 1.2; overflow-wrap: anywhere; }
+.tile:hover { border-color: color-mix(in srgb, var(--ds-accent) 60%, var(--ds-border)); }
 .tile :deep(.ti) { transition: color 200ms var(--ease-out-quint), translate 200ms var(--ease-out-quint); }
 .tile:hover :deep(.ti), .tile:focus-visible :deep(.ti), .tile.is-current :deep(.ti) { color: var(--ds-accent); translate: 0 -2px; }
 .tile--warm:hover :deep(.ti), .tile--warm:focus-visible :deep(.ti), .tile--warm.is-current :deep(.ti) { color: var(--ds-particle-gold); }
@@ -247,7 +267,14 @@ button.pill { border-color: var(--ds-accent); color: var(--ds-text); cursor: poi
   .rail { min-width: 0; }
 }
 
+/* clears the fixed navigation when the section is jumped to */
+#stack { scroll-margin-top: 5rem; }
+#stack > .cx-shell { padding-top: 7.5rem; }
+
 @media (prefers-reduced-motion: no-preference) {
+  .tile { transition: translate 220ms var(--ease-out-expo), scale 160ms var(--ease-out-quint), border-color 180ms, background-color 180ms; }
+  .tile:hover { translate: 0 -3px; }
+  .tile:active { scale: 0.97; }
   .slot { opacity: 0; }
   .is-in .slot { opacity: 1; animation: tile-in 600ms var(--ease-out-expo) calc(var(--i) * 45ms) backwards; }
   .card { animation: card-in 420ms var(--ease-out-expo); }

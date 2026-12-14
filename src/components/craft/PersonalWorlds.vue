@@ -31,9 +31,9 @@ const SPOTS: Record<WorldId, readonly [number, number, number, number, number]> 
   coffee: [21, 19, 25, 8, 0],
   minecraft: [77, 15, 75, 10, 1.3],
   blender: [87, 52, 85, 40, 2.6],
-  anime: [73, 83, 50, 61, 3.7],
-  perfumes: [26, 85, 15, 40, 4.6],
-  music: [13, 53, 50, 83, 5.5],
+  anime: [73, 83, 50, 58, 3.7],
+  perfumes: [32, 80, 16, 40, 4.6],
+  music: [14, 46, 50, 77, 5.5],
 }
 const spotStyle = (id: WorldId) => {
   const [x, y, nx, ny] = SPOTS[id]
@@ -51,6 +51,7 @@ const selected = ref<WorldId | null>(null)
 const hovered = ref<WorldId | null>(null)
 const gameOpen = ref(false)
 const cardPos = ref<Record<string, string>>({})
+const scrollLock = (locked: boolean) => window.dispatchEvent(new CustomEvent('continuum:scroll-lock', { detail: { locked, source: 'world-dialog', inertApp: false } }))
 const world = computed(() => PERSONAL_WORLDS.find((w) => w.id === selected.value) ?? null)
 
 /* ---------- popover ---------- */
@@ -87,6 +88,25 @@ function closeCard(restoreFocus = true) {
   selected.value = null
   if (restoreFocus) stickerButton(id)?.focus({ preventScroll: true })
 }
+
+function onDialogKey(event: KeyboardEvent) {
+  if (event.key === 'Escape') { event.preventDefault(); closeCard(); return }
+  if (event.key !== 'Tab' || !card.value) return
+  const items = Array.from(card.value.querySelectorAll<HTMLElement>('button, a[href]'))
+  const first = items[0]
+  const last = items[items.length - 1]
+  const active = document.activeElement
+  const outside = !card.value.contains(active)
+  if (event.shiftKey && (outside || active === first || active === card.value)) { event.preventDefault(); last?.focus() }
+  else if (!event.shiftKey && (outside || active === last)) { event.preventDefault(); first?.focus() }
+}
+
+// flush sync so the lock is released before focus is handed back or the sandbox opens
+watch(() => selected.value !== null, (open) => {
+  scrollLock(open)
+  if (open) window.addEventListener('keydown', onDialogKey)
+  else window.removeEventListener('keydown', onDialogKey)
+}, { flush: 'sync' })
 
 function onOutside(event: PointerEvent) {
   const target = event.target as Element
@@ -130,8 +150,9 @@ function onExplode() {
 
 function poke(id: World3DId) {
   if (id !== 'coffee') scene.value?.triggerClick(id)
+  if (id !== GAME_ID) void pick(id)
   // without WebGL there is no block to blow up
-  if (id === GAME_ID && !scene.value) gameOpen.value = true
+  else if (!scene.value) gameOpen.value = true
 }
 
 function hold(id: World3DId, holding: boolean) {
@@ -142,6 +163,8 @@ function holdKey(id: World3DId, event: KeyboardEvent) {
   if (id !== 'coffee' || (event.key !== ' ' && event.key !== 'Enter')) return
   event.preventDefault()
   hold(id, event.type === 'keydown')
+  // preventDefault swallowed the native click
+  if (event.type === 'keyup') void pick(id)
 }
 
 function hoverToy(id: World3DId, event: PointerEvent) {
@@ -191,10 +214,21 @@ function contain(slot: Slot, x: number, y: number) {
     }
   }
   const label = slot.id === 'music' ? 8 : 32
-  return {
-    x: Math.min(Math.max(x, slot.hw + 4), width - slot.hw - 4),
-    y: Math.min(Math.max(y, slot.hh + 8), height - slot.hh - label),
+  const clampX = (v: number) => Math.min(Math.max(v, slot.hw + 4), width - slot.hw - 4)
+  const clampY = (v: number) => Math.min(Math.max(v, slot.hh + 8), height - slot.hh - label)
+  let cx = clampX(x)
+  let cy = clampY(y)
+  // bottom-left stays clear for the fixed audio dock
+  const dockW = narrow ? 180 : 300
+  const dockH = narrow ? 88 : 112
+  if (cx - slot.hw < dockW && cy + slot.hh + label > height - dockH) cy = clampY(height - dockH - slot.hh - label)
+  // toys slide off the player card instead of covering it
+  const player = isToy(slot.id) ? slots.find((s) => s.id === 'music') : undefined
+  if (player && Math.abs(cx - player.lx) < slot.hw + player.hw && Math.abs(cy - player.ly) < slot.hh + player.hh) {
+    if (narrow) cy = clampY(player.ly - player.hh - slot.hh - label)
+    else cx = clampX(player.lx + (cx < player.lx ? -1 : 1) * (player.hw + slot.hw))
   }
+  return { x: cx, y: cy }
 }
 
 /** advances each orbit and moves slot + 3D model to the same live centre */
@@ -205,7 +239,7 @@ function place(time: number, dt: number) {
     const orbit = orbits.get(slot.id)!
     const dragged = drag?.moved && drag.id === slot.id
     if (!dragged) {
-      if (!still && slot.id !== hovered.value && slot.id !== selected.value && drag?.id !== slot.id) orbit.angle += ORBIT_SPEED * dt
+      if (!still && slot.id !== 'music' && slot.id !== hovered.value && slot.id !== selected.value && drag?.id !== slot.id) orbit.angle += ORBIT_SPEED * dt
       slot.x = centre.x + Math.cos(orbit.angle) * orbit.radius * ax
       slot.y = centre.y + Math.sin(orbit.angle) * orbit.radius * ay
     }
@@ -223,7 +257,7 @@ function onSlotDown(id: WorldId, event: PointerEvent) {
   suppressClick = false
   const target = event.target as Element
   const slot = slots.find((s) => s.id === id)
-  if (drag || !slot || event.button !== 0 || target.closest('.name--button, a, .sp-btn')) return
+  if (drag || !slot || event.button !== 0 || target.closest('.slot--music .name--button, a, .sp-btn')) return
   drag = { id, pointerId: event.pointerId, target, px: event.clientX, py: event.clientY, x: slot.lx, y: slot.ly, moved: false }
   window.addEventListener('pointermove', onDragMove)
   window.addEventListener('pointerup', onDragEnd)
@@ -539,14 +573,33 @@ function refresh() {
 watch(() => state.isReducedMotion, settle)
 watch([hovered, selected], () => { if (state.isReducedMotion) draw(0, 0) })
 
-onMounted(() => {
-  if (webglCanvas.value) {
-    try {
-      scene.value = markRaw(new PersonalWorldsScene(webglCanvas.value, onExplode))
-    } catch (error) {
-      console.warn('3D toys unavailable, showing stickers', error)
-    }
+let sceneObserver: IntersectionObserver | null = null
+
+function onContextLost() {
+  scene.value?.dispose()
+  scene.value = null
+}
+
+function createScene() {
+  const el = webglCanvas.value
+  if (!el) return
+  try {
+    const lite = window.matchMedia('(pointer: coarse)').matches
+    el.addEventListener('webglcontextlost', onContextLost, { once: true })
+    scene.value = markRaw(new PersonalWorldsScene(el, onExplode, lite))
+    measure()
+  } catch (error) {
+    console.warn('3D toys unavailable, showing stickers', error)
   }
+}
+
+onMounted(() => {
+  sceneObserver = new IntersectionObserver(([entry]) => {
+    if (!entry.isIntersecting) return
+    sceneObserver?.disconnect()
+    createScene()
+  }, { rootMargin: '320px' })
+  if (root.value) sceneObserver.observe(root.value)
   refresh()
   resizer = new ResizeObserver(refresh)
   if (stage.value) resizer.observe(stage.value)
@@ -566,6 +619,10 @@ onUnmounted(() => {
   document.removeEventListener('pointerdown', onOutside)
   window.clearTimeout(boomTimer)
   stopDragListeners()
+  sceneObserver?.disconnect()
+  if (selected.value) scrollLock(false)
+  window.removeEventListener('keydown', onDialogKey)
+  webglCanvas.value?.removeEventListener('webglcontextlost', onContextLost)
   scene.value?.dispose()
   scene.value = null
 })
@@ -577,7 +634,7 @@ onUnmounted(() => {
       <RippleHeading id="worlds-title" tag="h2" text="Off-screen, what fuels the craft." :radius="180" class="cx-title" />
     </header>
 
-    <div ref="stage" class="stage" data-no-blackhole @keydown.esc="closeCard()">
+    <div ref="stage" class="stage" data-no-blackhole>
       <canvas ref="canvas" class="field" aria-hidden="true" />
       <canvas ref="webglCanvas" class="worlds-3d" aria-hidden="true" />
 
@@ -597,20 +654,17 @@ onUnmounted(() => {
         >
           <template v-if="isToy(w.id)">
             <button
-              type="button" class="chip toy" :aria-label="TOYS[w.id]"
+              type="button" class="chip toy" :aria-label="`${w.name}: ${TOYS[w.id]}`" :data-world="w.id"
+              :aria-haspopup="w.id === GAME_ID ? undefined : 'dialog'" :aria-expanded="w.id === GAME_ID ? undefined : selected === w.id"
               @click="poke(w.id)"
               @pointerdown="hold(w.id, true)" @pointerup="hold(w.id, false)" @pointercancel="leaveToy(w.id)"
               @pointerenter="hoverToy(w.id, $event)" @pointermove="hoverToy(w.id, $event)" @pointerleave="leaveToy(w.id)"
-              @keydown="holdKey(w.id, $event)" @keyup="holdKey(w.id, $event)" @blur="leaveToy(w.id)"
+              @keydown="holdKey(w.id, $event)" @keyup="holdKey(w.id, $event)" @focus="hovered = w.id" @blur="leaveToy(w.id)"
               @contextmenu.prevent
             >
               <span v-if="!scene" class="die"><WorldEmblem :id="w.id" :active="hovered === w.id" /></span>
+              <span class="name name--toy">{{ w.name }}</span>
             </button>
-            <button
-              type="button" class="name name--button" :data-world="w.id" aria-haspopup="dialog"
-              :aria-expanded="selected === w.id" :aria-label="`About ${w.name}`" @click="pick(w.id)"
-              @pointerenter="hovered = w.id" @pointerleave="hovered = null" @focus="hovered = w.id" @blur="hovered = null"
-            >{{ w.name }}</button>
           </template>
           <template v-else>
             <div class="player" @pointerenter="hovered = w.id" @pointerleave="hovered = null" @focusin="hovered = w.id" @focusout="hovered = null">
@@ -628,7 +682,7 @@ onUnmounted(() => {
       <Transition name="card">
         <div
           v-if="world" :key="world.id" ref="card" class="card" :style="cardPos"
-          role="dialog" tabindex="-1" aria-labelledby="world-card-title"
+          role="dialog" aria-modal="true" tabindex="-1" aria-labelledby="world-card-title"
         >
           <div class="card-head">
             <h3 id="world-card-title" class="m-0 font-display text-3xl">{{ world.name }}</h3>
@@ -651,7 +705,7 @@ onUnmounted(() => {
 </template>
 
 <style scoped>
-.worlds { display: flex; flex-direction: column; min-height: 120dvh; padding-block: 5rem 3rem; overflow: clip; }
+.worlds { display: flex; flex-direction: column; min-height: 120dvh; padding-block: 7rem 3rem; scroll-margin-top: 5rem; overflow: clip; }
 .intro { display: grid; gap: 0.75rem; justify-items: center; width: min(100% - 2rem, 64rem); margin-inline: auto; text-align: center; }
 .stage { position: relative; flex: 1; min-height: 40rem; perspective: 900px; }
 .field, .worlds-3d { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
@@ -691,6 +745,10 @@ figcaption::after { content: '2012' / ''; font-family: var(--ds-font-mono); font
 }
 
 .toy { -webkit-tap-highlight-color: transparent; }
+/* soft radial sheen that seats each model on the obsidian */
+.toy::before { content: ''; position: absolute; inset: -18%; border-radius: 50%; pointer-events: none; background: radial-gradient(circle at 42% 38%, rgb(229 192 123 / 0.13), rgb(255 106 69 / 0.06) 42%, transparent 68%); }
+.name--toy { pointer-events: auto; border: 1px solid var(--ds-border); line-height: 1.5rem; }
+.toy:hover .name--toy, .toy[aria-expanded='true'] .name--toy { border-color: var(--ds-accent); }
 .name--button { pointer-events: auto; min-height: 1.75rem; border: 1px solid var(--ds-border); color: var(--ds-text); cursor: pointer; }
 .name--button:hover, .name--button[aria-expanded='true'] { border-color: var(--ds-accent); }
 .name--button:focus-visible { outline: 2px solid var(--ds-focus); outline-offset: 2px; }
@@ -724,10 +782,14 @@ figcaption::after { content: '2012' / ''; font-family: var(--ds-font-mono); font
 @keyframes bar { to { transform: scaleY(1); } }
 
 @media (max-width: 640px) {
-  .worlds { min-height: 100dvh; }
+  .worlds { min-height: 100dvh; padding-bottom: 6rem; }
   .stage { min-height: 58rem; }
   .medallion { top: 40%; }
   .slot { left: var(--nx); top: var(--ny); }
+}
+@media (min-width: 641px) and (max-height: 820px) {
+  .worlds { min-height: 100dvh; padding-block: 6.5rem 2rem; }
+  .stage { min-height: 36rem; }
 }
 @media (prefers-reduced-motion: reduce) {
   .pulse, .bars.is-playing i { animation: none; }
