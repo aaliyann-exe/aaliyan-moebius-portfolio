@@ -1,6 +1,8 @@
 <script setup lang="ts">
 import { initConsoleBridge } from './composables/useConsoleBridge'
-import { onMounted, onUnmounted, ref } from 'vue'
+import { defineAsyncComponent, onMounted, onUnmounted, ref } from 'vue'
+import { initVisitorTelemetry } from '@/composables/useVisitorTelemetry'
+import { useVaultTrigger } from '@/composables/useVaultTrigger'
 import CraftTelemetryHud from '@/components/chrome/CraftTelemetryHud.vue'
 import MusicDeck3D from '@/components/chrome/MusicDeck3D.vue'
 import AboutAndTrajectory from '@/components/craft/AboutAndTrajectory.vue'
@@ -21,6 +23,10 @@ import { destroyMasterTicker, initMasterTicker, useContinuumState } from '@/comp
 import { destroyProximityTilt, initProximityTilt } from '@/composables/useProximityTilt'
 
 const state = useContinuumState()
+const AdminVaultModal = defineAsyncComponent(() => import('@/components/admin/AdminVaultModal.vue'))
+const vaultOpen = ref(false)
+useVaultTrigger(() => { vaultOpen.value = true })
+let stopTelemetry: (() => void) | undefined
 const main = ref<HTMLElement | null>(null)
 
 // focus without a hash jump, which would fight the looping scroll
@@ -29,11 +35,13 @@ function skipToContent() {
 }
 
 onMounted(() => {
+  stopTelemetry = initVisitorTelemetry()
   initConsoleBridge()
   initMasterTicker()
   initProximityTilt()
 })
 onUnmounted(() => {
+  stopTelemetry?.()
   destroyProximityTilt()
   destroyMasterTicker()
 })
@@ -62,6 +70,7 @@ onUnmounted(() => {
   <div v-if="state.isInfiniteEnabled" data-loop-clone aria-hidden="true" inert class="relative z-10 h-dvh overflow-hidden">
     <HeroStage is-loop-clone />
   </div>
+  <AdminVaultModal v-if="vaultOpen" @close="vaultOpen = false" />
 </template>
 
 <style scoped>
