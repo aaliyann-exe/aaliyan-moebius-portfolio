@@ -58,12 +58,15 @@ function unlight(root: Object3D): void {
 export class PersonalWorldsScene {
   private readonly renderer: WebGLRenderer
   private readonly entries = new Map<World3DId, Entry>()
+  private readonly observer: IntersectionObserver
+  private visible = false
+  private readonly renderEntries: Entry[]
   private height = 0
   private readonly maxDpr: number
 
   /** throws when no WebGL context is available */
   constructor(canvas: HTMLCanvasElement, onExplode?: () => void, lite = false) {
-    this.maxDpr = lite ? 1.25 : 2
+    this.maxDpr = lite ? 1.25 : 1.5
     this.renderer = new WebGLRenderer({ canvas, alpha: true, antialias: !lite })
     this.renderer.setClearColor(0x000000, 0)
     this.renderer.autoClear = false
@@ -86,6 +89,11 @@ export class PersonalWorldsScene {
         state: { hovered: false, pointerX: 0, pointerY: 0, reducedMotion: false },
       })
     }
+    this.renderEntries = Array.from(this.entries.values())
+    this.observer = new IntersectionObserver(entries => {
+      this.visible = entries[entries.length - 1].isIntersecting
+    })
+    this.observer.observe(canvas)
   }
 
   /** slot centre and edge in CSS px, relative to the canvas top-left */
@@ -106,7 +114,8 @@ export class PersonalWorldsScene {
   }
 
   setHovered(id: World3DId | null, px = 0, py = 0): void {
-    for (const [key, { state }] of this.entries) {
+    for (const { model, state } of this.renderEntries) {
+      const key = model.id
       state.hovered = key === id
       state.pointerX = key === id ? MathUtils.clamp(px, -1, 1) : 0
       state.pointerY = key === id ? MathUtils.clamp(py, -1, 1) : 0
@@ -115,16 +124,25 @@ export class PersonalWorldsScene {
 
   resize(w: number, h: number): void {
     this.height = h
-    this.renderer.setPixelRatio(Math.min(this.maxDpr, window.devicePixelRatio || 1))
-    this.renderer.setSize(w, h, false)
+    this.renderer.setDrawingBufferSize(w, h, Math.min(this.maxDpr, window.devicePixelRatio || 1))
   }
 
   render(time: number, dt: number, reducedMotion: boolean): void {
+    if (!this.visible || document.hidden) {
+      // The owner restores saved toy state with zero-time updates during preload.
+      if (dt === 0 && reducedMotion) {
+        for (const { model, state, rect } of this.renderEntries) {
+          state.reducedMotion = true
+          if (rect.size) model.update(time, 0, state)
+        }
+      }
+      return
+    }
     const r = this.renderer
     r.setScissorTest(false)
     r.clear()
     r.setScissorTest(true)
-    for (const { model, scene, camera, rect, state } of this.entries.values()) {
+    for (const { model, scene, camera, rect, state } of this.renderEntries) {
       if (!rect.size) continue
       state.reducedMotion = reducedMotion
       model.update(time, dt, state)
@@ -143,6 +161,8 @@ export class PersonalWorldsScene {
       model.dispose()
       scene.clear()
     }
+    this.observer.disconnect()
+    this.renderEntries.length = 0
     this.entries.clear()
     this.renderer.dispose()
     this.renderer.forceContextLoss()
