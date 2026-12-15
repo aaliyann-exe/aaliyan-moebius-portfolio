@@ -1,7 +1,8 @@
 /** Music Deck playback: a dropped file, else /audio/lofi.mp3 when present, else a small Web Audio generator. */
 
-import { computed, ref } from 'vue'
+import { computed } from 'vue'
 import { useContinuumState } from '@/composables/useMasterTicker'
+import { getAudioContext, holdAudio, releaseAudio } from './uiFoley'
 
 const FILE_URL = '/audio/lofi.mp3'
 const LOOKAHEAD_S = 1.4
@@ -17,81 +18,7 @@ export function readActiveSpectrum(target: Uint8Array): boolean {
 /** single source of truth for every play indicator */
 export const isPlaying = computed(() => useContinuumState().audio.playing)
 
-/* Micro-Foley UI bus: silent until a user gesture enables it */
-export type FoleyKind = 'tick' | 'snap' | 'detent' | 'chime' | 'whoosh' | 'key'
-
-/** [wave | noise, start Hz, end Hz, seconds, peak gain] */
-const FOLEY: Record<FoleyKind, [OscillatorType | 'noise', number, number, number, number]> = {
-  tick: ['square', 2600, 2000, 0.012, 0.04],
-  snap: ['noise', 3200, 1400, 0.022, 0.08],
-  detent: ['triangle', 900, 520, 0.02, 0.05],
-  chime: ['sine', 1318, 1760, 0.044, 0.06],
-  whoosh: ['noise', 400, 2400, 0.044, 0.07],
-  key: ['noise', 1800, 900, 0.018, 0.06],
-}
-
-export const sfxEnabled = ref(false)
-let foleyCtx: AudioContext | null = null
-let foleyNoise: AudioBuffer | null = null
-let foleyLast = 0
-
-/** call from a click or key press so the context is allowed to start */
-export function setSfxEnabled(on: boolean) {
-  sfxEnabled.value = on
-  if (!on) return
-  foleyCtx ??= new AudioContext()
-  if (foleyCtx.state === 'suspended') void foleyCtx.resume().catch(() => {})
-}
-
-export function foley(kind: FoleyKind) {
-  window.dispatchEvent(new CustomEvent<FoleyKind>('continuum:foley', { detail: kind }))
-}
-
-function playFoley(event: Event) {
-  const spec = FOLEY[(event as CustomEvent<FoleyKind>).detail]
-  const ctx = foleyCtx
-  if (!spec || !sfxEnabled.value || !ctx || ctx.state !== 'running' || document.hidden) return
-  const at = ctx.currentTime
-  if (at - foleyLast < 0.035) return
-  foleyLast = at
-  const [type, from, to, length, peak] = spec
-  const gain = ctx.createGain()
-  gain.gain.setValueAtTime(0.0001, at)
-  gain.gain.exponentialRampToValueAtTime(peak, at + 0.003)
-  gain.gain.exponentialRampToValueAtTime(0.0001, at + length)
-  gain.connect(ctx.destination)
-  let source: AudioScheduledSourceNode
-  if (type === 'noise') {
-    if (!foleyNoise) {
-      foleyNoise = ctx.createBuffer(1, Math.floor(ctx.sampleRate * 0.1), ctx.sampleRate)
-      const data = foleyNoise.getChannelData(0)
-      for (let i = 0; i < data.length; i++) data[i] = Math.random() * 2 - 1
-    }
-    const node = ctx.createBufferSource()
-    const filter = ctx.createBiquadFilter()
-    node.buffer = foleyNoise
-    filter.type = 'bandpass'
-    filter.frequency.setValueAtTime(from, at)
-    filter.frequency.exponentialRampToValueAtTime(to, at + length)
-    node.connect(filter).connect(gain)
-    source = node
-  } else {
-    const node = ctx.createOscillator()
-    node.type = type
-    node.frequency.setValueAtTime(from, at)
-    node.frequency.exponentialRampToValueAtTime(to, at + length)
-    node.connect(gain)
-    source = node
-  }
-  source.onended = () => gain.disconnect()
-  source.start(at)
-  source.stop(at + length)
-}
-
-if (typeof window !== 'undefined') {
-  window.addEventListener('continuum:foley', playFoley)
-  import.meta.hot?.dispose(() => window.removeEventListener('continuum:foley', playFoley))
-}
+export { foley, setSfxEnabled, sfxEnabled, type FoleyKind } from './uiFoley'
 
 interface Mood {
   bpm: number
@@ -139,6 +66,8 @@ export type SourceKind = 'synth' | 'file' | 'custom'
 interface Hooks {
   onSource: (kind: SourceKind) => void
   onBlocked: () => void
+  /** `aaliyan:toggle-lofi` was dispatched; the owner holds play state */
+  onToggle?: () => void
 }
 
 export function createLofiPlayer(hooks: Hooks) {
@@ -165,6 +94,10 @@ export function createLofiPlayer(hooks: Hooks) {
   let level = 0.6
   let wanted = false
   let dead = false
+  let limiter: DynamicsCompressorNode | null = null
+  const owner = Symbol('lofi')
+  const onToggle = () => hooks.onToggle?.()
+  window.addEventListener('aaliyan:toggle-lofi', onToggle)
 
   // content-type check: dev servers answer a missing file with index.html and HTTP 200
   const hasFile = () => (probe ??= fetch(FILE_URL, { method: 'HEAD' })
@@ -180,8 +113,8 @@ export function createLofiPlayer(hooks: Hooks) {
 
   function ensureContext(): AudioContext {
     if (ctx) return ctx
-    ctx = new AudioContext()
-    const limiter = ctx.createDynamicsCompressor()
+    ctx = getAudioContext()
+    limiter = ctx.createDynamicsCompressor()
     master = ctx.createGain()
     master.gain.value = gainFor(level)
     analyser = ctx.createAnalyser()
@@ -349,6 +282,7 @@ export function createLofiPlayer(hooks: Hooks) {
     window.clearTimeout(sleeper)
     // created and resumed before any await so the click still counts as a user gesture
     const context = ensureContext()
+    holdAudio(owner)
     context.resume().catch(() => hooks.onBlocked())
     const run = ++generation
     const stale = () => !wanted || dead || run !== generation
@@ -418,7 +352,7 @@ export function createLofiPlayer(hooks: Hooks) {
       element?.pause()
       stopSynth()
       window.clearTimeout(sleeper)
-      sleeper = window.setTimeout(() => { if (ctx?.state === 'running') void ctx.suspend() }, 220)
+      sleeper = window.setTimeout(() => releaseAudio(owner), 220)
     },
     setTrack(index: number) {
       track = index
@@ -468,12 +402,16 @@ export function createLofiPlayer(hooks: Hooks) {
       wanted = false
       if (activeSpectrum === getFrequencyData) activeSpectrum = null
       window.clearTimeout(sleeper)
-      window.clearInterval(timer)
-      timer = 0
+      window.removeEventListener('aaliyan:toggle-lofi', onToggle)
+      stopSynth()
       release()
       revokeCustom()
-      void ctx?.close()
+      master?.disconnect()
+      analyser?.disconnect()
+      limiter?.disconnect()
+      releaseAudio(owner, true)
       ctx = null
+      master = null
       analyser = null
     },
   }

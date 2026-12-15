@@ -3,7 +3,8 @@ import { computed, markRaw, nextTick, onMounted, onUnmounted, reactive, ref, sha
 import RippleHeading from '@/components/ui/RippleHeading.vue'
 import { registerTickerCallback, useContinuumState } from '@/composables/useMasterTicker'
 import type { MusicDeckScene } from '@/webgl/MusicDeckScene'
-import { createLofiPlayer, foley, setSfxEnabled, sfxEnabled, TRACKS, type Track } from './lofiEngine'
+import { createLofiPlayer, foley, TRACKS, type Track } from './lofiEngine'
+import { followLofi, useFoleyState } from './uiFoley'
 import MusicVisualizer from './MusicVisualizer.vue'
 
 const DISC_MIME = 'application/x-music-disc'
@@ -21,6 +22,7 @@ const ICON = {
 
 const state = useContinuumState()
 const audio = state.audio
+const { sfxEnabled, reducedMotion, toggleSfx } = useFoleyState()
 const open = ref(false)
 /** /audio/lofi.mp3 has taken over from the generator */
 const override = ref(false)
@@ -274,7 +276,7 @@ function onEscape() {
 
 watch(() => audio.playing, (on) => {
   scene.value?.setPlaying(on)
-  if (on) setSfxEnabled(true)
+  if (on) followLofi()
   if (on) void player?.play(audio.trackIndex, audio.volume)
   else player?.pause()
 })
@@ -286,6 +288,7 @@ onMounted(() => {
   player = createLofiPlayer({
     onSource: (kind) => { override.value = kind === 'file' },
     onBlocked: () => { audio.playing = false },
+    onToggle: () => audio.togglePlay(),
   })
   stopTicker = registerTickerCallback((time, deltaMs) => {
     const deck = scene.value
@@ -426,8 +429,15 @@ onUnmounted(() => {
             <input class="sr-only" type="file" accept="audio/*,.mp3,.wav,.ogg,.m4a" @change="onPick" />
           </label>
           <button v-if="customName" type="button" class="file data-text interactive-chip" @click="ejectFile">Eject file</button>
-          <button type="button" class="file data-text interactive-chip" :aria-pressed="sfxEnabled" @click="setSfxEnabled(!sfxEnabled)">
-            UI sound {{ sfxEnabled ? 'on' : 'off' }}
+          <button
+            type="button"
+            class="file sfx data-text interactive-chip"
+            :aria-pressed="sfxEnabled"
+            :disabled="reducedMotion"
+            :title="reducedMotion ? 'Muted while reduced motion is on' : undefined"
+            @click="toggleSfx"
+          >
+            UI SFX {{ reducedMotion ? 'muted' : sfxEnabled ? 'on' : 'off' }}
           </button>
           <p class="data-text hint">or drop a file on the turntable</p>
         </div>
@@ -617,6 +627,9 @@ button:disabled { opacity: 0.4; }
 
 .files { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; }
 .file { padding: 0.25rem 0.6rem; border: 1px solid var(--ds-text-muted); border-radius: 4px; color: var(--ds-text); cursor: pointer; }
+.sfx { border-radius: 999px; }
+.sfx[aria-pressed='true'] { border-color: #ff6a45; color: #ff6a45; }
+.sfx:disabled { border-color: #9a989e; color: #9a989e; cursor: not-allowed; }
 .file:focus-within { outline: 2px solid var(--ds-focus); outline-offset: 3px; }
 .hint { margin: 0; color: var(--ds-text-muted); }
 .notice { margin: 0; color: var(--ds-accent); }
