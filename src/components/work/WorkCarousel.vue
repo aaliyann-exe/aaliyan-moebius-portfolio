@@ -224,7 +224,9 @@ function onCard(index: number, event: MouseEvent) {
   const onCue = !!(event.target as HTMLElement).closest('.cue')
   if (mode.value === 'ribbon' && index !== front.value && !onCue) return goTo(index)
   state.setCursor('default')
-  chamberTransition.originRect = (event.currentTarget as HTMLElement).getBoundingClientRect()
+  const card = event.currentTarget as HTMLElement
+  chamberTransition.originRect = card.getBoundingClientRect()
+  chamberTransition.sourceEl = card
   goTo(index)
   state.selectProject(ALL_PROJECTS[index].slug)
 }
@@ -251,7 +253,13 @@ watch(() => state.selectedProjectSlug, async (slug, previous) => {
   goTo(index)
   if (slug) return
   await nextTick()
-  slots.value[index]?.querySelector<HTMLButtonElement>('.cue')?.focus({ preventScroll: true })
+  const source = chamberTransition.sourceEl
+  chamberTransition.sourceEl = null
+  // the opening card if it is still the one shown, else that slot's cue
+  const cue = source?.isConnected && slots.value[index]?.contains(source)
+    ? source.querySelector<HTMLButtonElement>('.cue') ?? source
+    : slots.value[index]?.querySelector<HTMLButtonElement>('.cue')
+  cue?.focus({ preventScroll: true })
 })
 
 watch(front, () => foley('snap'))
