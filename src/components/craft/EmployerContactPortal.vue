@@ -1,6 +1,8 @@
 <script setup lang="ts">
 import VisitorSignalStrip from './VisitorSignalStrip.vue'
-import { computed, onMounted, onUnmounted, ref } from 'vue'
+import { onMounted, onUnmounted, ref } from 'vue'
+import NowShippingStrip from './NowShippingStrip.vue'
+import { useLivePresence } from '@/composables/useLivePresence'
 import RippleHeading from '@/components/ui/RippleHeading.vue'
 import { CAT_AVATARS, CONTACT_NOTES, PROFILE } from '@/data/portfolio'
 import { registerTickerCallback, triggerShockwave, useContinuumState } from '@/composables/useMasterTicker'
@@ -16,10 +18,7 @@ const rows = [
   { id: 'resume-pdf', label: 'Résumé (PDF)', href: PROFILE.resumePdf, address: '', note: 'Direct PDF download', arrow: '↓', download: true },
 ]
 
-const format = new Intl.DateTimeFormat('en-GB', { timeZone: PROFILE.timeZone, hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23' })
-const now = ref(new Date())
-const time = computed(() => format.format(now.value))
-let clock = 0
+const { time, label: presenceLabel } = useLivePresence()
 let copyTimer = 0
 
 const foley = (detail: 'tick' | 'chime') => window.dispatchEvent(new CustomEvent('continuum:foley', { detail }))
@@ -81,7 +80,6 @@ const drawn = ref(false)
 let observer: IntersectionObserver | null = null
 
 onMounted(() => {
-  clock = window.setInterval(() => (now.value = new Date()), 1000)
   observer = new IntersectionObserver(([entry]) => {
     if (!entry.isIntersecting) return
     drawn.value = true
@@ -90,7 +88,6 @@ onMounted(() => {
   if (rule.value) observer.observe(rule.value)
 })
 onUnmounted(() => {
-  window.clearInterval(clock)
   window.clearTimeout(copyTimer)
   stopScramble?.()
   observer?.disconnect()
@@ -106,6 +103,7 @@ onUnmounted(() => {
         <div class="telemetry">
           <p class="m-0 font-mono text-4xl tabular-nums"><time>{{ time }}</time></p>
           <p class="data-text m-0 text-muted">{{ PROFILE.timeZoneLabel }}</p>
+          <p class="data-text m-0">{{ presenceLabel }}</p>
           <p class="m-0 mt-3">Islamabad, Pakistan (on-site &amp; remote)</p>
           <p class="availability">{{ PROFILE.availability }}</p>
         </div>
@@ -127,6 +125,8 @@ onUnmounted(() => {
         <p class="status data-text" aria-hidden="true">{{ shown }}</p>
         <p class="sr-only" role="status">{{ copyStatus }}</p>
       </div>
+
+      <NowShippingStrip />
 
       <div>
         <div ref="rule" class="draw-rule" :class="{ 'is-in': drawn }" aria-hidden="true" />
