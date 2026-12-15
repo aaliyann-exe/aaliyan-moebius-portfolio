@@ -44,7 +44,7 @@ function keyboard(base: Group, trackPoint: Group) {
     'Tab:1.5 Q W E R T Y U I O P [ ] \\:1.5',
     'Caps:1.8 A S D F G H J K L ; ’ Enter:2.2',
     'Shift:2.3 Z X C V B N M , . / Shift:2.7',
-    'Fn Ctrl ❖ Alt Space:5.5 Alt Ctrl',
+    'Fn Ctrl Win Alt Space:5.5 Alt Ctrl',
   ]
   const zAt = (row: number) => -1.31 + row * 0.255
   rows.forEach((row, r) => {
