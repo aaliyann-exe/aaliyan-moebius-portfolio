@@ -17,6 +17,8 @@ interface Item {
   maxTilt: number | null
   alpha: number
   hovered: boolean
+  near: boolean
+  rect: DOMRect | null
   rx: Spring
   ry: Spring
   z: Spring
@@ -25,8 +27,15 @@ interface Item {
 const items = new Map<HTMLElement, Item>()
 let unregister: (() => void) | null = null
 let observer: MutationObserver | null = null
+let io: IntersectionObserver | null = null
 let dirty = true
 let sinceScan = 0
+let rectsDirty = true
+let settled = false
+let lastX = Number.NaN
+let lastY = Number.NaN
+let lastEnabled = false
+const invalidateRects = () => { rectsDirty = true }
 
 const spring = (): Spring => ({ value: 0, velocity: 0 })
 
@@ -44,15 +53,21 @@ function step(s: Spring, target: number, frames: number): void {
 function scan(): void {
   dirty = false
   const found = new Set(document.querySelectorAll<HTMLElement>('[data-proximity], [data-tilt]'))
-  for (const el of items.keys()) if (!found.has(el)) items.delete(el)
+  for (const [el] of items) if (!found.has(el)) { items.delete(el); io?.unobserve(el) }
   for (const el of found) {
     if (el.closest('[data-loop-clone]')) continue
-    const item = items.get(el) ?? { el, proximity: false, maxTilt: null, alpha: 0, hovered: false, rx: spring(), ry: spring(), z: spring() }
+    let item = items.get(el)
+    if (!item) {
+      item = { el, proximity: false, maxTilt: null, alpha: 0, hovered: false, near: false, rect: null, rx: spring(), ry: spring(), z: spring() }
+      io?.observe(el)
+    }
     item.proximity = el.hasAttribute('data-proximity')
     const tilt = el.getAttribute('data-tilt')
     item.maxTilt = tilt === null ? null : Number.parseFloat(tilt) || DEFAULT_TILT
     items.set(el, item)
   }
+  rectsDirty = true
+  settled = false
 }
 
 function frame(_time: number, deltaMs: number): void {
@@ -69,32 +84,43 @@ function frame(_time: number, deltaMs: number): void {
   const frames = Math.min(3, Math.max(1, Math.round(deltaMs / (1000 / 60))))
   const ease = 1 - Math.pow(0.82, deltaMs / (1000 / 60))
 
-  // all layout reads before any style write
-  const rects = Array.from(items.values(), (item) => ({ item, r: item.el.getBoundingClientRect() }))
+  if (!rectsDirty && settled && enabled === lastEnabled && x === lastX && y === lastY) return
+  lastEnabled = enabled
+  lastX = x
+  lastY = y
 
-  for (const { item, r } of rects) {
-    const visible = r.width > 0 && r.bottom > -REACH && r.top < window.innerHeight + REACH &&
+  // all layout reads (near items only, cached until scroll/resize/mutation) before any style write
+  if (rectsDirty) {
+    rectsDirty = false
+    for (const item of items.values()) item.rect = item.near ? item.el.getBoundingClientRect() : null
+  }
+
+  let allSettled = true
+  for (const item of items.values()) {
+    const r = item.rect
+    const visible = !!r && r.width > 0 && r.bottom > -REACH && r.top < window.innerHeight + REACH &&
       r.right > -REACH && r.left < window.innerWidth + REACH
     const slack = item.hovered ? HYSTERESIS : 0
-    item.hovered = enabled && visible && x >= r.left - slack && x <= r.right + slack && y >= r.top - slack && y <= r.bottom + slack
+    item.hovered = enabled && visible && x >= r!.left - slack && x <= r!.right + slack && y >= r!.top - slack && y <= r!.bottom + slack
 
     if (item.proximity) {
       let target = 0
       if (enabled && visible) {
-        const distance = Math.hypot(Math.max(r.left - x, 0, x - r.right), Math.max(r.top - y, 0, y - r.bottom))
+        const distance = Math.hypot(Math.max(r!.left - x, 0, x - r!.right), Math.max(r!.top - y, 0, y - r!.bottom))
         target = item.hovered ? 1 : Math.max(0, 1 - distance / REACH)
-        item.el.style.setProperty('--spot-x', `${(x - r.left).toFixed(1)}px`)
-        item.el.style.setProperty('--spot-y', `${(y - r.top).toFixed(1)}px`)
+        item.el.style.setProperty('--spot-x', `${(x - r!.left).toFixed(1)}px`)
+        item.el.style.setProperty('--spot-y', `${(y - r!.top).toFixed(1)}px`)
       }
       if (Math.abs(target - item.alpha) > 0.001) {
         item.alpha = still || Math.abs(target - item.alpha) < 0.01 ? target : item.alpha + (target - item.alpha) * ease
         item.el.style.setProperty('--prox-alpha', item.alpha.toFixed(3))
+        if (Math.abs(target - item.alpha) > 0.001) allSettled = false
       }
     }
 
     if (item.maxTilt === null) continue
-    const px = item.hovered ? Math.max(-1, Math.min(1, ((x - r.left) / r.width) * 2 - 1)) : 0
-    const py = item.hovered ? Math.max(-1, Math.min(1, ((y - r.top) / r.height) * 2 - 1)) : 0
+    const px = item.hovered && r ? Math.max(-1, Math.min(1, ((x - r.left) / r.width) * 2 - 1)) : 0
+    const py = item.hovered && r ? Math.max(-1, Math.min(1, ((y - r.top) / r.height) * 2 - 1)) : 0
     const targets = [-py * item.maxTilt, px * item.maxTilt, item.hovered ? LIFT : 0] as const
     const springs = [item.rx, item.ry, item.z] as const
     if (springs.every((s, i) => s.value === targets[i] && s.velocity === 0)) continue
@@ -104,14 +130,28 @@ function frame(_time: number, deltaMs: number): void {
     item.el.style.setProperty('--tilt-rx', `${item.rx.value.toFixed(2)}deg`)
     item.el.style.setProperty('--tilt-ry', `${item.ry.value.toFixed(2)}deg`)
     item.el.style.setProperty('--tilt-z', `${item.z.value.toFixed(2)}px`)
+    if (!springs.every((s, i) => s.value === targets[i] && s.velocity === 0)) allSettled = false
   }
+  settled = allSettled
 }
 
 export function initProximityTilt(): void {
   if (unregister || typeof window === 'undefined') return
   dirty = true
+  rectsDirty = true
+  settled = false
   sinceScan = SCAN_MS
-  observer = new MutationObserver(() => { dirty = true })
+  io = new IntersectionObserver((entries) => {
+    for (const e of entries) {
+      const item = items.get(e.target as HTMLElement)
+      if (item) item.near = e.isIntersecting
+    }
+    rectsDirty = true
+    settled = false
+  }, { rootMargin: '200px' })
+  window.addEventListener('scroll', invalidateRects, { passive: true, capture: true })
+  window.addEventListener('resize', invalidateRects, { passive: true })
+  observer = new MutationObserver(() => { dirty = true; rectsDirty = true })
   observer.observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['data-proximity', 'data-tilt'] })
   unregister = registerTickerCallback(frame)
 }
@@ -121,6 +161,10 @@ export function destroyProximityTilt(): void {
   unregister = null
   observer?.disconnect()
   observer = null
+  io?.disconnect()
+  io = null
+  window.removeEventListener('scroll', invalidateRects, { capture: true })
+  window.removeEventListener('resize', invalidateRects)
   items.clear()
 }
 
