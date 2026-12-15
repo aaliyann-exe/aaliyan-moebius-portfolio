@@ -7,6 +7,11 @@ const CHARGE_MS = 2820
 const REVEAL_MS = 3000
 const DONE_MS = 3550
 const CELLS = 24
+/** repeat visit in the same tab session: whole timeline compressed into this */
+const REPEAT_MS = 320
+/** a click or Escape plays only the tear, this fast */
+const SKIP_TEAR_MS = 180
+const SEEN_KEY = 'continuum:intro-seen'
 const TAU = Math.PI * 2
 const RINGS = 18
 const MERIDIANS = 32
@@ -27,7 +32,38 @@ const warp = computed(() => (1 + progress.value * progress.value * 8).toFixed(1)
 const canvas = ref<HTMLCanvasElement>()
 document.documentElement.dataset.introPhase = phase.value
 
-let startedAt = 0
+let elapsed = 0
+let lastAt = 0
+/** timeline ms per real ms */
+let speed = 1
+let skipped = false
+
+function seenThisSession() {
+  try { return sessionStorage.getItem(SEEN_KEY) === '1' } catch { return false }
+}
+function markSeen() {
+  try { sessionStorage.setItem(SEEN_KEY, '1') } catch { /* storage blocked: full intro next time */ }
+}
+
+/** jump to the tear and play it quickly; the overlay never changes size, so nothing shifts */
+function skip() {
+  if (skipped || phase.value === 'done') return
+  skipped = true
+  if (elapsed < REVEAL_MS) elapsed = REVEAL_MS
+  progress.value = 1
+  speed = (DONE_MS - REVEAL_MS) / SKIP_TEAR_MS
+}
+function onSkipKey(event: KeyboardEvent) {
+  if (event.key === 'Escape') skip()
+}
+function addSkipListeners() {
+  window.addEventListener('pointerdown', skip)
+  window.addEventListener('keydown', onSkipKey)
+}
+function removeSkipListeners() {
+  window.removeEventListener('pointerdown', skip)
+  window.removeEventListener('keydown', onSkipKey)
+}
 let unregister: (() => void) | undefined
 let ready = false
 let ctx: CanvasRenderingContext2D | null = null
@@ -179,11 +215,13 @@ function draw(elapsed: number) {
 function announceReady() {
   if (ready) return
   ready = true
+  markSeen()
   window.dispatchEvent(new CustomEvent('continuum:intro-ready'))
 }
 
 function finish() {
   unregister?.()
+  removeSkipListeners()
   phase.value = 'done'
   document.documentElement.dataset.introPhase = 'done'
   announceReady()
@@ -191,9 +229,11 @@ function finish() {
 
 function step(_time: number, deltaMs: number) {
   if (state.isReducedMotion) return finish()
-  const elapsed = performance.now() - startedAt
+  const now = performance.now()
+  elapsed += (now - lastAt) * speed
+  lastAt = now
   progress.value = Math.min(1, elapsed / CHARGE_MS)
-  travel += (Math.min(deltaMs, 50) / 1000) * (0.08 + 0.7 * progress.value ** 2)
+  travel += (Math.min(deltaMs, 50) / 1000) * speed * (0.08 + 0.7 * progress.value ** 2)
   if (elapsed >= REVEAL_MS && phase.value !== 'tearing') {
     phase.value = 'tearing'
     document.documentElement.dataset.introPhase = 'entering'
@@ -214,7 +254,9 @@ onMounted(() => {
     resize()
     window.addEventListener('resize', resize)
     draw(0)
-    startedAt = performance.now()
+    if (seenThisSession()) speed = DONE_MS / REPEAT_MS
+    lastAt = performance.now()
+    addSkipListeners()
     unregister = registerTickerCallback(step)
   }
 })
