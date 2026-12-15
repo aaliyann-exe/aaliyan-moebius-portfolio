@@ -6,12 +6,10 @@ import { BIO_PARAGRAPHS, HERO_METRICS, PROFILE } from '@/data/portfolio'
 
 const state = useContinuumState()
 
-const terms = ['LAYOUT & TYPE', 'SELECTABLE DOM', 'VUE 3 & THREE.JS', 'ACCESSIBLE SEMANTICS', '10,000+ PRODUCTS', 'ISLAMABAD · PKT']
+const terms = ['LAYOUT & TYPE', 'SELECTABLE DOM', 'VUE 3 & THREE.JS', 'ACCESSIBLE SEMANTICS', '10,000+ PRODUCTS', 'ISLAMABAD / PKT']
 const rows = [terms, [...terms].reverse()]
 
-// first and third sentences of the third bio paragraph
-const sentences = (BIO_PARAGRAPHS[2] ?? '').split(/(?<=\.)\s+/)
-const thesis = [sentences[0], sentences[2]].filter(Boolean).join(' ')
+const thesis = BIO_PARAGRAPHS[2]
 const highlight = new Set(['stay', 'readable.', 'layout,', 'type,', 'real', 'text'])
 const headlineWords = PROFILE.headline.split(' ')
 const headline = ref<InstanceType<typeof RippleHeading> | null>(null)

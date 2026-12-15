@@ -25,8 +25,8 @@ function onKey(event: KeyboardEvent) {
 <template>
   <section class="scrubber" :class="{ dragging }" :aria-labelledby="`${id}-title`" :style="{ '--split': `${split}%` }">
     <header class="head">
-      <h3 :id="`${id}-title`" class="title">First draft <span class="arrow" aria-hidden="true">→</span> Rewrite</h3>
-      <span class="meta data-text">{{ entry.aspect }} · {{ statusLabel }}</span>
+      <h3 :id="`${id}-title`" class="title">First draft and rewrite</h3>
+      <span class="meta data-text">{{ entry.aspect }} / {{ statusLabel }}</span>
     </header>
 
     <div class="stage">
@@ -57,8 +57,8 @@ function onKey(event: KeyboardEvent) {
     </div>
 
     <div class="readout data-text" aria-hidden="true">
-      <span>Draft <b>{{ String(draftShare).padStart(3, '\u2007') }}%</b></span>
-      <span>Rewrite <b>{{ String(split).padStart(3, '\u2007') }}%</b></span>
+      <span>Draft <b>{{ draftShare }}%</b></span>
+      <span>Rewrite <b>{{ split }}%</b></span>
     </div>
   </section>
 </template>

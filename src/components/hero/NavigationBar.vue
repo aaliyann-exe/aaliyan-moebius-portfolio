@@ -20,7 +20,7 @@ const act = computed(() => ACTS[state.activeActIndex] ?? ACTS[0]!)
 const open = ref(false)
 const condensed = ref(false)
 const isMac = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform)
-const shortcut = isMac ? '⌘K' : 'Ctrl K'
+const shortcut = isMac ? 'Cmd K' : 'Ctrl K'
 
 const pill = ref<HTMLElement | null>(null)
 const list = ref<HTMLElement | null>(null)

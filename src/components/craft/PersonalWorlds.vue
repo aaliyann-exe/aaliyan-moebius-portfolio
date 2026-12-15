@@ -744,7 +744,7 @@ onUnmounted(() => {
         >
           <div class="card-head">
             <h3 id="world-card-title" class="m-0 font-display text-3xl">{{ world.name }}</h3>
-            <button type="button" class="cx-btn close" aria-label="Close" @click="closeCard()">✕</button>
+            <button type="button" class="cx-btn close" aria-label="Close" @click="closeCard()">x</button>
           </div>
           <p class="m-0 text-lg text-gold">{{ world.line }}</p>
           <p class="m-0 text-muted">{{ world.detail }}</p>

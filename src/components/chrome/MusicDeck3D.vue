@@ -348,7 +348,7 @@ onUnmounted(() => {
           <span class="led" aria-hidden="true" />
           <div class="min-w-0">
             <RippleHeading tag="h2" text="Music Deck" :radius="90" class="title" />
-            <p class="data-text readout" aria-live="polite">{{ audio.playing ? 'Playing' : 'Paused' }} · {{ title }} · {{ tempo }}</p>
+            <p class="data-text readout" aria-live="polite">{{ audio.playing ? 'Playing' : 'Paused' }} / {{ title }} / {{ tempo }}</p>
           </div>
           <button ref="collapser" type="button" class="key tactile ml-auto" aria-label="Close Music Deck" aria-expanded="true" @click="toggleOpen(false)">
             <svg viewBox="0 0 16 16" aria-hidden="true"><path :d="ICON.close" /></svg>

@@ -164,7 +164,7 @@ onUnmounted(() => {
               aria-label="Tool inspector" data-lenis-prevent data-no-blackhole
             >
               <div class="status">
-                <button v-if="pinned" type="button" class="pill data-text tactile" @click="release">Pinned ×</button>
+                <button v-if="pinned" type="button" class="pill data-text tactile" @click="release">Unpin</button>
                 <button v-if="!wide" ref="closeButton" type="button" class="cx-btn tactile" @click="release">Close</button>
               </div>
 
@@ -193,7 +193,7 @@ onUnmounted(() => {
                       <button type="button" class="cx-btn interactive-chip btn-pill-kinetic" @click="openProject($event, p.slug)">{{ p.title }}</button>
                     </li>
                   </ul>
-                  <p v-else class="m-0 text-sm text-muted">Practised off the clock, not yet part of a published build.</p>
+                  <p v-else class="m-0 text-sm text-muted">I use this in my own time. I have yet to ship a project with it.</p>
                 </div>
               </div>
             </aside>

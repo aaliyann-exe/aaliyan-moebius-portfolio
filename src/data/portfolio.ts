@@ -24,22 +24,22 @@ export const PROFILE = {
 export interface ContactNote { id: 'email' | 'github' | 'linkedin'; label: string; href: string; note: string }
 
 export const CONTACT_NOTES: readonly ContactNote[] = [
-  { id: 'email', label: 'Email', href: `mailto:${PROFILE.email}`, note: 'Best for anything that wants a reply. I answer within a day.' },
+  { id: 'email', label: 'Email', href: `mailto:${PROFILE.email}`, note: 'I reply to email within a day.' },
   { id: 'github', label: 'GitHub', href: PROFILE.github, note: 'Everything I have built, including what did not work out.' },
-  { id: 'linkedin', label: 'LinkedIn', href: PROFILE.linkedin, note: 'If that is where your hiring lives.' },
+  { id: 'linkedin', label: 'LinkedIn', href: PROFILE.linkedin, note: 'Message me here about a role.' },
 ]
 
 export const BIO_PARAGRAPHS: readonly string[] = [
-  'I am a first-semester computer science student, and I have been programming as a hobby since September 2022. Most of what I know arrived the same way: pick something I wanted to exist, start it badly, then rewrite it once I understood what I had actually built.',
-  'Three of the projects here are my own: a set of learning roadmaps for people starting out in programming, a storefront for a custom crochet business, and this site. The other three are client sites I worked on as part of the team at Sideline Technologies, where I was a software engineering intern from December 2025 to September 2026. Since September 2026 I have been a software engineer there, working in the daytime in parallel with my evening BS Computer Science classes at Air University, which started in August 2026.',
-  'The part of the web I care about is the part closest to the reader: layout, type, the moment a page stops looking like a wireframe. This site is the argument for that. Every word in this site is real text you can select, search, and translate.',
+  'I started programming for fun in September 2022. I learned most of what I know by rewriting early versions of things I wanted to use.',
+  'The coding roadmaps and crochet storefront are personal projects, as is this portfolio. I worked on the three client sites with the team at Sideline Technologies. I interned there from December 2025 to September 2026, when I became a software engineer. I work there during the day. I started my BS in Computer Science at Air University in August 2026 and attend first-semester classes in the evenings.',
+  'I spend most of my time on layout and type. Even over a 3D scene, you can select a word on this page. Browser search and translation work on it too.',
 ]
 
 export const PRINCIPLES: readonly string[] = [
-  'Learns by building something he wants to exist, then rewriting it once he understands it.',
-  'Cares most about layout, typography, and the reader-facing end of the web.',
-  'Treats accessibility as checkable work: keyboard order, contrast, semantics.',
-  'Writes labels before layout when the person using the thing is not him.',
+  'I usually understand a project better once I have rewritten it.',
+  'I pay close attention to how a page reads.',
+  'I test keyboard navigation and check the contrast. I also check that the markup describes each control.',
+  'I write the labels before laying out a page for someone else.',
 ]
 
 export const EXPERIENCE = [
@@ -47,20 +47,20 @@ export const EXPERIENCE = [
     title: 'Software Engineer',
     organisation: 'Sideline Technologies (PVT) LTD',
     type: 'Islamabad, on-site',
-    dates: 'September 2026 – Present',
+    dates: 'September 2026 to Present',
     note: 'Daytime engineering at Sideline Technologies, in parallel with evening classes at Air University.',
   },
   {
     title: 'Software Engineering Intern',
     organisation: 'Sideline Technologies (PVT) LTD',
-    type: 'Internship · Islamabad, on-site',
-    dates: 'December 2025 – September 2026',
+    type: 'Internship, Islamabad, on-site',
+    dates: 'December 2025 to September 2026',
     note: 'Front-end work on client websites, as part of the team. Three of them are projects 04 to 06 (Ruggedyann, Alluring Rugs, World Life Education Centre).',
   },
 ] as const
 
 export const EDUCATION = [
-  { title: 'BS Computer Science', organisation: 'Air University', dates: 'August 2026 – Present', note: 'First semester, evening programme.' },
+  { title: 'BS Computer Science', organisation: 'Air University', dates: 'August 2026 to Present', note: 'First semester, evening programme.' },
 ] as const
 
 export type TrackId = 'origin' | 'engineering' | 'academia'
@@ -89,9 +89,9 @@ const SIDELINE_PROJECTS = ['ruggedyann', 'alluring-rugs', 'world-life-education-
 export const TIMELINE: readonly TimelineEntry[] = [
   {
     id: 'hobby', track: 'origin', start: '2022-09', end: null,
-    date: 'September 2022 – Present', dateShort: 'Sep 2022',
+    date: 'September 2022 to Present', dateShort: 'Sep 2022',
     title: 'Programming as a hobby', organisation: 'Self-taught',
-    detail: 'Pick something I wanted to exist, start it badly, then rewrite it once I understood what I had actually built.',
+    detail: 'I learned by reworking early versions of my own projects.',
     projectSlugs: [],
   },
   {
@@ -148,9 +148,9 @@ export const FLAGSHIP_PROJECTS: readonly FlagshipProject[] = [
     role: 'Solo',
     blurb: 'Structured learning roadmaps for people starting out, written by someone who was recently stuck on all of it.',
     description: [
-      'Every roadmap I found while learning to code was a list of technologies with arrows between them. None of them said how long a step takes, what it feels like to be four days into something that should have taken an hour, or which parts you are allowed to skip for now. This is my attempt at the one I wanted.',
+      'When I was learning, the roadmaps I found connected technologies with arrows. I wanted to know whether four days on a supposedly hour-long step was normal. I also wanted to know what I could skip.',
       'It is a set of ordered paths. You pick roughly where you are, and it gives you the next thing to learn along with a reason that thing comes next. The content is structured data rather than pages of prose, so a path can be reordered or extended without opening a component.',
-      'The hard part was not the code. It was deciding what to leave out. A roadmap that lists everything is a search engine with extra steps, and the whole value is in the cutting.',
+      'Choosing what to leave out took the most time. A beginner should be able to pick the next lesson without researching every option first.',
     ],
     whatIDoDifferently: 'I built the whole path structure before I had written a single step of content, so the shape came from what was easy to model rather than from what a beginner actually needs next. If I started again I would write six real steps first and let the data structure be whatever those six turned out to need.',
     tech: ['Vue 3', 'HTML', 'CSS', 'JavaScript', 'Vite', 'Tailwind CSS', 'Vercel'],
@@ -165,13 +165,13 @@ export const FLAGSHIP_PROJECTS: readonly FlagshipProject[] = [
     title: 'Zeen Crochet',
     year: '2025',
     role: 'Solo, built for a client',
-    blurb: 'A storefront for a custom crochet business, built around the photographs and one question.',
+    blurb: 'A photo catalogue where customers can ask Zeen for a custom crochet piece.',
     description: [
-      'Zeen makes crochet to order. The work was already good. What was missing was somewhere to send people that was not a folder of photos and a series of messages explaining what was available.',
-      'So the storefront is built around two things: the photographs, at the size they deserve, and one question, which is what do you want made and how do you ask for it. The pieces are data rather than markup, so adding one is an edit to a single file.',
-      'It is the first thing I built where the person using it was not me. That changed how much of it I was allowed to find obvious, and it is the reason I now write the labels before I write the layout.',
+      'Zeen makes crochet pieces to order. Customers used to get a folder of photos and a series of messages explaining what was available.',
+      'Now customers can browse photos and ask about a piece on the storefront. Adding a piece takes one edit to the catalogue data.',
+      'This was my first project for someone else. Labels I thought were obvious needed another pass, so now I write them before I lay out the page.',
     ],
-    whatIDoDifferently: 'The photographs are loaded at full size and then scaled down in CSS, which is fine on my laptop and not fine on a phone with two bars of signal — which is most of the people it is for. I would size them properly before I did anything else to it, and I would have noticed sooner if I had opened it anywhere but at my desk.',
+    whatIDoDifferently: 'Most customers browse on phones with a weak signal. CSS shrinks the photos on screen, but each phone still downloads the full-size file. I would resize the photos first and test on a phone away from my desk.',
     tech: ['Vue 3', 'HTML', 'CSS', 'JavaScript', 'Vite', 'Tailwind CSS', 'Vercel'],
     links: [{ label: 'Live site', href: 'https://zeen-crochet.vercel.app' }],
   },
@@ -181,7 +181,7 @@ export const FLAGSHIP_PROJECTS: readonly FlagshipProject[] = [
     title: 'This Site',
     year: '2026',
     role: 'Solo, directing an AI coding agent',
-    blurb: 'The portfolio you are reading: an interactive dark-mode WebGL and typographic portfolio where every word is still real text.',
+    blurb: 'This portfolio uses WebGL for the scenery. The text sits in the page so you can select it.',
     description: [
       'I wanted a portfolio that felt like a place, and I wanted the 3D to be the kind you could take away without losing anything. So the words are ordinary page content, the landscapes are layers moving behind and in front of them, and the scene reads how far you have scrolled instead of taking the scroll away from you. With reduced motion switched on, the layers hold still and the page reads like any other.',
       'I built it by writing a long brief and directing an AI coding agent through it one phase at a time. Most of my job turned out to be deciding what counted as finished: every phase had to leave a site someone could be sent, and every claim in the build notes had to come from a real browser rather than from reading the code.',
@@ -234,7 +234,7 @@ export const CLIENT_PROJECTS: readonly ClientProject[] = [
     title: 'World Life Education Centre',
     year: '2026',
     role: 'Part of the team at Sideline Technologies',
-    blurb: 'The website of an accredited private high school in Ontario: its programs, admissions and community.',
+    blurb: 'Families can explore the programs at this accredited Ontario private high school. The site also covers admissions and school life.',
     hisPart: 'I built its home, open house, programs, contact and extracurricular activities pages.',
     tech: ['Vue', 'HTML', 'CSS', 'JavaScript', 'Vite'],
     links: [{ label: 'Live site', href: 'https://www.worldlifeedu.ca/' }],
@@ -263,11 +263,11 @@ export interface UnifiedProject {
 
 const PROJECT_TAGS: Record<string, { tagline: string; accentTag: string }> = {
   'coding-survival-roadmap': { tagline: 'The next step, and why it comes next.', accentTag: 'Learning paths' },
-  'zeen-crochet': { tagline: 'Photographs first, then one question.', accentTag: 'Made to order' },
+  'zeen-crochet': { tagline: 'How to order a custom piece.', accentTag: 'Made to order' },
   'this-site': { tagline: 'Every word is still real text.', accentTag: 'WebGL and type' },
   ruggedyann: { tagline: 'Designer area rugs in every size.', accentTag: 'Catalogue' },
   'alluring-rugs': { tagline: 'The price updates as you type.', accentTag: 'Made to measure' },
-  'world-life-education-centre': { tagline: 'Programs, admissions and community.', accentTag: 'Private high school' },
+  'world-life-education-centre': { tagline: 'Applying to the school.', accentTag: 'Private high school' },
 }
 
 export const ALL_PROJECTS: readonly UnifiedProject[] = [
@@ -339,12 +339,12 @@ export interface PersonalWorld {
 }
 
 export const PERSONAL_WORLDS: readonly PersonalWorld[] = [
-  { id: 'coffee', name: 'Coffee', line: 'Slow pour, short pause.', detail: 'Something warm beside the keyboard while a stubborn bug waits its turn.' },
-  { id: 'minecraft', name: 'Minecraft', line: 'One block, then the next.', detail: 'A flat patch of ground, a rough plan, and the freedom to tear it down and build it better.' },
-  { id: 'blender', name: 'Blender', line: 'Start with the default cube.', detail: 'Vertices, lights and camera angles: the same patience as layout, with one more axis.' },
-  { id: 'anime', name: 'Anime', line: 'One more episode.', detail: 'Bold framing, held silences and openings worth not skipping.' },
-  { id: 'perfumes', name: 'Perfumes', line: 'The part a screen cannot carry.', detail: 'Top notes leave first. What stays on the collar an hour later is the real answer.' },
-  { id: 'music', name: 'Music', line: 'Hit play and stay a while.', detail: 'A steady loop to work to. The control here is the same one as the deck.' },
+  { id: 'coffee', name: 'Coffee', line: 'Pour-over coffee.', detail: 'I keep a cup by the keyboard when I am debugging.' },
+  { id: 'minecraft', name: 'Minecraft', line: 'Building on flat ground.', detail: 'I like having room to tear down a build and try a different plan.' },
+  { id: 'blender', name: 'Blender', line: 'Start with the default cube.', detail: 'Moving the camera changes how the same arrangement of shapes looks.' },
+  { id: 'anime', name: 'Anime', line: 'One more episode.', detail: 'I like scenes that hold a shot in silence. I usually watch the opening too.' },
+  { id: 'perfumes', name: 'Perfumes', line: 'After the top notes fade.', detail: 'I check my collar an hour later to see how the scent has changed.' },
+  { id: 'music', name: 'Music', line: 'What I play while working.', detail: 'This card controls the same loop as the music deck.' },
 ]
 
 export const CAT_AVATARS = { pfp: '/cats/cat-pfp.jpg', github: '/cats/cat-github.jpg' } as const

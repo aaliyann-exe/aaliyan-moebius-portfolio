@@ -184,14 +184,14 @@ onUnmounted(() => {
             <component :is="isLoopClone ? 'p' : 'h1'" class="name name-stack font-display" aria-label="AALIYAN AMJAD">
               <span ref="firstWord" class="word"><RippleHeading tag="span" :inactive="isLoopClone" text="AALIYAN" :radius="220" /></span>
               <span ref="secondWord" class="word"><RippleHeading tag="span" :inactive="isLoopClone" text="AMJAD" :radius="220" /></span>
-            </component>
+           </component>
           </div>
         </div>
       </div>
 
       <div ref="copy" class="copy relative mt-auto grid gap-4 px-5 pb-24 pl-10 lg:grid-cols-[minmax(0,26rem)_auto] lg:items-end lg:justify-start lg:gap-12 lg:pl-20">
         <div class="max-lg:pr-16">
-          <p class="font-display text-xl leading-snug text-ink lg:text-2xl">Loud motion. Quiet, selectable text.</p>
+          <p class="font-display text-xl leading-snug text-ink lg:text-2xl">You can select the text as the scene moves.</p>
           <p class="mt-2 text-sm text-ink">{{ PROFILE.standing }}</p>
           <p class="text-sm text-muted">{{ PROFILE.role }}</p>
         </div>
@@ -205,7 +205,7 @@ onUnmounted(() => {
               class="cta primary btn-kinetic"
               @pointerenter="foley('tick')"
               @click="go('work')"
-            ><span class="btn-slot"><span>Explore Work</span></span><span class="btn-arrow" aria-hidden="true">↗</span></component>
+            ><span class="btn-slot"><span>Explore Work</span></span></component>
             <component
               :is="isLoopClone ? 'span' : 'button'"
               v-magnetic
@@ -214,13 +214,13 @@ onUnmounted(() => {
               class="cta secondary btn-kinetic"
               @pointerenter="foley('tick')"
               @click="go('contact')"
-            ><span class="btn-slot"><span>Get in Touch</span></span><span class="btn-arrow" aria-hidden="true">↗</span></component>
+            ><span class="btn-slot"><span>Get in Touch</span></span></component>
           </div>
-          <p class="cue data-text text-muted" aria-hidden="true">↓ Scroll · {{ ACTS.length }} acts</p>
+          <p class="cue data-text text-muted" aria-hidden="true">Scroll / {{ ACTS.length }} acts</p>
         </div>
       </div>
     </div>
-  </component>
+ </component>
 </template>
 
 <style scoped>

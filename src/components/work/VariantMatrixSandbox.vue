@@ -4,7 +4,7 @@ import { computed, reactive } from 'vue'
 
 const groups = [
   { key: 'brand', label: 'Brand', options: ['Calvin Klein', 'DKNY', 'Nourison'] },
-  { key: 'size', label: 'Size', options: ['5×8 ft', '8×10 ft', '9×12 ft', 'Runner'] },
+  { key: 'size', label: 'Size', options: ['5 x 8 ft', '8 x 10 ft', '9 x 12 ft', 'Runner'] },
   { key: 'weave', label: 'Material / weave', options: ['Wool, hand-tufted', 'Polypropylene, power-loomed', 'Viscose blend, loomed'] },
 ] as const
 

@@ -47,12 +47,12 @@ onUnmounted(() => controller.abort())
         <dt>Latest push</dt>
         <dd v-if="data?.push">
           <a :href="data.push.url" target="_blank" rel="noopener noreferrer">{{ data.push.repo }}</a>
-          <span v-if="data.push.message"> · {{ data.push.message }}</span>
+          <span v-if="data.push.message"> / {{ data.push.message }}</span>
           <span class="meta"> {{ ago }}</span>
         </dd>
         <dd v-else>
-          <span v-if="!loaded">Checking GitHub…</span>
-          <a v-else href="https://github.com/aaliyann-exe" target="_blank" rel="noopener noreferrer">Feed unavailable. See GitHub ↗</a>
+          <span v-if="!loaded">Checking GitHub...</span>
+          <a v-else href="https://github.com/aaliyann-exe" target="_blank" rel="noopener noreferrer">Feed unavailable. See GitHub</a>
         </dd>
       </div>
       <div v-if="data?.status?.text">

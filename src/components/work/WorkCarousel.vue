@@ -359,7 +359,7 @@ onUnmounted(() => {
           </div>
           <p class="data-text counter">{{ pad(front + 1) }} / {{ pad(COUNT) }}</p>
           <nav v-if="mode !== 'grid'" class="controls" aria-label="Move through projects">
-            <button type="button" class="chip interactive-chip" data-proximity aria-label="Previous project" @click="goTo(heading() - 1)"><span class="arrow back" aria-hidden="true">←</span> Prev</button>
+            <button type="button" class="chip interactive-chip" data-proximity aria-label="Previous project" @click="goTo(heading() - 1)">Prev</button>
             <div class="dots">
               <button
                 v-for="(p, i) in ALL_PROJECTS"
@@ -372,7 +372,7 @@ onUnmounted(() => {
                 @click="goTo(i)"
               >{{ p.number }}</button>
             </div>
-            <button type="button" class="chip interactive-chip" data-proximity aria-label="Next project" @click="goTo(heading() + 1)">Next <span class="arrow fwd" aria-hidden="true">→</span></button>
+            <button type="button" class="chip interactive-chip" data-proximity aria-label="Next project" @click="goTo(heading() + 1)">Next</button>
           </nav>
         </div>
       </header>
@@ -422,7 +422,7 @@ onUnmounted(() => {
                     </p>
                     <h3 class="name">{{ p.title }}</h3>
                     <button type="button" class="cue tactile" :aria-label="`Inspect project ${p.number}: ${p.title}`" aria-haspopup="dialog" @focus="onFocus(i, $event)">
-                      Inspect project <span class="arrow" aria-hidden="true">↗</span>
+                      Inspect project
                     </button>
                   </div>
                 </article>

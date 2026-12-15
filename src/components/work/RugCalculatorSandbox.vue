@@ -77,7 +77,7 @@ const preview = computed(() => ({
         <div><dt>Perimeter</dt><dd>{{ dims.perimeter.toFixed(2) }} ft</dd></div>
         <div class="total"><dt>Estimated total</dt><dd>{{ money.format(dims.price) }}</dd></div>
       </dl>
-      <p class="note">Illustrative demo rates — recreates the live inch-by-inch pricing logic built for Alluring Rugs.</p>
+      <p class="note">Enter dimensions in inches to try the Alluring Rugs calculator. This demo uses sample rates.</p>
     </div>
   </div>
 </template>

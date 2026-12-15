@@ -283,7 +283,7 @@ onUnmounted(() => {
     <div v-show="warp" class="work portal" aria-hidden="true">
       <canvas ref="canvas" />
       <p v-if="warp && warp.kind !== 'exit'" :key="`r${warp.id}`" ref="readout" class="readout data-text">
-        WARP // {{ warp.project.number }} — {{ warp.project.title }}
+        WARP // {{ warp.project.number }} / {{ warp.project.title }}
       </p>
       <div
         v-if="warp?.rect && warp.kind !== 'jump'"
@@ -304,7 +304,7 @@ onUnmounted(() => {
             <span>{{ warp.project.kind === 'personal' ? 'Personal' : 'Sideline Technologies' }}</span>
           </p>
           <p class="name">{{ warp.project.title }}</p>
-          <span class="cue">Inspect project ↗</span>
+          <span class="cue">Inspect project</span>
         </div>
       </div>
     </div>
