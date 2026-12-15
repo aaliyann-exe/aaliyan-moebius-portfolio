@@ -194,7 +194,7 @@ onUnmounted(() => {
           <div ref="headline" class="headline">
             <RippleHeading id="contact-title" tag="h2" text="Write to me." :radius="200" class="m-0 title" />
           </div>
-          <div ref="tele" class="telemetry">
+          <div ref="tele" tabindex="0" class="telemetry">
             <p class="clock font-mono tabular-nums"><time>{{ time }}</time></p>
             <p class="data-text m-0 text-muted">{{ PROFILE.timeZoneLabel }}</p>
             <p class="data-text m-0">{{ presenceLabel }}</p>
@@ -352,5 +352,18 @@ onUnmounted(() => {
 .horizon {
   position: absolute; inset-inline: 0; bottom: 0; height: 1px; opacity: 0; transform-origin: 50% 50%; background: var(--ds-accent);
   box-shadow: 0 0 14px 1px rgb(255 106 69 / 0.55); will-change: transform, opacity;
+}
+.telemetry:is(:hover, :focus-visible) { box-shadow: -2px 0 var(--ds-accent); }
+.telemetry:is(:hover, :focus-visible) .clock, .row:is(:hover, :focus-visible) .index,
+.telemetry:focus-visible .availability, .availability:hover, .status:hover { color: var(--ds-particle-gold); }
+.availability:hover { box-shadow: 0 1px var(--ds-accent); }
+.email:is(:hover, :focus-visible) { color: var(--ds-accent); }
+@media (prefers-reduced-motion: no-preference) {
+  :is(.row, .email):active { scale: .97; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .email::after, .row::before, .row::after, .row .label, .row .arrow, .row .cat img { transition: none; }
+  .row:is(:hover, :focus-visible) :is(.label, .arrow, .arrow.down) { translate: none; }
+  .row:is(:hover, :focus-visible) .cat img { scale: none; }
 }
 </style>

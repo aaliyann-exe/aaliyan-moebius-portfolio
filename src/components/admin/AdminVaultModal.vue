@@ -209,4 +209,12 @@ form,form label { display:grid; gap:.4rem } form { gap:1rem } .toolbar { margin:
 .error { color:#E5C07B } .error:empty { display:none }
 .now-form { gap:.2rem } .now-form .toolbar { margin:0 } .now-form input { flex:1; min-width:12rem; min-height:40px }
 .now-form p { margin:0; color:#9A989E }
+.vault:is(:hover, :focus-within) { border-color: var(--ds-accent); }
+.vault :is(button:enabled, input, select):is(:hover, :focus-visible) {
+  border-color: var(--ds-particle-gold); box-shadow: inset 0 -2px var(--ds-particle-gold);
+}
+.vault :is(label, h2, p):is(:hover, :focus-within) { color: var(--ds-particle-gold); }
+@media (prefers-reduced-motion: no-preference) {
+  .vault :is(button:enabled, select):active { scale: .97; }
+}
 </style>

@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { ref } from 'vue'
 import RippleHeading from '@/components/ui/RippleHeading.vue'
-import { BIO_PARAGRAPHS, CAT_AVATARS, PROFILE } from '@/data/portfolio'
+import { BIO_PARAGRAPHS, CAT_AVATARS, PRINCIPLES, PROFILE } from '@/data/portfolio'
 import GitHubActivityField from './GitHubActivityField.vue'
 import TrajectoryLoom from './TrajectoryLoom.vue'
 import './craft.css'
@@ -27,7 +27,7 @@ function showBeat(i: number) {
       <RippleHeading id="about-title" tag="h2" text="About" :radius="180" class="cx-title" />
 
       <div class="dossier">
-        <div class="identity cx-obsidian self-start">
+        <div data-proximity tabindex="0" class="identity proximity-card cx-obsidian self-start">
           <span class="cat-avatar">
             <img :src="CAT_AVATARS.pfp" alt="Aaliyan's cat avatar" width="72" height="72" loading="lazy" decoding="async">
             <img class="cat-hover" :src="CAT_AVATARS.github" alt="" aria-hidden="true" width="72" height="72" loading="lazy" decoding="async">
@@ -48,10 +48,17 @@ function showBeat(i: number) {
             <button type="button" class="cx-btn interactive-chip btn-pill-kinetic ml-auto" :aria-pressed="all" @click="toggleAll">Expand all</button>
           </div>
           <div class="story" :class="{ 'story--all': all }">
-            <p v-for="(paragraph, i) in BIO_PARAGRAPHS" v-show="all || beat === i" :key="i" class="beat">{{ paragraph }}</p>
+            <p v-for="(paragraph, i) in BIO_PARAGRAPHS" v-show="all || beat === i" :key="i" class="beat" tabindex="0">{{ paragraph }}</p>
           </div>
         </div>
       </div>
+
+      <ol class="principles" aria-label="Principles">
+        <li v-for="(principle, i) in PRINCIPLES" :key="principle" class="principle proximity-card" data-proximity tabindex="0">
+          <span class="data-text" aria-hidden="true">{{ String(i + 1).padStart(2, '0') }}</span>
+          {{ principle }}
+        </li>
+      </ol>
 
       <TrajectoryLoom />
 
@@ -81,4 +88,12 @@ function showBeat(i: number) {
   .cat-avatar img { transition: opacity 260ms var(--ease-out-quint), scale 260ms var(--ease-out-quint); }
 }
 @keyframes unmask { from { clip-path: inset(0 0 100% 0); translate: 0 0.75rem; } to { clip-path: inset(0); } }
+.principles { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr)); gap: 1rem; padding: 0; margin: 0; list-style: none; }
+.principle { padding: 1rem; border: 1px solid var(--ds-border); border-radius: .5rem; background-color: var(--ds-surface-elevated); }
+.principle span { display: block; color: var(--ds-text-muted); }
+.principle:is(:hover, :focus-visible) span, .identity li:hover { color: var(--ds-particle-gold); }
+.identity:focus-visible .cat-hover { opacity: 1; scale: 1; }
+.beat { padding-inline-start: .85rem; border-inline-start: 2px solid var(--ds-border); user-select: text; }
+.beat:is(:hover, :focus-visible) { border-color: var(--ds-accent); background-color: var(--ds-surface-interactive); }
+@media (prefers-reduced-motion: reduce) { .cat-avatar .cat-hover { scale: none; } }
 </style>

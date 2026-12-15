@@ -222,10 +222,10 @@ onMounted(async () => {
 
     <div class="cx-obsidian gh-panel">
       <div class="gh-stats">
-        <dl class="stat"><dt>Last 12 months</dt><dd class="tabular-nums">{{ nf.format(data.totalContributions) }}</dd><dd class="sub">{{ nf.format(data.commits) }} commits{{ data.pullRequests || data.issues ? `, ${data.pullRequests} PRs, ${data.issues} issues` : '' }}</dd></dl>
-        <dl class="stat"><dt>Current streak</dt><dd class="tabular-nums">{{ plural(data.currentStreak, 'day') }}</dd></dl>
-        <dl class="stat"><dt>Longest streak</dt><dd class="tabular-nums">{{ plural(data.longestStreak.length, 'day') }}</dd><dd class="sub tabular-nums">{{ streakRange }}</dd></dl>
-        <dl class="stat"><dt>Public repos</dt><dd class="tabular-nums">{{ data.repoCount }}</dd><dd class="sub tabular-nums">{{ nf.format(data.privateContributions) }} more contributions are private</dd></dl>
+        <dl class="stat" tabindex="0"><dt>Last 12 months</dt><dd class="tabular-nums">{{ nf.format(data.totalContributions) }}</dd><dd class="sub">{{ nf.format(data.commits) }} commits{{ data.pullRequests || data.issues ? `, ${data.pullRequests} PRs, ${data.issues} issues` : '' }}</dd></dl>
+        <dl class="stat" tabindex="0"><dt>Current streak</dt><dd class="tabular-nums">{{ plural(data.currentStreak, 'day') }}</dd></dl>
+        <dl class="stat" tabindex="0"><dt>Longest streak</dt><dd class="tabular-nums">{{ plural(data.longestStreak.length, 'day') }}</dd><dd class="sub tabular-nums">{{ streakRange }}</dd></dl>
+        <dl class="stat" tabindex="0"><dt>Public repos</dt><dd class="tabular-nums">{{ data.repoCount }}</dd><dd class="sub tabular-nums">{{ nf.format(data.privateContributions) }} more contributions are private</dd></dl>
       </div>
 
       <div class="flex flex-wrap items-center justify-between gap-3">
@@ -427,4 +427,11 @@ onMounted(async () => {
 }
 @keyframes grow { from { transform: scaleY(0); } to { transform: scaleY(1); } }
 @keyframes beacon { 0% { box-shadow: 0 0 0 0 color-mix(in oklab, var(--ds-particle-gold) 80%, transparent); scale: 1.6; } 100% { box-shadow: 0 0 0 0.9rem transparent; scale: 1.6; } }
+.stat:is(:hover, :focus-visible) { box-shadow: -2px 0 var(--ds-accent); background: var(--ds-surface-interactive); }
+.stat:is(:hover, :focus-visible) dd, .gh-readout:hover, .gh-range:hover,
+.spec-key li:hover, .gh-pushes li:is(:hover, :focus-within) .when { color: var(--ds-particle-gold); }
+.cell:is(:hover, :focus-visible) { box-shadow: inset 0 0 0 1px var(--ds-particle-gold); }
+@media (prefers-reduced-motion: no-preference) {
+  :is(button.cell, .bar, .seg, .repo-link):active { scale: .97; }
+}
 </style>

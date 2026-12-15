@@ -285,7 +285,7 @@ const AXIS = [
       <p class="side side--uni m-0"><span class="data-text">Evening</span> Air University</p>
     </div>
 
-    <div id="about-milestone" class="deck" @pointermove="spotlight">
+    <div id="about-milestone" class="deck" tabindex="0" @pointermove="spotlight">
       <article v-for="entry in entries" :key="entry.id" class="panel" :class="[`panel--${entry.track}`, { on: inspected === entry.id }]">
         <div class="meta data-text">
           <span class="track-name">{{ TRACK_LABEL[entry.track] }}</span>
@@ -548,4 +548,19 @@ const AXIS = [
 @keyframes harmonic { from { translate: 0 -4.7rem; color: var(--eng); } to { translate: 0 4.7rem; color: var(--uni); } }
 @keyframes tickover { from { transform: translateY(16%); color: var(--eng); } }
 @keyframes masked-rise { from { opacity: 0; translate: 0 6px; clip-path: inset(0 0 22%); } to { clip-path: inset(0); } }
+.node:is(:hover, :focus-visible) .when, .clock:hover .readout,
+.meta span:hover, .side:hover .data-text { color: var(--ds-particle-gold); }
+.deck:is(:hover, :focus-visible, :focus-within) { border-color: var(--ds-accent); }
+.deck:focus-visible::before, .node:focus-visible::before, .companion:focus-visible::before { opacity: 1; }
+.stage:has(.node--engineering:is(:hover, :focus-visible)) .rail--eng,
+.stage:has(.node--academia:is(:hover, :focus-visible)) .rail--uni,
+.stage:has(.node--origin:is(:hover, :focus-visible)) .trunk,
+.rails .draw:hover { stroke: var(--ds-particle-gold); }
+.stage:has(.node--engineering:is(:hover, :focus-visible)) .m-rail--eng,
+.stage:has(.node--academia:is(:hover, :focus-visible)) .m-rail--uni,
+.m-rail:hover { background: var(--ds-particle-gold); }
+.rails .draw { pointer-events: stroke; }
+@media (prefers-reduced-motion: no-preference) {
+  :is(.node, .chip, .companion):active { scale: .97; }
+}
 </style>
