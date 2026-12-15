@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { initConsoleBridge } from './composables/useConsoleBridge'
 import { ScrollTrigger } from 'gsap/ScrollTrigger'
-import { defineAsyncComponent, h, onMounted, onUnmounted, ref, type Component } from 'vue'
+import { defineAsyncComponent, defineComponent, h, onMounted, onUnmounted, ref, type Component, type Ref } from 'vue'
 import { initVisitorTelemetry } from '@/composables/useVisitorTelemetry'
 import { useVaultTrigger } from '@/composables/useVaultTrigger'
 import CraftTelemetryHud from '@/components/chrome/CraftTelemetryHud.vue'
@@ -22,16 +22,47 @@ const state = useContinuumState()
 const { warmthBias } = useLivePresence()
 const { replayRecentEchoes } = useSignalEchoes()
 
-const pending: (() => Promise<unknown>)[] = []
-/** Lazy section; the placeholder holds its height so the loop length stays close while the chunk loads. */
+interface LazySlot { load: () => Promise<unknown>; wanted: Ref<boolean> }
+const slots: LazySlot[] = []
+const slotByEl = new WeakMap<Element, LazySlot>()
+let lazyObserver: IntersectionObserver | null = null
+let refreshTimer = 0
+
+/** collapses a burst of section mounts into one ScrollTrigger.refresh() */
+function scheduleRefresh() {
+  window.clearTimeout(refreshTimer)
+  refreshTimer = window.setTimeout(() => { if (!disposed) ScrollTrigger.refresh() }, 150)
+}
+
+function wake(slot: LazySlot): Promise<unknown> {
+  slot.wanted.value = true
+  return slot.load().then(scheduleRefresh, scheduleRefresh)
+}
+
+/** Lazy section; a placeholder holds its height (loop length stays close) until it nears the viewport or idle time arrives. */
 function lazy<T extends Component>(loader: () => Promise<{ default: T }>, minHeight?: string) {
   let request: Promise<{ default: T }> | undefined
   const load = () => (request ??= loader())
-  pending.push(load)
-  return defineAsyncComponent({
+  const wanted = ref(false)
+  const slot: LazySlot = { load, wanted }
+  slots.push(slot)
+  const Inner = defineAsyncComponent({
     loader: load,
     delay: 0,
     loadingComponent: minHeight ? () => h('div', { style: { minHeight }, 'aria-hidden': 'true' }) : undefined,
+  })
+  return defineComponent({
+    setup() {
+      const el = ref<HTMLElement | null>(null)
+      onMounted(() => {
+        if (!el.value || wanted.value) return
+        slotByEl.set(el.value, slot)
+        lazyObserver?.observe(el.value)
+      })
+      return () => wanted.value
+        ? h(Inner)
+        : h('div', { ref: el, style: minHeight ? { minHeight } : { height: '0' }, 'aria-hidden': 'true' })
+    },
   })
 }
 
@@ -49,6 +80,7 @@ useVaultTrigger(() => { vaultOpen.value = true })
 const openVault = () => { vaultOpen.value = true }
 let stopTelemetry: (() => void) | undefined
 let disposed = false
+let idleStart: (() => void) | undefined
 const main = ref<HTMLElement | null>(null)
 
 // focus without a hash jump, which would fight the looping scroll
@@ -62,17 +94,47 @@ onMounted(() => {
   initProximityTilt()
   window.addEventListener('aaliyan:open-vault', openVault)
   if (!state.isReducedMotion) void replayRecentEchoes(triggerShockwave)
-  // telemetry observes [data-act] once, so it starts after the lazy sections are in the DOM
-  void Promise.allSettled(pending.map((load) => load())).then(() => {
-    window.setTimeout(() => {
-      if (disposed) return
-      stopTelemetry = initVisitorTelemetry()
-      ScrollTrigger.refresh()
+  // placeholders load on approach; the rest trickle in during idle time after the hero paints
+  lazyObserver = new IntersectionObserver((entries) => {
+    for (const entry of entries) {
+      if (!entry.isIntersecting) continue
+      lazyObserver?.unobserve(entry.target)
+      const slot = slotByEl.get(entry.target)
+      if (slot) void wake(slot)
+    }
+  }, { rootMargin: '600px' })
+  const idle = (fn: () => void) => {
+    const w: Window = window
+    if (typeof w.requestIdleCallback === 'function') w.requestIdleCallback(fn, { timeout: 2500 })
+    else w.setTimeout(fn, 200)
+  }
+  const drain = () => {
+    if (disposed) return
+    const next = slots.find((slot) => !slot.wanted.value)
+    if (next) {
+      void wake(next).then(() => idle(drain))
+      return
+    }
+    // telemetry observes [data-act] once, so it starts after every lazy section is in the DOM
+    void Promise.allSettled(slots.map((slot) => slot.load())).then(() => {
+      window.setTimeout(() => {
+        if (disposed) return
+        stopTelemetry = initVisitorTelemetry()
+        ScrollTrigger.refresh()
+      })
     })
-  })
+  }
+  const start = () => window.setTimeout(() => idle(drain), 1200)
+  idleStart = start
+  if (document.readyState === 'complete') start()
+  else window.addEventListener('load', start, { once: true })
 })
 onUnmounted(() => {
   disposed = true
+  window.clearTimeout(refreshTimer)
+  lazyObserver?.disconnect()
+  lazyObserver = null
+  if (idleStart) window.removeEventListener('load', idleStart)
   window.removeEventListener('aaliyan:open-vault', openVault)
   stopTelemetry?.()
   destroyProximityTilt()

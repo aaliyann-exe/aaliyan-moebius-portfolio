@@ -142,6 +142,7 @@ let teardown: (() => void) | null = null
 let loopLength = 0
 let actTops: number[] = []
 let lastY = 0
+let scrollDirty = true
 
 /** ref-counted by source, so one overlay closing cannot unlock another */
 const scrollLocks = new Set<string>()
@@ -239,6 +240,7 @@ function rampHold(deltaMs: number): void {
 
 /** Re-reads loop length and act offsets. */
 function measure(): void {
+  scrollDirty = true
   const y = window.scrollY
   const clone = document.querySelector<HTMLElement>('[data-loop-clone]')
   const cloneTop = clone && clone.offsetHeight > 0 ? clone.getBoundingClientRect().top + y : 0
@@ -251,6 +253,9 @@ function measure(): void {
 
 function readScroll(deltaMs: number): void {
   const y = lenis ? lenis.scroll : window.scrollY
+  // nothing moved and velocity already zero: skip the derived-state pass
+  if (y === lastY && state.scrollVelocity === 0 && !scrollDirty) return
+  scrollDirty = false
   let delta = y - lastY
   // a wrap jumps by a whole loop; keep velocity continuous across it
   if (state.isInfiniteEnabled && loopLength > 0 && Math.abs(delta) > loopLength / 2) {
@@ -339,6 +344,19 @@ export function initMasterTicker(): void {
     if (event.type === 'pointercancel' || event.pointerType === 'touch') state.pointer.active = false
   }
   const onBlur = () => endHold(false)
+  const onVisibility = () => {
+    if (document.hidden) {
+      endHold(false)
+      lenis?.stop()
+      gsap.ticker.sleep()
+      return
+    }
+    // resume without a velocity spike from the time spent hidden
+    lastY = lenis ? lenis.scroll : window.scrollY
+    scrollDirty = true
+    if (scrollLocks.size === 0) lenis?.start()
+    gsap.ticker.wake()
+  }
   const onPointerLeave = () => {
     endHold(false)
     state.pointer.active = false
@@ -355,6 +373,7 @@ export function initMasterTicker(): void {
   window.addEventListener('pointerdown', onPointer, { passive: true })
   window.addEventListener('pointerdown', onHoldStart, { passive: true })
   window.addEventListener('blur', onBlur)
+  document.addEventListener('visibilitychange', onVisibility)
   window.addEventListener('continuum:scroll-lock', onScrollLock)
   window.addEventListener('pointerup', onPointerEnd, { passive: true })
   window.addEventListener('pointercancel', onPointerEnd, { passive: true })
@@ -382,6 +401,8 @@ export function initMasterTicker(): void {
     window.removeEventListener('pointerdown', onPointer)
     window.removeEventListener('pointerdown', onHoldStart)
     window.removeEventListener('blur', onBlur)
+    document.removeEventListener('visibilitychange', onVisibility)
+    gsap.ticker.wake()
     window.removeEventListener('continuum:scroll-lock', onScrollLock)
     scrollLocks.clear()
     inertLocks.clear()
