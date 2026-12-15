@@ -3,6 +3,7 @@ import { ScrollTrigger } from 'gsap/ScrollTrigger'
 import Lenis from 'lenis'
 import { reactive } from 'vue'
 import { ACTS, type ActId } from '@/data/portfolio'
+import { playShockwaveThump } from '@/components/chrome/uiFoley'
 
 export type CursorMode = 'default' | 'pointer' | 'lens' | 'hidden'
 export type FormationName = 'nebula' | 'filaments' | 'constellations' | 'frequency' | 'timeline' | 'aperture'
@@ -199,6 +200,7 @@ export function triggerShockwave(nx = state.pointer.nx, ny = state.pointer.ny, p
   state.particleControls.shockwavePower = Math.min(MAX_POWER, Math.max(0, power))
   state.particleControls.shockwaveOrigin = { x: nx, y: ny }
   state.particleControls.shockwaveSeq += 1
+  playShockwaveThump(state.particleControls.shockwavePower)
 }
 
 function actElement(id: ActId): HTMLElement | null {
