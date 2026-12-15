@@ -71,6 +71,15 @@ function resize() {
   if (stops.every((stop, i) => stop > (stops[i - 1] ?? 0))) engine.value.actStops = stops
 }
 
+function syncTicker() {
+  untick?.()
+  untick = undefined
+  if (document.hidden) return
+  untick = registerTickerCallback((_, deltaMs) => {
+    if (visible.value && sized) engine.value?.tick(state, deltaMs)
+  })
+}
+
 onMounted(() => {
   surface = canvas.value
   if (!surface) return
@@ -95,12 +104,12 @@ onMounted(() => {
   observer.observe(surface)
   observer.observe(document.body)
   window.addEventListener('resize', resize, { passive: true })
-  untick = registerTickerCallback((_, deltaMs) => {
-    if (visible.value && sized && !document.hidden) engine.value?.tick(state, deltaMs)
-  })
+  document.addEventListener('visibilitychange', syncTicker)
+  syncTicker()
 })
 
 onUnmounted(() => {
+  document.removeEventListener('visibilitychange', syncTicker)
   untick?.()
   observer?.disconnect()
   window.removeEventListener('resize', resize)

@@ -3,7 +3,7 @@ import {
   ExtrudeGeometry, Group, InstancedMesh, MathUtils, Matrix4, Mesh, MeshBasicMaterial,
   MeshStandardMaterial, Path, PerspectiveCamera, PointLight, Raycaster, Scene, Shape, SphereGeometry,
   SRGBColorSpace, TorusGeometry, Vector2, Vector3, WebGLRenderer,
-  type BufferGeometry, type Material,
+  type BufferGeometry, type Intersection, type Material,
 } from 'three'
 
 const { clamp, degToRad, lerp } = MathUtils
@@ -132,7 +132,8 @@ export class MusicDeckScene {
   private readonly ndc = new Vector2()
   private readonly target = new Vector3(0.2, -0.05, 0.05)
 
-  private readonly maxDpr = window.matchMedia('(pointer: coarse)').matches ? 1.5 : 2
+  private readonly hitTargets = [this.platter, this.disc]
+  private readonly hits: Intersection[] = []
   private reducedMotion = false
   private playing = false
   private hover = false
@@ -259,7 +260,7 @@ export class MusicDeckScene {
   resize(): void {
     const w = Math.max(1, this.canvas.clientWidth)
     const h = Math.max(1, this.canvas.clientHeight)
-    this.renderer.setDrawingBufferSize(w, h, Math.min(this.maxDpr, window.devicePixelRatio || 1))
+    this.renderer.setDrawingBufferSize(w, h, Math.min(1.5, window.devicePixelRatio || 1))
     this.camera.aspect = w / h
     this.camera.updateProjectionMatrix()
   }
@@ -369,7 +370,8 @@ export class MusicDeckScene {
     if (!box.width || !box.height) return false
     this.ndc.set(((clientX - box.left) / box.width) * 2 - 1, 1 - ((clientY - box.top) / box.height) * 2)
     this.raycaster.setFromCamera(this.ndc, this.camera)
-    return this.raycaster.intersectObjects([this.platter, this.disc], true).length > 0
+    this.hits.length = 0
+    return this.raycaster.intersectObjects(this.hitTargets, true, this.hits).length > 0
   }
 
   dispose(): void {

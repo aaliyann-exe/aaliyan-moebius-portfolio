@@ -13,6 +13,8 @@ const isLowTier = () => (navigator.hardwareConcurrency || 8) <= 4 || window.matc
 const halfFov = Math.tan(20 * Math.PI / 180)
 const damp = (rate: number, dt: number) => 1 - Math.exp(-rate * dt)
 
+const isWaveVisible = (wave: Vector4) => wave.z < 1.6
+
 function createUniforms() {
   return {
     weights: { value: new Float32Array(attractor(0)) },
@@ -39,7 +41,7 @@ export class ParticleContinuumEngine {
     transparent: true, blending: AdditiveBlending, depthWrite: false, depthTest: false,
   })
   private readonly renderer: WebGLRenderer
-  private readonly rings = new InstancedMesh(new RingGeometry(0.9, 1, 128), new ShaderMaterial({
+  private readonly rings = new InstancedMesh(new RingGeometry(0.9, 1, 64), new ShaderMaterial({
     uniforms: this.uniforms, vertexShader: ringVertex, fragmentShader: ringFragment,
     transparent: true, blending: AdditiveBlending, depthTest: false, depthWrite: false,
   }), 3)
@@ -55,6 +57,8 @@ export class ParticleContinuumEngine {
   actStops?: number[]
   private dirty = true
   private staticPose = false
+  private dprCap = 1.5
+  private dprSampleMs = 0
   private frameMs = 0
   private sampleMs = 0
   private readonly lowTier = isLowTier()
@@ -87,7 +91,7 @@ export class ParticleContinuumEngine {
   resize() {
     const width = Math.max(1, this.canvas.clientWidth)
     const height = Math.max(1, this.canvas.clientHeight)
-    const dpr = Math.min(window.devicePixelRatio || 1, this.lowTier ? 1.5 : 2)
+    const dpr = Math.min(window.devicePixelRatio || 1, this.dprCap)
     this.renderer.setDrawingBufferSize(width, height, dpr)
     this.camera.aspect = width / height
     this.camera.updateProjectionMatrix()
@@ -188,7 +192,7 @@ export class ParticleContinuumEngine {
 
   private resetPose() {
     const u = this.uniforms
-    u.weights.value.set(attractor(0))
+    u.weights.value.set(attractor(0, this.blend))
     if (this.indexOverride) formationNames.forEach((name, i) => { u.weights.value[i] = Number(name === this.indexOverride) })
     u.clockTime.value = u.presence.value = u.scrollSpeed.value = u.vortex.value = 0
     u.turbulence.value = 1
@@ -200,15 +204,17 @@ export class ParticleContinuumEngine {
   }
 
   tick(state: ContinuumState, deltaMs: number) {
+    if (document.hidden) return
     const controls = state.particleControls
     const fixed = state.isReducedMotion || state.isCoarsePointer
     const count = this.lowTier ? lowCount : fullCount
     if (fixed !== this.staticPose || this.geometry.drawRange.count !== count) this.dirty = true
     this.staticPose = fixed
-    this.geometry.setDrawRange(0, count)
-    controls.particleCount = count
+    if (this.geometry.drawRange.count !== count) this.geometry.setDrawRange(0, count)
+    if (controls.particleCount !== count) controls.particleCount = count
     if (fixed || controls.paused) {
-      controls.fps = this.frameMs = this.sampleMs = 0
+      if (controls.fps) controls.fps = 0
+      this.frameMs = this.sampleMs = this.dprSampleMs = 0
       this.lastSeq = controls.shockwaveSeq
       if (!this.dirty) return
       if (fixed) this.resetPose()
@@ -219,8 +225,20 @@ export class ParticleContinuumEngine {
       this.applyWarmth(this.warmth + (this.warmthTarget - this.warmth) * damp(1.5, dt))
       this.uniforms.cameraDistance.value = pose(this.uniforms.weights.value)
       this.updatePhysics(state, dt)
-      if (deltaMs > 0) {
+      if (deltaMs > 0 && deltaMs <= 250) {
         this.frameMs = this.frameMs ? this.frameMs + (deltaMs - this.frameMs) * damp(3, dt) : deltaMs
+        this.dprSampleMs += deltaMs
+        if (this.dprSampleMs >= 1000) {
+          this.dprSampleMs = 0
+          const peak = Math.min(1.5, window.devicePixelRatio || 1)
+          const current = Math.min(this.dprCap, peak)
+          const next = this.frameMs > 22 ? Math.max(Math.min(1, peak), current - 0.125)
+            : this.frameMs < 18 ? Math.min(peak, current + 0.125) : current
+          if (next !== current) {
+            this.dprCap = next
+            this.resize()
+          }
+        }
         this.sampleMs += deltaMs
         if (this.sampleMs >= 250) {
           controls.fps = Math.round(1000 / this.frameMs)
@@ -228,8 +246,9 @@ export class ParticleContinuumEngine {
         }
       }
     }
-    this.camera.position.z = this.uniforms.cameraDistance.value = pose(this.uniforms.weights.value)
-    this.rings.visible = this.uniforms.waves.value.some(wave => wave.z < 1.6)
+    if (fixed) this.uniforms.cameraDistance.value = pose(this.uniforms.weights.value)
+    this.camera.position.z = this.uniforms.cameraDistance.value
+    this.rings.visible = this.uniforms.waves.value.some(isWaveVisible)
     this.renderer.render(this.scene, this.camera)
     this.dirty = false
   }
