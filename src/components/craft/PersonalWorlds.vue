@@ -780,6 +780,23 @@ onUnmounted(() => {
   background: radial-gradient(ellipse at 50% 38%, #fbf6ea 0%, #f1e6d0 62%, #dfcba6 100%);
 }
 .frame img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; object-position: bottom center; filter: sepia(0.18) contrast(1.05) saturate(0.92) drop-shadow(0 3px 6px rgb(58 42 24 / 0.38)); }
+/* hover vocabulary: hairline draws, rim light, sheen, press */
+.intro { position: relative; }
+.intro::after { content: ''; width: min(12rem, 40%); height: 1px; margin-inline: auto; background: linear-gradient(90deg, transparent, var(--ds-accent), var(--ds-particle-gold), transparent); scale: 0 1; opacity: 0.8; }
+.intro:hover::after, .intro:focus-within::after { scale: 1 1; }
+.medallion { transition: transform 240ms var(--ease-out-quint), scale 220ms var(--ease-out-quint), box-shadow 240ms var(--ease-out-quint); }
+.medallion:hover {
+  box-shadow: inset 0 0 0 1px rgb(36 27 18 / 0.18), inset 0 0 24px rgb(120 82 36 / 0.18), 0 0 0 1px color-mix(in srgb, var(--ds-particle-gold) 70%, transparent), 0 10px 18px rgb(0 0 0 / 0.35), 0 28px 56px rgb(255 106 69 / 0.22);
+}
+.medallion:active { scale: 0.97; }
+.frame { transition: border-color 200ms var(--ease-out-quint); }
+.frame::after { content: ''; position: absolute; inset: 0; pointer-events: none; opacity: 0; translate: -100% 0; background: linear-gradient(105deg, transparent 38%, rgb(255 255 255 / 0.28) 50%, transparent 62%); }
+.medallion:hover .frame { border-color: #7a4a1c; }
+.medallion:hover .frame::after { opacity: 1; translate: 100% 0; }
+figcaption { position: relative; transition: color 180ms var(--ease-out-quint); }
+figcaption::before { content: ''; position: absolute; left: 0; right: 0; top: -1px; height: 1px; background: var(--ds-accent); scale: 0 1; transform-origin: left; }
+.medallion:hover figcaption { color: #8a2f14; }
+.medallion:hover figcaption::before { scale: 1 1; }
 .pulse { position: absolute; inset: -0.75rem; border-radius: 0.35rem; border: 1px solid var(--ds-particle-gold); opacity: 0.25; animation: pulse 3.6s var(--ease-out-quint) infinite; pointer-events: none; }
 .pulse--late { border-color: var(--ds-accent); animation-delay: 1.8s; }
 figcaption {
@@ -796,6 +813,11 @@ figcaption::after { content: '2012' / ''; font-family: var(--ds-font-mono); font
 .die { display: block; width: 100%; height: 100%; transform: rotateX(var(--rx, 0deg)) rotateY(var(--ry, 0deg)); transition: transform 260ms var(--ease-out-quint), scale 260ms var(--ease-out-quint), translate 260ms var(--ease-out-quint); }
 .chip:hover .die, .chip:focus-visible .die { scale: 1.12; translate: 0 -0.4rem; }
 .chip:active .die { scale: 1.03; }
+.chip { transition: scale 160ms var(--ease-out-quint); }
+.chip:active { scale: 0.97; }
+.toy::before { transition: opacity 220ms var(--ease-out-quint), scale 260ms var(--ease-out-quint); opacity: 0.8; }
+.toy:is(:hover, :focus-visible)::before { opacity: 1; scale: 1.12; }
+.chip:focus-visible .name { border-color: var(--ds-accent); }
 .chip:focus-visible { outline: 2px solid var(--ds-focus); outline-offset: 4px; }
 .name {
   position: absolute; left: 50%; top: 100%; translate: -50% 0.1rem; white-space: nowrap; pointer-events: none;
@@ -805,10 +827,14 @@ figcaption::after { content: '2012' / ''; font-family: var(--ds-font-mono); font
 .toy { -webkit-tap-highlight-color: transparent; }
 /* soft radial sheen that seats each model on the obsidian */
 .toy::before { content: ''; position: absolute; inset: -18%; border-radius: 50%; pointer-events: none; background: radial-gradient(circle at 42% 38%, rgb(229 192 123 / 0.13), rgb(255 106 69 / 0.06) 42%, transparent 68%); }
+.name { transition: border-color 180ms var(--ease-out-quint), color 180ms var(--ease-out-quint), box-shadow 180ms var(--ease-out-quint), background-color 180ms; }
 .name--toy { pointer-events: auto; border: 1px solid var(--ds-border); line-height: 1.5rem; }
-.toy:hover .name--toy, .toy[aria-expanded='true'] .name--toy { border-color: var(--ds-accent); }
+.toy:is(:hover, :focus-visible) .name--toy, .toy[aria-expanded='true'] .name--toy { border-color: var(--ds-accent); color: var(--ds-particle-gold); box-shadow: 0 0 0 1px color-mix(in srgb, var(--ds-accent) 40%, transparent), 0 6px 14px rgb(0 0 0 / 0.4); }
 .name--button { pointer-events: auto; min-height: 1.75rem; border: 1px solid var(--ds-border); color: var(--ds-text); cursor: pointer; }
-.name--button:hover, .name--button[aria-expanded='true'] { border-color: var(--ds-accent); }
+.name--button:is(:hover, :focus-visible), .name--button[aria-expanded='true'] { border-color: var(--ds-accent); color: var(--ds-particle-gold); background: var(--ds-surface-interactive); box-shadow: 0 0 0 1px color-mix(in srgb, var(--ds-accent) 40%, transparent), 0 6px 14px rgb(0 0 0 / 0.4); }
+.name--button:active { scale: 0.97; }
+.player { transition: scale 200ms var(--ease-out-quint), filter 200ms var(--ease-out-quint); }
+.player:hover :deep(.sp-card), .player:focus-within :deep(.sp-card) { border-color: color-mix(in srgb, var(--ds-accent) 65%, var(--ds-border)); box-shadow: 0 0 0 1px color-mix(in srgb, var(--ds-particle-gold) 35%, transparent), 0 14px 28px rgb(0 0 0 / 0.45); }
 .name--button:focus-visible { outline: 2px solid var(--ds-focus); outline-offset: 2px; }
 /* the player is wider than a sticker: its own box, kept inside the left edge */
 .slot--music {
@@ -828,6 +854,18 @@ figcaption::after { content: '2012' / ''; font-family: var(--ds-font-mono); font
 }
 .card-head { display: flex; align-items: center; justify-content: space-between; gap: 1rem; }
 .close { min-width: 2.75rem; padding: 0; }
+.card { transition: border-color 200ms var(--ease-out-quint), box-shadow 200ms var(--ease-out-quint); }
+.card:hover { border-color: color-mix(in srgb, var(--ds-accent) 50%, var(--ds-border)); box-shadow: inset 2px 0 0 var(--ds-accent), 0 24px 48px rgb(0 0 0 / 0.6); }
+.card-head h3 { transition: color 180ms var(--ease-out-quint); }
+.card:hover .card-head h3 { color: var(--ds-accent); }
+.card :is(p) { transition: color 180ms var(--ease-out-quint); }
+.card p.text-muted:hover { color: var(--ds-text); }
+.card p.text-gold:hover { color: var(--ds-accent); }
+.bars { transition: filter 180ms var(--ease-out-quint); }
+.bars:hover { filter: brightness(1.3); }
+.bars i { transition: background-color 180ms var(--ease-out-quint); }
+.bars:hover i { background: var(--ds-accent); }
+.deck:is(:hover, :focus-visible) { border-color: var(--ds-particle-gold); }
 .deck-row { display: flex; flex-wrap: wrap; align-items: center; gap: 1rem; }
 .deck { border-color: var(--ds-accent); }
 .bars { display: flex; align-items: flex-end; gap: 3px; height: 1.75rem; }
@@ -853,5 +891,15 @@ figcaption::after { content: '2012' / ''; font-family: var(--ds-font-mono); font
   .pulse, .bars.is-playing i { animation: none; }
   .bars.is-playing i { transform: scaleY(0.7); }
   .die, .medallion { transition: none; }
+  .chip:active, .name--button:active, .medallion:active { scale: 1; }
+  .toy:is(:hover, :focus-visible)::before, .medallion:hover .frame::after { scale: 1; translate: 0 0; }
+  .medallion:hover .frame::after { opacity: 0; }
+  .intro::after, figcaption::before { transition: none; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .intro::after, figcaption::before { transition: scale 380ms var(--ease-out-expo); }
+  .frame::after { transition: translate 800ms var(--ease-out-expo), opacity 200ms; }
+  .player:active { scale: 0.99; }
+  .close:active, .deck:active { scale: 0.97; }
 }
 </style>

@@ -147,6 +147,7 @@ onUnmounted(() => {
                   @focus="pointed = t.id; preview = t" @blur="pointed = ''"
                   @click="pin($event, t)"
                 >
+                  <span class="brk" aria-hidden="true" />
                   <TechIcon :name="t.icon" :live="pointed === t.id || pinned?.id === t.id" :burst="bursts[t.id] ?? 0" />
                   <span class="tile-name font-display">{{ t.name }}</span>
                 </button>
@@ -170,6 +171,7 @@ onUnmounted(() => {
 
               <div :key="current.id" class="card">
                 <div class="showcase">
+                  <span class="sheen" aria-hidden="true" />
                   <TechIcon :name="current.icon" live :burst="bursts[current.id] ?? 0" style="--ti-size: 5.5rem" />
                 </div>
                 <div>
@@ -224,7 +226,23 @@ onUnmounted(() => {
   background: var(--ds-surface-elevated); color: var(--ds-text); font: inherit; text-align: left; cursor: pointer;
 }
 .tile-name { max-width: 100%; font-size: 0.8125rem; line-height: 1.2; overflow-wrap: anywhere; }
-.tile:hover { border-color: color-mix(in srgb, var(--ds-accent) 60%, var(--ds-border)); }
+.tile:is(:hover, :focus-visible) { border-color: color-mix(in srgb, var(--ds-accent) 60%, var(--ds-border)); }
+.tile:focus-visible { outline: 2px solid var(--ds-focus); outline-offset: 3px; }
+.tile.tile--warm:is(:hover, :focus-visible) { border-color: color-mix(in srgb, var(--ds-particle-gold) 60%, var(--ds-border)); }
+.tile-name { transition: color 180ms var(--ease-out-quint); }
+.tile:is(:hover, :focus-visible) .tile-name { color: var(--ds-text); text-shadow: 0 0 12px color-mix(in srgb, var(--ds-accent) 40%, transparent); }
+.tile--warm:is(:hover, :focus-visible) .tile-name { text-shadow: 0 0 12px color-mix(in srgb, var(--ds-particle-gold) 40%, transparent); }
+/* corner targeting brackets */
+.brk {
+  --b: var(--ds-accent); position: absolute; inset: 0.3rem; pointer-events: none; opacity: 0; z-index: 1;
+  background:
+    linear-gradient(var(--b), var(--b)) 0 0 / 0.55rem 1px no-repeat, linear-gradient(var(--b), var(--b)) 0 0 / 1px 0.55rem no-repeat,
+    linear-gradient(var(--b), var(--b)) 100% 0 / 0.55rem 1px no-repeat, linear-gradient(var(--b), var(--b)) 100% 0 / 1px 0.55rem no-repeat,
+    linear-gradient(var(--b), var(--b)) 0 100% / 0.55rem 1px no-repeat, linear-gradient(var(--b), var(--b)) 0 100% / 1px 0.55rem no-repeat,
+    linear-gradient(var(--b), var(--b)) 100% 100% / 0.55rem 1px no-repeat, linear-gradient(var(--b), var(--b)) 100% 100% / 1px 0.55rem no-repeat;
+}
+.tile--warm .brk { --b: var(--ds-particle-gold); }
+.tile:is(:hover, :focus-visible) .brk, .tile[aria-pressed='true'] .brk { opacity: 1; }
 .tile :deep(.ti) { transition: color 200ms var(--ease-out-quint), translate 200ms var(--ease-out-quint); }
 .tile:hover :deep(.ti), .tile:focus-visible :deep(.ti), .tile.is-current :deep(.ti) { color: var(--ds-accent); translate: 0 -2px; }
 .tile--warm:hover :deep(.ti), .tile--warm:focus-visible :deep(.ti), .tile--warm.is-current :deep(.ti) { color: var(--ds-particle-gold); }
@@ -247,6 +265,31 @@ onUnmounted(() => {
   border: 1px solid var(--ds-border); border-radius: 999px; background: var(--ds-surface); color: var(--ds-text-muted); font-size: 0.75rem;
 }
 button.pill { border-color: var(--ds-accent); color: var(--ds-text); cursor: pointer; }
+button.pill:is(:hover, :focus-visible) { background: var(--ds-surface-interactive); color: var(--ds-particle-gold); border-color: var(--ds-particle-gold); }
+button.pill:focus-visible { outline: 2px solid var(--ds-focus); outline-offset: 2px; }
+button.pill:active { scale: 0.97; }
+.inspector { transition: border-color 200ms var(--ease-out-quint), box-shadow 200ms var(--ease-out-quint); }
+.inspector:hover { border-color: color-mix(in srgb, var(--ds-accent) 45%, var(--ds-border)); box-shadow: inset 2px 0 0 var(--ds-accent); }
+.inspector.tile--warm:hover { border-color: color-mix(in srgb, var(--ds-particle-gold) 45%, var(--ds-border)); box-shadow: inset 2px 0 0 var(--ds-particle-gold); }
+.inspector--drawer:hover { border-color: var(--ds-accent); }
+.inspector h3, .inspector h4 { transition: color 180ms var(--ease-out-quint); }
+.card:hover h3 { color: var(--ds-accent); }
+.inspector.tile--warm .card:hover h3 { color: var(--ds-particle-gold); }
+.card :is(.data-text, h4) { transition: color 180ms var(--ease-out-quint); }
+.card:hover h4 { color: var(--ds-text); }
+.sheen {
+  position: absolute; inset: 0; pointer-events: none; opacity: 0; translate: -100% 0;
+  background: linear-gradient(105deg, transparent 35%, color-mix(in srgb, var(--ds-text) 12%, transparent) 50%, transparent 65%);
+}
+.showcase { position: relative; transition: box-shadow 200ms var(--ease-out-quint); }
+.showcase:hover { box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ds-accent) 55%, transparent); }
+.showcase:hover .sheen { opacity: 1; translate: 100% 0; }
+.inspector.tile--warm .showcase:hover { box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ds-particle-gold) 55%, transparent); }
+.meter span { transition: background-color 180ms var(--ease-out-quint), opacity 180ms; }
+.meter:hover span.on, .meter:hover span:not(.on) { opacity: 1; }
+.meter:hover span:not(.on) { background: color-mix(in srgb, var(--ds-accent) 28%, var(--ds-border)); }
+.meter:hover span.on { background: var(--ds-particle-gold); }
+.card p.data-text.text-accent:hover { color: var(--ds-particle-gold); }
 .card { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1rem; }
 .showcase {
   display: grid; place-items: center; height: 9.5rem; border-radius: 0.5rem; overflow: hidden; color: var(--ds-accent);
@@ -275,6 +318,15 @@ button.pill { border-color: var(--ds-accent); color: var(--ds-text); cursor: poi
   .tile { transition: translate 220ms var(--ease-out-expo), scale 160ms var(--ease-out-quint), border-color 180ms, background-color 180ms; }
   .tile:hover { translate: 0 -3px; }
   .tile:active { scale: 0.97; }
+  .tile:focus-visible { translate: 0 -3px; }
+  .tile .brk { transition: opacity 180ms var(--ease-out-quint), scale 220ms var(--ease-out-expo); scale: 1.12; }
+  .tile:is(:hover, :focus-visible) .brk, .tile[aria-pressed='true'] .brk { scale: 1; }
+  .sheen { transition: translate 700ms var(--ease-out-expo), opacity 200ms; }
+  .meter span { transition: background-color 180ms var(--ease-out-quint), opacity 180ms, scale 200ms var(--ease-out-quint); }
+  .meter:hover span { scale: 1 1.5; }
+  .inspector { transition: border-color 200ms var(--ease-out-quint), box-shadow 200ms var(--ease-out-quint), translate 220ms var(--ease-out-expo); }
+  .inspector:hover { translate: 0 -2px; }
+  .inspector--drawer:hover { translate: 0 0; }
   .slot { opacity: 0; }
   .is-in .slot { opacity: 1; animation: tile-in 600ms var(--ease-out-expo) calc(var(--i) * 45ms) backwards; }
   .card { animation: card-in 420ms var(--ease-out-expo); }
