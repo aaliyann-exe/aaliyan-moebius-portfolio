@@ -67,9 +67,27 @@ async function refresh() {
   } catch(e) { if (id === requestId || stage.value === 'password') report(e) }
 }
 watch([range,excludeOwner],()=>{ if (stage.value === 'dashboard') void refresh() })
+const nowStatus = ref(''), nowNote = ref(''), nowBusy = ref(false)
+async function loadStatus() {
+  try {
+    // unique query skips the CDN copy
+    const data = await api('/api/now?fresh=' + Date.now())
+    if (!nowStatus.value) nowStatus.value = data.status?.text ?? ''
+  } catch { /* the form still works without a prefill */ }
+}
+async function saveStatus() {
+  nowBusy.value = true
+  nowNote.value = ''
+  message.value = ''
+  try {
+    nowStatus.value = (await api('/api/now',{ status:nowStatus.value })).status
+    nowNote.value = 'Saved. Public page may take a few minutes to update.'
+  } catch(e) { report(e) } finally { nowBusy.value = false }
+}
 async function dashboard() {
   stage.value = 'dashboard'
   enrolling.value = false
+  void loadStatus()
   await refresh()
 }
 async function scan() {
@@ -162,6 +180,12 @@ onUnmounted(()=>{ controller.abort(); WebAuthnAbortService.cancelCeremony(); loc
           <label><input type="checkbox" v-model="excludeOwner"> Exclude owner</label>
           <button @click="refresh">Refresh</button><button :disabled="busy" @click="begin(true)">Enroll device</button>
           <button :disabled="busy" @click="logout">Sign out</button></div>
+        <form class="now-form" @submit.prevent="saveStatus">
+          <label for="vault-now">Update Right Now Status</label>
+          <div class="toolbar"><input id="vault-now" v-model="nowStatus" maxlength="140" autocomplete="off" placeholder="Empty clears the line">
+            <button :disabled="nowBusy">Save status</button></div>
+          <p role="status">{{ nowNote }}</p>
+        </form>
         <AnalyticsCharts v-if="insights" :data="insights" :exclude-owner="excludeOwner"/>
         <p v-else-if="!message" role="status">Loading analytics…</p>
       </template>
@@ -183,4 +207,6 @@ form,form label { display:grid; gap:.4rem } form { gap:1rem } .toolbar { margin:
 .toolbar label { display:flex; align-items:center; gap:.4rem } input[type=checkbox] { accent-color:#FF6A45 }
 .vault :deep(:focus-visible) { outline:2px solid #E5C07B; outline-offset:2px }
 .error { color:#E5C07B } .error:empty { display:none }
+.now-form { gap:.2rem } .now-form .toolbar { margin:0 } .now-form input { flex:1; min-width:12rem; min-height:40px }
+.now-form p { margin:0; color:#9A989E }
 </style>
