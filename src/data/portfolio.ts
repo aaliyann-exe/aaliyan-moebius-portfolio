@@ -363,13 +363,13 @@ export interface Act {
 }
 
 const ACT_SOURCE: readonly Omit<Act, 'scrollStart' | 'scrollEnd'>[] = [
-  { id: 'hero', roman: 'I', label: 'Hero', slug: 'hero', heightDvh: 115 },
-  { id: 'philosophy', roman: 'II', label: 'Philosophy', slug: 'philosophy', heightDvh: 145 },
-  { id: 'work', roman: 'III', label: 'Work', slug: 'work', heightDvh: 320 },
-  { id: 'stack', roman: 'IV', label: 'Stack', slug: 'stack', heightDvh: 150 },
-  { id: 'worlds', roman: 'V', label: 'Off-screen', slug: 'worlds', heightDvh: 240 },
-  { id: 'about', roman: 'VI', label: 'About', slug: 'about', heightDvh: 175 },
-  { id: 'contact', roman: 'VII', label: 'Contact', slug: 'contact', heightDvh: 340 },
+  { id: 'hero', roman: 'I', label: 'Hero', slug: 'hero', heightDvh: 210 },
+  { id: 'philosophy', roman: 'II', label: 'Philosophy', slug: 'philosophy', heightDvh: 250 },
+  { id: 'work', roman: 'III', label: 'Work', slug: 'work', heightDvh: 420 },
+  { id: 'stack', roman: 'IV', label: 'Stack', slug: 'stack', heightDvh: 260 },
+  { id: 'worlds', roman: 'V', label: 'Off-screen', slug: 'worlds', heightDvh: 320 },
+  { id: 'about', roman: 'VI', label: 'About', slug: 'about', heightDvh: 280 },
+  { id: 'contact', roman: 'VII', label: 'Contact', slug: 'contact', heightDvh: 260 },
 ]
 
 const LOOP_DVH = ACT_SOURCE.reduce((sum, act) => sum + act.heightDvh, 0)

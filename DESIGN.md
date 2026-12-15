@@ -36,16 +36,16 @@ Rules: control boundaries that must be perceivable use `--ds-text-muted`, not `-
 - One GSAP master RAF ticker drives Lenis (`infinite: true`, `autoRaf: false`, `lagSmoothing(0)`).
 - `prefers-reduced-motion: reduce` or coarse pointer: finite scroll, static particle pose, no pinning scrub, visible "Return to top" control.
 
-## Layout: 7 acts (1,485dvh; `ACTS` in `src/data/portfolio.ts`)
+## Layout: 7 acts (2,000dvh; `ACTS` in `src/data/portfolio.ts`)
 | Act | Height | Component(s) | Content |
 |---|---|---|---|
-| I Hero | 115dvh | `HeroStage` | particle field, giant `AALIYAN AMJAD`, `standing-cutout` multi-plane parallax, positioning bar, magnetic CTAs; `isLoopClone` prop renders the loop clone |
-| II Philosophy | 145dvh | `PhilosophyStatement` | two velocity-skewed marquees, pinned word-by-word statement, metrics: 06 shipped projects, 10,000+ SKU storefront, Sept 2022 programming since, 100% selectable DOM |
-| III Work | 320dvh | `WorkCarousel` + `ProjectDetailView` + `WormholePortalCanvas` | project carousel; project detail view; fixed wormhole transit canvas; live sandboxes (`RoadmapSandbox`, `CrochetOrderSandbox`, `RugCalculatorSandbox`, `VariantMatrixSandbox`, `PageRouteSandbox`, `SiteTelemetrySandbox`) |
-| IV Stack | 150dvh | `TechStackGrid` | tool tiles filtered by category (Writing, Building, 3D & Motion, Client & QA, Shipping); inspector panel |
-| V Off-screen | 240dvh | `PersonalWorlds` + `SpotifyWorldCard` | six personal worlds (Coffee, Minecraft, Blender, Anime, Perfumes, Music); `childhood-cutout`; live Spotify card with offline fallback |
-| VI About | 175dvh | `AboutAndTrajectory` + `TrajectoryLoom` + `PrincipleDemo` | cat avatar; 3 bio paragraphs verbatim; 4 principles; trajectory loom: Sept 2022 hobby, Dec 2025 intern, Aug 2026 Air University BS CS, Sept 2026 software engineer; principle demo |
-| VII Contact | 340dvh | `EmployerContactPortal` | "Not actively looking, but open to work.", live Asia/Karachi clock, copy email, GitHub (cat avatar hover), LinkedIn, résumé (web/PDF) |
+| I Hero | 210dvh | `HeroStage` | particle field, giant `AALIYAN AMJAD`, `standing-cutout` multi-plane parallax, positioning bar, magnetic CTAs; `isLoopClone` prop renders the loop clone |
+| II Philosophy | 250dvh | `PhilosophyStatement` | two velocity-skewed marquees, pinned word-by-word statement, metrics: 06 shipped projects, 10,000+ SKU storefront, Sept 2022 programming since, 100% selectable DOM |
+| III Work | 420dvh | `WorkCarousel` + `ProjectDetailView` + `WormholePortalCanvas` | project carousel; project detail view; fixed wormhole transit canvas; live sandboxes (`RoadmapSandbox`, `CrochetOrderSandbox`, `RugCalculatorSandbox`, `VariantMatrixSandbox`, `PageRouteSandbox`, `SiteTelemetrySandbox`) |
+| IV Stack | 260dvh | `TechStackGrid` | tool tiles filtered by category (Writing, Building, 3D & Motion, Client & QA, Shipping); inspector panel |
+| V Off-screen | 320dvh | `PersonalWorlds` + `SpotifyWorldCard` | six personal worlds (Coffee, Minecraft, Blender, Anime, Perfumes, Music); `childhood-cutout`; live Spotify card with offline fallback |
+| VI About | 280dvh | `AboutAndTrajectory` + `TrajectoryLoom` + `PrincipleDemo` | cat avatar; 3 bio paragraphs verbatim; 4 principles; trajectory loom: Sept 2022 hobby, Dec 2025 intern, Aug 2026 Air University BS CS, Sept 2026 software engineer; principle demo |
+| VII Contact | 260dvh | `EmployerContactPortal` | "Not actively looking, but open to work.", live Asia/Karachi clock, copy email, GitHub (cat avatar hover), LinkedIn, résumé (web/PDF) |
 | Loop portal | 220dvh, outside the act sum; overlaps last 100dvh | `ThinkPadLoopPortal` | sticky 100dvh stage; drives the `[data-loop-clone]` `HeroStage` while overlapping |
 
 Act heights are `ACTS.heightDvh`, which drive scroll mapping. Section `min-height` values in components may differ (e.g. `WorkCarousel` ribbon mode 420dvh, `HeroStage` 155dvh); the source value governs scroll mapping.
