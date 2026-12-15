@@ -95,4 +95,6 @@ dl div { display: flex; flex-wrap: wrap; justify-content: space-between; align-i
 dt { color: var(--ds-text-muted); }
 dd { margin: 0; font-family: var(--ds-font-mono); }
 .total dd { color: var(--ds-accent); font-size: 1.6rem; }
+.floor:hover .rug { outline: 1px solid var(--ds-particle-gold); outline-offset: 2px; }
+.dim input[type='range']:is(:hover, :focus-visible) { accent-color: var(--ds-particle-gold); }
 </style>

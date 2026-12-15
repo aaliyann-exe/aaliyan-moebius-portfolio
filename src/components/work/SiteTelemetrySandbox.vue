@@ -52,4 +52,5 @@ dl { margin: 0; padding: 0.25rem 0.75rem; }
 dl div { display: flex; justify-content: space-between; gap: 1rem; padding: 0.45rem 0; border-bottom: 1px solid var(--ds-border); }
 dt { color: var(--ds-text-muted); }
 dd { margin: 0; }
+dl > div:hover dt { color: var(--ds-text); }
 </style>

@@ -58,4 +58,7 @@ const toggle = (key: Key, value: string) => { picked[key] = picked[key] === valu
 table { width: 100%; border-collapse: collapse; white-space: nowrap; text-align: left; }
 th, td { padding: 0.5rem 0.75rem; }
 th { color: var(--ds-text-muted); font-weight: 400; border-bottom: 1px solid var(--ds-border); }
+.count:hover strong { color: var(--ds-particle-gold); }
+tr:hover, .scroll:focus-visible tr { background-color: var(--ds-surface-interactive); }
+:is(th, td):hover { color: var(--ds-particle-gold); box-shadow: inset 0 -2px var(--ds-accent); }
 </style>
