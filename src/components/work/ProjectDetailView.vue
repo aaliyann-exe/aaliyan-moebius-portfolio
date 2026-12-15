@@ -327,7 +327,7 @@ onUnmounted(() => {
       </div>
 
       <div class="bar">
-        <button ref="closeButton" type="button" class="chip interactive-chip" data-proximity aria-keyshortcuts="Escape" @click="close"><span class="arrow back" aria-hidden="true">←</span> Back to work <kbd class="data-text" aria-hidden="true">Esc</kbd></button>
+        <button ref="closeButton" type="button" class="chip interactive-chip" data-proximity aria-keyshortcuts="Escape" @click="close"> Back to work <kbd class="data-text" aria-hidden="true">Esc</kbd></button>
         <nav class="index" aria-label="Projects">
           <button
             v-for="p in ALL_PROJECTS"
@@ -340,8 +340,8 @@ onUnmounted(() => {
           >{{ p.number }}<span class="tip" aria-hidden="true">{{ p.title }}</span></button>
         </nav>
         <div class="chips">
-          <button type="button" class="chip interactive-chip" data-proximity :aria-label="`Previous project: ${neighbour(-1).title}`" @click="go(-1)"><span class="arrow back" aria-hidden="true">←</span> Prev</button>
-          <button type="button" class="chip interactive-chip" data-proximity :aria-label="`Next project: ${neighbour(1).title}`" @click="go(1)">Next <span class="arrow fwd" aria-hidden="true">→</span></button>
+          <button type="button" class="chip interactive-chip" data-proximity :aria-label="`Previous project: ${neighbour(-1).title}`" @click="go(-1)">Prev</button>
+          <button type="button" class="chip interactive-chip" data-proximity :aria-label="`Next project: ${neighbour(1).title}`" @click="go(1)">Next</button>
         </div>
         <span class="progress" aria-hidden="true" />
       </div>
@@ -386,7 +386,7 @@ onUnmounted(() => {
                       :href="link.href"
                       target="_blank"
                       rel="noopener noreferrer"
-                    >{{ link.label === 'Live site' ? 'Visit live site' : link.label }} <span class="arrow" aria-hidden="true">↗</span></a>
+                    >{{ link.label === 'Live site' ? 'Visit live site' : link.label }} </a>
                   </div>
                   <p v-else class="note">You are inside it right now.</p>
                 </div>

@@ -58,7 +58,7 @@ onUnmounted(() => { window.clearTimeout(reset); window.clearTimeout(cooldown) })
 <template>
   <section class="ledger" aria-label="Signal Ledger">
     <div class="signal">
-      <span class="serial">Signal №</span>
+      <span class="serial">Signal number</span>
       <span class="sr-only">{{ count ?? 'unavailable' }}</span>
       <span class="meter" aria-hidden="true">
         <span v-for="(digit, i) in digits" :key="digits.length - i" class="window" :class="{ hiddenReel: count === null }">
@@ -66,20 +66,20 @@ onUnmounted(() => { window.clearTimeout(reset); window.clearTimeout(cooldown) })
             <span v-for="n in 10" :key="n">{{ n - 1 }}</span>
           </span>
         </span>
-        <span v-if="count === null" class="fallback">—</span>
+        <span v-if="count === null" class="fallback">-</span>
       </span>
       <svg v-if="count !== null" width="71" height="24" viewBox="0 0 71 24" aria-hidden="true" shape-rendering="crispEdges">
         <rect v-for="(h, i) in bars" :key="i" :x="i * 3" :y="Math.floor((24 - h) / 2)" width="1" :height="h" />
       </svg>
     </div>
-    <p>Every arrival &amp; refresh advances the reel.</p>
+    <p>The counter includes page refreshes.</p>
     <button type="button" title="Copy console greeting" @click="copyHint">
       <span aria-live="polite">{{ feedback || 'DevTools? console.log("hi") leaves a trace' }}</span>
     </button>
     <div class="echoes">
       <p class="tally">
-        <template v-if="echoCount">{{ echoCount }} recent signal {{ echoCount === 1 ? 'echo' : 'echoes' }}<template v-if="cities"> · {{ cities }}</template></template>
-        <template v-else>{{ available ? 'No signal echoes yet.' : 'Signal echoes unavailable.' }}</template>
+        <template v-if="echoCount">{{ echoCount }} recent {{ echoCount === 1 ? 'signal' : 'signals' }}<template v-if="cities"> / {{ cities }}</template></template>
+        <template v-else>{{ available ? 'No recent signals.' : 'Recent signals unavailable.' }}</template>
       </p>
       <p role="status">{{ pulseStatus }}</p>
       <button type="button" class="pulse" :aria-disabled="sending" @click="sendPulse">Send Signal Pulse</button>

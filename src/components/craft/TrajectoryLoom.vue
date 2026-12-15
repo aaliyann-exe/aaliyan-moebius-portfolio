@@ -34,8 +34,8 @@ const monthAt = (x: number) => Math.round(interpolate(x, 1))
 
 const TRACK_LABEL: Record<TrackId, string> = {
   origin: 'Origin',
-  engineering: 'Engineering · Day',
-  academia: 'Academia · Evening',
+  engineering: 'Engineering / Day',
+  academia: 'Academia / Evening',
 }
 const SHORT_PROJECT: Record<string, string> = {
   ruggedyann: 'Ruggedyann',
@@ -138,10 +138,10 @@ onUnmounted(() => {
 })
 watch([target, () => state.isReducedMotion], ([x, reduced]) => { if (reduced) place(x) })
 
-const readout = computed(() => `${Math.floor(month.value / 12)} · ${String((month.value % 12) + 1).padStart(2, '0')}`)
+const readout = computed(() => `${Math.floor(month.value / 12)} / ${String((month.value % 12) + 1).padStart(2, '0')}`)
 const parallel = computed(() => month.value >= PARALLEL_FROM)
 const engineering = computed(() => month.value >= INDUSTRY_FROM)
-const badge = computed(() => (parallel.value ? 'PARALLEL · DAY + EVENING' : engineering.value ? 'INDUSTRY' : 'ORIGIN'))
+const badge = computed(() => (parallel.value ? 'PARALLEL / DAY + EVENING' : engineering.value ? 'INDUSTRY' : 'ORIGIN'))
 
 /* selection */
 const stage = ref<HTMLElement | null>(null)
@@ -225,7 +225,7 @@ const AXIS = [
       <RippleHeading tag="h3" text="Trajectory" class="title" />
       <div class="clock">
         <span class="badge data-text">{{ badge }}</span>
-        <time class="readout font-display tabular-nums" :datetime="readout.replace(' · ', '-')">
+        <time class="readout font-display tabular-nums" :datetime="readout.replace(' / ', '-')">
           <span :key="readout" class="tickover">{{ readout }}</span>
         </time>
       </div>
@@ -265,7 +265,7 @@ const AXIS = [
         <span class="tag">
           <span class="when data-text">{{ entry.dateShort }}</span>
           <span class="name">{{ entry.title }}</span>
-          <span class="org">{{ entry.id === 'air-university' ? 'Air University · Evening' : entry.track === 'origin' ? entry.organisation : 'Sideline Technologies' }}</span>
+          <span class="org">{{ entry.id === 'air-university' ? 'Air University / Evening' : entry.track === 'origin' ? entry.organisation : 'Sideline Technologies' }}</span>
         </span>
       </button>
 
@@ -281,7 +281,7 @@ const AXIS = [
     <div class="split" :class="{ on: parallel }">
       <p class="data-text m-0">Running in parallel</p>
       <p class="side side--eng m-0"><span class="data-text">Day</span> Sideline Technologies</p>
-      <span class="link" aria-hidden="true">↔</span>
+
       <p class="side side--uni m-0"><span class="data-text">Evening</span> Air University</p>
     </div>
 
@@ -298,13 +298,13 @@ const AXIS = [
           <p class="m-0 max-w-[62ch]">{{ entry.detail }}</p>
           <ul v-if="entry.projects.length" class="projects" aria-label="Shipped projects">
             <li v-for="project in entry.projects" :key="project.slug">
-              <button type="button" class="chip tactile" aria-haspopup="dialog" @click="state.selectProject(project.slug)">{{ project.label }} <span aria-hidden="true">↗</span></button>
+              <button type="button" class="chip tactile" aria-haspopup="dialog" @click="state.selectProject(project.slug)">{{ project.label }} <span aria-hidden="true"></span></button>
             </li>
           </ul>
         </div>
         <button v-if="entry.other" type="button" class="companion tactile" :class="`companion--${entry.other.track}`" @pointermove="spotlight" @click="jump(entry.other.id)">
-          <span class="arrow" aria-hidden="true">→</span>
-          <span class="data-text">Alongside · {{ TRACK_LABEL[entry.other.track] }}</span>
+
+          <span class="data-text">Alongside / {{ TRACK_LABEL[entry.other.track] }}</span>
           <span class="font-display text-lg">{{ entry.other.title }}</span>
           <span class="text-sm text-muted">{{ entry.other.organisation }}</span>
         </button>

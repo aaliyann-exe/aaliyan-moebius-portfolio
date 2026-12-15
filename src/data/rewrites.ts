@@ -17,7 +17,7 @@ export const REWRITES: readonly RewriteEntry[] = [
     aspect: 'Data model',
     draft: {
       label: 'First draft',
-      body: 'The whole path structure was built before a single step of content existed, so its shape came from what was easy to model, not from what a beginner needs next.',
+      body: 'I designed the path structure before writing a lesson. I had to fit each step into a model I had never tried with a beginner.',
     },
     rewrite: {
       label: 'Rewrite',
@@ -30,11 +30,11 @@ export const REWRITES: readonly RewriteEntry[] = [
     aspect: 'Images on a phone',
     draft: {
       label: 'First draft',
-      body: 'Photographs load at full size and are scaled down in CSS. Fine on a laptop, not fine on a phone with two bars of signal, which is most of the people it is for.',
+      body: 'Phones download the full-size photos even when CSS displays them at a smaller size. I missed the delay on my laptop.',
     },
     rewrite: {
       label: 'Rewrite',
-      body: 'Size the photographs properly before anything else, and check the site somewhere other than the desk it was built at.',
+      body: 'I would send smaller photos to phones and check the page on a slow connection.',
     },
     status: 'planned',
   },
@@ -47,7 +47,7 @@ export const REWRITES: readonly RewriteEntry[] = [
     },
     rewrite: {
       label: 'Rewrite',
-      body: 'Every claim in the build notes has to come from a real browser rather than from reading the code, and every phase has to leave a site someone could be sent.',
+      body: 'I verify the build notes in a browser. Each phase ends with a working site I can share.',
     },
     status: 'shipped',
   },
