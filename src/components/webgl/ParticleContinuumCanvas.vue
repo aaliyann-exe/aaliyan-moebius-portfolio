@@ -1,8 +1,14 @@
 <script setup lang="ts">
-import { computed, markRaw, onMounted, onUnmounted, shallowRef } from 'vue'
+import { computed, markRaw, onMounted, onUnmounted, shallowRef, watch } from 'vue'
 import { registerTickerCallback, useContinuumState } from '@/composables/useMasterTicker'
 import { ParticleContinuumEngine } from '@/webgl/ParticleContinuumEngine'
+import { playShockwaveThump } from '@/components/chrome/uiFoley'
 import { ACTS } from '@/data/portfolio'
+
+const props = withDefaults(defineProps<{ formationOverride?: number | null; warmthBias?: number }>(), {
+  formationOverride: null,
+  warmthBias: 0,
+})
 
 const state = useContinuumState()
 const canvas = shallowRef<HTMLCanvasElement | null>(null)
@@ -20,6 +26,13 @@ const strength = computed(() => {
   if (state.scrollProgress >= portalStart.value) return 1
   return ACT_STRENGTH[state.activeActIndex] ?? 0.4
 })
+
+const setFormationOverride = (index: number | null) => engine.value?.setFormationOverride(index)
+const setWarmthBias = (bias: number) => engine.value?.setWarmthBias(bias)
+defineExpose({ setFormationOverride, setWarmthBias })
+watch(() => props.formationOverride, setFormationOverride)
+watch(() => props.warmthBias, setWarmthBias)
+watch(() => state.particleControls.shockwaveSeq, () => playShockwaveThump(state.particleControls.shockwavePower))
 
 function setAvailable(active: boolean) {
   visible.value = state.particleControls.webglActive = active
@@ -65,6 +78,8 @@ onMounted(() => {
     const gl = surface.getContext('webgl2', { alpha: false, antialias: false, depth: false, stencil: false })
     if (!gl) return
     engine.value = markRaw(new ParticleContinuumEngine(surface, gl, state))
+    setFormationOverride(props.formationOverride)
+    setWarmthBias(props.warmthBias)
     engine.value.tick(state, 0)
     setAvailable(true)
   } catch {

@@ -1,0 +1,11 @@
+{
+  "name": "Aaliyan Amjad",
+  "short_name": "Aaliyan",
+  "description": "I build web pages that stay readable.",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#08080A",
+  "theme_color": "#FF6A45",
+  "icons": [{ "src": "/favicon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" }]
+}

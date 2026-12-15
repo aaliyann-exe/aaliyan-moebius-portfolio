@@ -6,8 +6,10 @@ import type { ContinuumState, FormationName } from '@/composables/useMasterTicke
 import { attractor, formationNames, generateFormations, pose } from './formations'
 import { fragmentShader, ringFragment, ringVertex, vertexShader } from './shaders'
 
-const desktopCount = 10_240
-const coarseCount = 6_144
+const fullCount = 8_192
+const lowCount = 2_048
+const whiteHex = '#F3F1EC'
+const isLowTier = () => (navigator.hardwareConcurrency || 8) <= 4 || window.matchMedia('(pointer: coarse)').matches
 const halfFov = Math.tan(20 * Math.PI / 180)
 const damp = (rate: number, dt: number) => 1 - Math.exp(-rate * dt)
 
@@ -55,13 +57,18 @@ export class ParticleContinuumEngine {
   private staticPose = false
   private frameMs = 0
   private sampleMs = 0
+  private readonly lowTier = isLowTier()
+  private indexOverride: FormationName | null = null
+  private warmth = 0
+  private warmthTarget = 0
+  private readonly baseWhite = new Color(whiteHex)
 
   constructor(private readonly canvas: HTMLCanvasElement, context: WebGL2RenderingContext, state: ContinuumState) {
     this.renderer = new WebGLRenderer({ canvas, context, alpha: false, antialias: false })
     this.lastSeq = state.particleControls.shockwaveSeq
     try {
       this.renderer.setClearColor(0x08080a)
-      const { positions, grains } = generateFormations(desktopCount)
+      const { positions, grains } = generateFormations(this.lowTier ? lowCount : fullCount)
       positions.forEach((data, i) => {
         this.geometry.setAttribute(i === 0 ? 'position' : formationNames[i], new BufferAttribute(data, 3))
       })
@@ -80,7 +87,7 @@ export class ParticleContinuumEngine {
   resize() {
     const width = Math.max(1, this.canvas.clientWidth)
     const height = Math.max(1, this.canvas.clientHeight)
-    const dpr = Math.min(window.devicePixelRatio || 1, 2)
+    const dpr = Math.min(window.devicePixelRatio || 1, this.lowTier ? 1.5 : 2)
     this.renderer.setDrawingBufferSize(width, height, dpr)
     this.camera.aspect = width / height
     this.camera.updateProjectionMatrix()
@@ -90,8 +97,28 @@ export class ParticleContinuumEngine {
     this.dirty = true
   }
 
+  /** index into formationNames; null hands control back to the shared state */
+  setFormationOverride(index: number | null) {
+    const next = index === null ? null : formationNames[index] ?? null
+    if (next === this.indexOverride) return
+    this.indexOverride = next
+    this.dirty = true
+  }
+
+  /** -1 (gold) .. 1 (vermilion); 0 is neutral */
+  setWarmthBias(bias: number) {
+    this.warmthTarget = Number.isFinite(bias) ? Math.max(-1, Math.min(1, bias)) : 0
+    this.dirty = true
+  }
+
+  private applyWarmth(amount: number) {
+    this.warmth = amount
+    const u = this.uniforms
+    u.alabaster.value.copy(this.baseWhite).lerp(amount < 0 ? u.gold.value : u.vermilion.value, Math.abs(amount) * 0.28)
+  }
+
   private updateFormation(state: ContinuumState, dt: number) {
-    const forced = state.particleControls.formationOverride
+    const forced = this.indexOverride ?? state.particleControls.formationOverride
     const weights = this.uniforms.weights.value
     if (this.override !== forced) {
       this.previousWeights.set(weights)
@@ -162,6 +189,7 @@ export class ParticleContinuumEngine {
   private resetPose() {
     const u = this.uniforms
     u.weights.value.set(attractor(0))
+    if (this.indexOverride) formationNames.forEach((name, i) => { u.weights.value[i] = Number(name === this.indexOverride) })
     u.clockTime.value = u.presence.value = u.scrollSpeed.value = u.vortex.value = 0
     u.turbulence.value = 1
     u.charge.value = u.spin.value = 0
@@ -174,7 +202,7 @@ export class ParticleContinuumEngine {
   tick(state: ContinuumState, deltaMs: number) {
     const controls = state.particleControls
     const fixed = state.isReducedMotion || state.isCoarsePointer
-    const count = state.isCoarsePointer ? coarseCount : desktopCount
+    const count = this.lowTier ? lowCount : fullCount
     if (fixed !== this.staticPose || this.geometry.drawRange.count !== count) this.dirty = true
     this.staticPose = fixed
     this.geometry.setDrawRange(0, count)
@@ -184,9 +212,11 @@ export class ParticleContinuumEngine {
       this.lastSeq = controls.shockwaveSeq
       if (!this.dirty) return
       if (fixed) this.resetPose()
+      this.applyWarmth(this.warmthTarget)
     } else {
       const dt = Math.max(0, Math.min(deltaMs / 1000, 0.064))
       this.updateFormation(state, dt)
+      this.applyWarmth(this.warmth + (this.warmthTarget - this.warmth) * damp(1.5, dt))
       this.uniforms.cameraDistance.value = pose(this.uniforms.weights.value)
       this.updatePhysics(state, dt)
       if (deltaMs > 0) {
