@@ -113,6 +113,16 @@ const CUT: Record<PersonalWorld['id'], string> = {
 .gloss { fill: none; stroke: #fff; stroke-width: 7; stroke-linecap: round; opacity: 0.3; pointer-events: none; }
 .reel-l { transform-origin: 57px 82px; }
 .reel-r { transform-origin: 103px 82px; }
+/* hover/focus on the emblem itself: gold bloom, micro-lift, gloss sweep, cut-edge rim */
+.sticker { transition: filter 260ms var(--ease-out-quint), translate 260ms var(--ease-out-expo), scale 200ms var(--ease-out-quint); }
+.sticker:hover, .sticker.is-active { filter: drop-shadow(0 2px 1px rgb(0 0 0 / 0.55)) drop-shadow(0 14px 16px rgb(0 0 0 / 0.5)) drop-shadow(0 0 12px rgb(229 192 123 / 0.45)); }
+.sticker:hover .cut, .sticker.is-active .cut { fill: #fff6e2; stroke: #fff6e2; }
+.cut { transition: fill 200ms, stroke 200ms; }
+.gloss { transition: opacity 240ms var(--ease-out-quint), translate 500ms var(--ease-out-expo); }
+.sticker:hover .gloss, .sticker.is-active .gloss { opacity: 0.55; translate: 6px 4px; }
+.sticker:active { scale: 0.97; }
+@media (prefers-reduced-motion: no-preference) { .sticker:hover { translate: 0 -3px; } }
+@media (prefers-reduced-motion: reduce) { .sticker, .gloss { transition: filter 160ms, opacity 160ms; } .sticker:hover .gloss { translate: none; } }
 .is-active .reel { animation: spin 3s linear infinite; }
 .is-active .flow { stroke-dasharray: 14 6; animation: flow 900ms linear infinite; }
 .is-active .glow { animation: glow 1.2s ease-in-out infinite alternate; }

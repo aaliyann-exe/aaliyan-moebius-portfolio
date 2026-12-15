@@ -228,6 +228,39 @@ function rest(): void {
   box-shadow: 0 18px 40px -18px color-mix(in srgb, var(--sp-green) 50%, transparent);
 }
 .sp:hover .sp-card::before { opacity: 1; }
+/* cursor-tracking rim (gold to vermilion) rides the same --gx/--gy as the glare */
+.sp-card::after {
+  content: ''; position: absolute; inset: -1px; z-index: 2; padding: 1px; border-radius: inherit; pointer-events: none; opacity: 0;
+  background: radial-gradient(12rem circle at var(--gx, 50%) var(--gy, 0%), var(--ds-particle-gold), var(--ds-accent) 45%, transparent 75%);
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0); -webkit-mask-composite: xor;
+  mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0);
+  transition: opacity 240ms var(--ease-out-quint);
+}
+.sp:is(:hover, :focus-within) .sp-card::after { opacity: 1; }
+.sp-head, .sp-track, .sp-progress, .sp-note { position: relative; border-radius: 0.375rem; box-shadow: inset 2px 0 0 transparent; }
+.sp-track:hover, .sp-head:hover, .sp-progress:hover, .sp-note:hover { box-shadow: inset 2px 0 0 var(--ds-accent); }
+.sp-status { transition: color 160ms; }
+.sp-head:hover .sp-status { color: var(--ds-text); text-shadow: 0 0 10px rgb(229 192 123 / 0.35); }
+.sp-logo { transition: scale 200ms var(--ease-out-quint), filter 240ms; }
+.sp-logo:hover { scale: 1.08; filter: drop-shadow(0 0 8px color-mix(in srgb, var(--sp-green) 70%, transparent)); }
+.sp-eq:hover i { background: var(--ds-particle-gold); }
+.sp-art { position: relative; transition: scale 240ms var(--ease-out-expo), box-shadow 240ms var(--ease-out-quint); }
+.sp-art:hover { scale: 1.04; box-shadow: 0 0 0 1px var(--ds-particle-gold), 0 10px 22px -8px rgb(229 192 123 / 0.5); }
+.sp-art:active { scale: 0.97; }
+.sp-title, .sp-artist { transition: color 160ms; }
+.sp-meta:hover .sp-title { color: var(--ds-particle-gold); }
+.sp-meta:hover .sp-artist { color: var(--ds-text); }
+.sp-link { position: relative; background: linear-gradient(currentColor, currentColor) 0 100% / 0 1px no-repeat; transition: background-size 240ms var(--ease-out-expo), color 160ms, scale 160ms var(--ease-out-quint); }
+.sp-link:is(:hover, :focus-visible) { background-size: 100% 1px; color: var(--ds-text); }
+.sp-link:active { scale: 0.97; }
+.sp-progress span:hover { color: var(--ds-text); }
+.sp-bar { transition: height 160ms, box-shadow 200ms; }
+.sp-bar:hover { box-shadow: 0 0 8px color-mix(in srgb, var(--sp-green) 60%, transparent); }
+.sp-btn { transition: border-color 160ms, background-color 160ms, box-shadow 200ms var(--ease-out-quint), scale 160ms var(--ease-out-quint), translate 180ms var(--ease-out-quint); }
+.sp-btn:hover { translate: 0 -1px; border-color: var(--ds-particle-gold); background-color: var(--ds-surface); box-shadow: inset 2px 0 0 var(--ds-accent), 0 8px 18px -10px rgb(229 192 123 / 0.6); }
+.sp-btn--spin:hover { background-color: color-mix(in srgb, var(--ds-accent) 88%, #fff); border-color: var(--ds-particle-gold); }
+.sp-btn:active { scale: 0.97; translate: 0 0; }
+.sp-btn:focus-visible { box-shadow: inset 2px 0 0 var(--ds-accent); }
 .sp-head { display: flex; align-items: center; gap: 0.625rem; min-width: 0; max-width: 100%; box-sizing: border-box; }
 .sp-logo { border-radius: 0.25rem; }
 .sp-status { min-width: 0; font-size: 0.875rem; color: var(--ds-text-muted); }
@@ -285,7 +318,9 @@ function rest(): void {
 .sp-btn[aria-pressed='true'] { border-color: var(--sp-green); }
 .sp-btn:focus-visible, .sp-link:focus-visible { outline: 2px solid var(--ds-focus); outline-offset: 2px; }
 @media (prefers-reduced-motion: reduce) {
-  .sp-card, .sp-card::before, .sp-bar i { transition: none; }
+  .sp-card, .sp-card::before, .sp-card::after, .sp-bar i, .sp-link { transition: none; }
+  .sp-art:hover, .sp-logo:hover { scale: 1; }
+  .sp-btn:hover { translate: 0 0; }
   .sp--live .sp-eq i { animation: none; }
 }
 </style>

@@ -130,6 +130,10 @@ withDefaults(defineProps<{
 <style scoped>
 .ti { --size: var(--ti-size, 2.5rem); display: inline-block; width: var(--size); height: var(--size); flex: none; }
 .ti-body { display: block; width: 100%; height: 100%; }
+/* hover/focus/pinned bloom: halo in the icon's own colour */
+.ti { transition: filter 240ms var(--ease-out-quint), scale 200ms var(--ease-out-quint); }
+.ti.is-live { filter: drop-shadow(0 0 6px color-mix(in srgb, currentColor 55%, transparent)); }
+@media (prefers-reduced-motion: no-preference) { .ti.is-live { scale: 1.06; } }
 svg { display: block; width: 100%; height: 100%; overflow: visible; fill: none; stroke: currentcolor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
 svg g, svg path, svg circle, svg rect { transform-box: view-box; transform-origin: 12px 12px; }
 .fx { opacity: 0; }

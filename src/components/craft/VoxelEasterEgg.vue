@@ -488,6 +488,32 @@ h2 { margin: 0; font-family: var(--ds-font-mono); font-size: 1.25rem; }
 .count b { display: inline-block; min-width: 3ch; text-align: right; font-variant-numeric: tabular-nums; color: var(--ds-particle-gold); }
 .hint { margin: 0; color: var(--ds-text-muted); font-size: 0.8rem; }
 .skin { border-color: var(--ds-accent); }
+
+/* ---- hover vocabulary: gold rim, left-rail, press, focus ---- */
+.key { transition: background-color 140ms, color 140ms, border-color 140ms, box-shadow 180ms var(--ease-out-quint), translate 160ms var(--ease-out-quint), scale 140ms var(--ease-out-quint); }
+.key:hover { background-color: var(--ds-surface); border-color: var(--ds-particle-gold); box-shadow: inset 2px 0 0 var(--ds-accent), 0 6px 14px -8px rgb(229 192 123 / 0.6); }
+.key[aria-pressed='true']:hover { background-color: color-mix(in srgb, var(--ds-particle-gold) 85%, #fff); }
+.key:active { scale: 0.97; translate: 0 1px; }
+.key:focus-visible, .world:focus-visible { outline: 2px solid var(--ds-focus); outline-offset: 2px; }
+.slot:hover img { scale: 1.12; }
+.slot img { transition: scale 160ms var(--ease-out-quint); }
+.world { transition: border-color 160ms, box-shadow 200ms var(--ease-out-quint); }
+.world:hover { border-color: var(--ds-particle-gold); box-shadow: 0 0 0 1px var(--ds-accent), 0 0 22px -6px rgb(255 106 69 / 0.5); }
+.panel { --rail: transparent; }
+:is(.head > div, .hint, .count) { padding-left: 0.5rem; margin-left: -0.5rem; box-shadow: inset 2px 0 0 transparent; transition: box-shadow 180ms var(--ease-out-quint), color 160ms; }
+:is(.head > div, .hint, .count):hover { box-shadow: inset 2px 0 0 var(--ds-accent); }
+.hint:hover, .about:hover { color: var(--ds-text); }
+.quote:hover, .count:hover b { text-shadow: 0 0 10px rgb(229 192 123 / 0.45); }
+h2 { transition: color 160ms; }
+h2:hover { color: var(--ds-particle-gold); }
+.hud strong { transition: color 160ms, text-shadow 160ms; }
+.hud strong:hover { color: var(--ds-particle-gold); text-shadow: 0 0 10px rgb(229 192 123 / 0.45); }
+.hud { transition: border-color 160ms, box-shadow 200ms var(--ease-out-quint); }
+.hud:hover { box-shadow: 0 8px 22px -10px rgb(168 197 82 / 0.6); }
+@media (prefers-reduced-motion: reduce) {
+  .key, .slot img, .world, .hud, h2, :is(.head > div, .hint, .count) { transition: none; }
+  .key:active, .slot:hover img { scale: 1; translate: none; }
+}
 .hud {
   position: fixed; z-index: 48; left: 50%; bottom: 1rem; translate: -50% 0;
   display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 0.5rem; width: max-content; max-width: calc(100% - 1.5rem); padding: 0.5rem 0.75rem;
