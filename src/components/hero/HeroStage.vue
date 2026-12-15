@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { onMounted, onUnmounted, ref } from 'vue'
+import { computed, onMounted, onUnmounted, ref } from 'vue'
 import RippleHeading from '@/components/ui/RippleHeading.vue'
 import { registerTickerCallback, scrollToAct, useContinuumState } from '@/composables/useMasterTicker'
 import { initSectionTransitions } from '@/composables/useSectionTransitions'
@@ -10,12 +10,12 @@ const props = withDefaults(defineProps<{ isLoopClone?: boolean }>(), { isLoopClo
 
 const state = useContinuumState()
 const portrait = PORTRAITS.standing
+const host = ref<HTMLElement | null>(null)
 const stage = ref<HTMLElement | null>(null)
 const firstWord = ref<HTMLElement | null>(null)
 const secondWord = ref<HTMLElement | null>(null)
 const figure = ref<HTMLElement | null>(null)
 const ghost = ref<HTMLElement | null>(null)
-const titleAnchor = ref<HTMLElement | null>(null)
 const topBar = ref<HTMLElement | null>(null)
 const bottomBar = ref<HTMLElement | null>(null)
 const copy = ref<HTMLElement | null>(null)
@@ -30,7 +30,6 @@ let lensX = 0
 let lensY = 0
 let lensR = 0
 let intro = 0
-let offscreenKey = ''
 let unregister: (() => void) | null = null
 let stopTransitions: (() => void) | null = null
 
@@ -43,22 +42,22 @@ function go(act: 'work' | 'contact') {
 const clamp = (n: number) => Math.max(0, Math.min(1, n))
 const signed = (n: number) => Math.max(-1, Math.min(1, n))
 
-function frame(_time: number, deltaMs: number) {
-  if (props.isLoopClone || !stage.value || !ghost.value || !figure.value || !titleAnchor.value || !firstWord.value || !secondWord.value) return
-  // Skip the layout read while the stage is offscreen and neither scroll nor viewport moved.
-  const key = `${state.rawScrollY}|${window.innerWidth}|${window.innerHeight}`
-  if (key === offscreenKey) return
-  const plane = stage.value.getBoundingClientRect()
-  const offscreen = plane.bottom <= 0 || plane.top >= window.innerHeight
-  offscreenKey = offscreen ? key : ''
-  if (offscreen) return
+const smooth = (n: number) => n * n * (3 - 2 * n)
+const motion = computed(() => !props.isLoopClone && state.isInfiniteEnabled && !state.isReducedMotion)
+const sectionHeight = computed(() => (props.isLoopClone ? undefined : motion.value ? '210dvh' : '100dvh'))
+let inView = true
+let io: IntersectionObserver | null = null
 
-  const depth = state.isReducedMotion ? 0 : clamp(state.rawScrollY / (0.55 * window.innerHeight))
-  const e = depth * depth * (3 - 2 * depth)
-  const active = !state.isReducedMotion && !state.isCoarsePointer && state.pointer.active
+function frame(_time: number, deltaMs: number) {
+  if (props.isLoopClone || !inView || !stage.value || !ghost.value || !figure.value || !firstWord.value || !secondWord.value) return
+  const vh = window.innerHeight
+  // 210dvh runway = 110dvh of pinned scrub; hero sits at document top, so scrollY maps straight to p
+  const p = motion.value ? clamp(state.rawScrollY / (1.1 * vh)) : 0
+  const s = smooth(clamp((p - 0.1) / 0.78))
+  const exit = clamp((p - 0.8) / 0.2)
+  const active = !state.isReducedMotion && !state.isCoarsePointer && state.pointer.active && p < 0.5
   const { x, y } = state.pointer
   const ease = 1 - Math.exp(-deltaMs / 85)
-  const anchor = titleAnchor.value.getBoundingClientRect()
   const word = ghost.value.getBoundingClientRect()
   const near = active && x >= word.left - 220 && x <= word.right + 220 &&
     y >= word.top - 220 && y <= word.bottom + 220
@@ -93,43 +92,45 @@ function frame(_time: number, deltaMs: number) {
   person.style.setProperty('--lens-r', `${lensR.toFixed(2)}px`)
   person.style.setProperty('--lens-x', `${lensX.toFixed(2)}px`)
   person.style.setProperty('--lens-y', `${lensY.toFixed(2)}px`)
-  person.style.setProperty('--depth', String(e))
-  person.style.setProperty('--bar-strength', String(1 - clamp((e - 0.78) / 0.22)))
-  ghost.value.style.setProperty('--stroke', `${24 + e * 12}%`)
+  stage.value.style.setProperty('--split', s.toFixed(4))
+  stage.value.style.setProperty('--exit', exit.toFixed(4))
+  stage.value.style.setProperty('--ring', (clamp(s * 4) * (1 - exit)).toFixed(4))
+  ghost.value.style.setProperty('--stroke', `${24 + s * 12}%`)
   glyphs.forEach((glyph, i) => {
     proximity[i] += (targets[i].p - proximity[i]) * ease
     offsetX[i] += (targets[i].lx - offsetX[i]) * ease
     offsetY[i] += (targets[i].ly - offsetY[i]) * ease
-    const p = proximity[i]
+    const g = proximity[i]
     const lx = offsetX[i]
     const ly = offsetY[i]
-    glyph.style.setProperty('--p', p.toFixed(3))
-    glyph.style.setProperty('--rx', (lx * 24 * p + wordTiltX * 7).toFixed(2))
-    glyph.style.setProperty('--ry', (-ly * 20 * p - wordTiltY * 5).toFixed(2))
-    glyph.style.setProperty('--ex', (-lx * 3.5 * p).toFixed(2))
-    glyph.style.setProperty('--ey', (-ly * 3.5 * p).toFixed(2))
+    glyph.style.setProperty('--p', g.toFixed(3))
+    glyph.style.setProperty('--rx', (lx * 24 * g + wordTiltX * 7).toFixed(2))
+    glyph.style.setProperty('--ry', (-ly * 20 * g - wordTiltY * 5).toFixed(2))
+    glyph.style.setProperty('--ex', (-lx * 3.5 * g).toFixed(2))
+    glyph.style.setProperty('--ey', (-ly * 3.5 * g).toFixed(2))
   })
-  // stacked rest pose -> one centered line over the ghost word
+  // canyon doors: identity at p = 0
   const first = firstWord.value
   const second = secondWord.value
-  const w1 = first.offsetWidth
-  const h1 = first.offsetHeight
-  const w2 = second.offsetWidth
-  const h2 = second.offsetHeight
-  const gap = Math.max(18, w1 * 0.08)
-  const totalW = w1 + gap + w2
-  const endScale = Math.min(0.86, (window.innerWidth * 0.88) / Math.max(1, totalW))
-  const curScale = 1 + (endScale - 1) * e
-  const lineLeft = cx - (totalW * endScale) / 2
-  const firstX = lineLeft - anchor.left
-  const firstY = cy - (h1 * endScale) / 2 - anchor.top
-  const secondX = lineLeft + (w1 + gap) * endScale - anchor.left
-  const secondY = cy - (h2 * endScale) / 2 - (anchor.top + h1)
-  first.style.transform = `translate3d(${(firstX * e).toFixed(2)}px, ${(firstY * e).toFixed(2)}px, 0) scale(${curScale.toFixed(4)})`
-  second.style.transform = `translate3d(${(secondX * e).toFixed(2)}px, ${(secondY * e).toFixed(2)}px, 0) scale(${curScale.toFixed(4)})`
-  copy.value!.style.translate = `0 ${e * 24}px`
-  copy.value!.style.setProperty('--copy-opacity', String(1 - e))
-  copy.value!.inert = e > 0.99
+  if (s === 0 && exit === 0) {
+    first.style.transform = ''
+    second.style.transform = ''
+    first.style.opacity = ''
+    second.style.opacity = ''
+  } else {
+    const z = (s * 140).toFixed(2)
+    const r = (s * 16).toFixed(3)
+    first.style.transform = `perspective(1400px) translate3d(${(-s * 38).toFixed(3)}vw, 0, ${z}px) rotateY(${r}deg)`
+    second.style.transform = `perspective(1400px) translate3d(${(s * 38).toFixed(3)}vw, 0, ${z}px) rotateY(${(-s * 16).toFixed(3)}deg)`
+    first.style.opacity = String(1 - exit)
+    second.style.opacity = String(1 - exit)
+  }
+  // copy + CTAs glide out diagonally once the corridor is open
+  const out = smooth(clamp((p - 0.62) / 0.3))
+  const copyEl = copy.value!
+  copyEl.style.translate = out === 0 ? '' : `${(-out * 8).toFixed(2)}vw ${(out * 14).toFixed(2)}dvh`
+  copyEl.style.setProperty('--copy-opacity', String(1 - out))
+  copyEl.inert = p > 0.65
 }
 
 function reveal() {
@@ -139,6 +140,8 @@ function reveal() {
 
 onMounted(() => {
   if (props.isLoopClone) return
+  io = new IntersectionObserver(([entry]) => { inView = entry?.isIntersecting ?? true }, { rootMargin: '10% 0px' })
+  if (host.value) io.observe(host.value)
   unregister = registerTickerCallback(frame)
   stopTransitions = initSectionTransitions()
   if (state.isReducedMotion || ['entering', 'done'].includes(document.documentElement.dataset.introPhase ?? '')) reveal()
@@ -149,6 +152,7 @@ onMounted(() => {
 })
 onUnmounted(() => {
   unregister?.()
+  io?.disconnect()
   stopTransitions?.()
   window.removeEventListener('continuum:intro-ready', reveal)
   window.clearTimeout(intro)
@@ -158,17 +162,19 @@ onUnmounted(() => {
 <template>
   <component
     :is="isLoopClone ? 'div' : 'section'"
+    ref="host"
     :id="isLoopClone ? undefined : 'hero'"
     :data-act="isLoopClone ? undefined : 'hero'"
     class="relative z-10"
     :class="{ 'h-dvh overflow-hidden': isLoopClone, 'is-clone': isLoopClone }"
-    :style="isLoopClone ? undefined : { minHeight: '155dvh' }"
+    :style="sectionHeight ? { minHeight: sectionHeight } : undefined"
   >
-    <div ref="stage" class="stage flex flex-col" :class="{ ready: risen }">
+    <div ref="stage" class="stage flex flex-col" :class="{ ready: risen, motion }">
       <div ref="ghost" class="ghost font-display pointer-events-none absolute select-none" aria-hidden="true">
         <span v-for="(letter, i) in letters" :key="i" :style="{ '--spread': i - 3 }">{{ letter }}</span>
       </div>
       <div class="glow pointer-events-none absolute" />
+      <span v-if="!isLoopClone" class="aperture pointer-events-none absolute" aria-hidden="true" />
       <div ref="figure" class="figure portrait-aperture pointer-events-none absolute">
         <div class="window">
           <img :src="portrait.webp" :alt="isLoopClone ? '' : portrait.alt" class="cutout" decoding="async" fetchpriority="high" draggable="false" />
@@ -179,7 +185,7 @@ onUnmounted(() => {
       </div>
 
       <div class="relative w-fit mx-5 mt-24 ml-10 lg:mt-28 lg:ml-20">
-        <div ref="titleAnchor">
+        <div>
           <div class="title">
             <component :is="isLoopClone ? 'p' : 'h1'" class="name name-stack font-display" aria-label="AALIYAN AMJAD">
               <span ref="firstWord" class="word"><RippleHeading tag="span" :inactive="isLoopClone" text="AALIYAN" :radius="220" /></span>
@@ -234,6 +240,8 @@ onUnmounted(() => {
 }
 .name-stack { display: flex; flex-direction: column; align-items: flex-start; width: fit-content; }
 .word { display: inline-block; transform-origin: top left; will-change: transform; }
+.motion .name .word:first-child { transform-origin: 0% 50%; }
+.motion .name .word:last-child { transform-origin: 0% 50%; }
 .stage { position: sticky; top: 0; height: 100dvh; overflow: clip; }
 .ghost, .title, .figure, .copy {
   --enter: cubic-bezier(0.16, 1, 0.3, 1);
@@ -252,6 +260,8 @@ onUnmounted(() => {
   white-space: nowrap;
   perspective: 1100px;
   transform-style: preserve-3d;
+  scale: calc(1 + var(--split, 0) * 0.5);
+  filter: opacity(calc(1 - var(--exit, 0)));
 }
 .ghost span {
   --p: 0;
@@ -284,13 +294,16 @@ onUnmounted(() => {
   --delay: 180ms;
   --hero-open: 0;
   /* full body on load, closes into the top bar as the hero scrolls */
-  --inset: calc(100% * (1 - var(--hero-open) * (1 - var(--depth, 0))));
+  --inset: calc(100% * (1 - var(--hero-open) * (1 - var(--depth, 0))) + var(--split, 0) * 6%);
   right: 2vw;
   bottom: 3dvh;
   height: 76dvh;
   max-width: 74vw;
   aspect-ratio: 490 / 900;
   transform: translateX(120px);
+  transform-origin: 50% 100%;
+  scale: calc(1 + var(--split, 0) * 0.32);
+  filter: drop-shadow(0 calc(var(--split, 0) * 26px) calc(var(--split, 0) * 38px) rgb(0 0 0 / calc(var(--split, 0) * 0.65)));
   transition: transform 800ms var(--enter) var(--delay), opacity 600ms var(--enter) var(--delay),
     --hero-open 780ms var(--enter);
 }
@@ -299,7 +312,7 @@ onUnmounted(() => {
 .ready .figure { --hero-open: 1; }
 .window {
   position: absolute; inset: 0; clip-path: inset(0 0 var(--inset));
-  opacity: calc(1 - var(--depth, 0) * var(--depth, 0) * 0.9);
+  opacity: calc((1 - var(--depth, 0) * var(--depth, 0) * 0.9) * (1 - var(--exit, 0)));
 }
 .cutout {
   position: absolute; inset: 0; width: 100%; height: 100%;
@@ -314,14 +327,29 @@ onUnmounted(() => {
   position: absolute; left: 0; right: 0; height: 1px;
   background: var(--ds-text);
   border-inline: 8px solid var(--ds-accent);
-  opacity: var(--bar-strength, 1);
-  transform: scaleX(calc(0.84 + 0.16 * var(--bar-strength, 1)));
+  opacity: calc(1 - var(--exit, 0));
 }
 .bar-top { top: 0; }
 .bar-bottom { bottom: var(--inset); }
+.aperture {
+  left: 50%;
+  top: 50%;
+  width: 62dvh;
+  aspect-ratio: 1;
+  margin: -31dvh 0 0 -31dvh;
+  border: 2px solid var(--ds-accent);
+  border-radius: 50%;
+  opacity: var(--ring, 0);
+  scale: calc(0.25 + var(--split, 0) * 2.15);
+  background:
+    linear-gradient(var(--ds-accent), var(--ds-accent)) center / 1px 100% no-repeat,
+    linear-gradient(var(--ds-accent), var(--ds-accent)) center / 100% 1px no-repeat;
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--ds-accent) 35%, transparent), inset 0 0 60px color-mix(in srgb, var(--ds-accent) 22%, transparent);
+}
 .is-clone :is(.ghost, .title, .figure, .copy) { transition: none; }
 @media (prefers-reduced-motion: reduce) {
   .stage :is(.ghost, .title, .figure, .copy) { transition: none; transform: none; opacity: 1; }
+  .aperture { display: none; }
   .figure, .ready .figure { --hero-open: 1; --inset: 0%; }
   .cue { display: none; }
 }
