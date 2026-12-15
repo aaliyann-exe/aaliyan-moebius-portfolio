@@ -68,9 +68,9 @@ function lazy<T extends Component>(loader: () => Promise<{ default: T }>, minHei
 
 const MusicDeck3D = lazy(() => import('@/components/chrome/MusicDeck3D.vue'))
 const WorkCarousel = lazy(() => import('@/components/work/WorkCarousel.vue'), '420dvh')
-const TechStackGrid = lazy(() => import('@/components/craft/TechStackGrid.vue'), '260dvh')
-const PersonalWorlds = lazy(() => import('@/components/craft/PersonalWorlds.vue'), '320dvh')
-const AboutAndTrajectory = lazy(() => import('@/components/craft/AboutAndTrajectory.vue'), '280dvh')
+const TechStackGrid = lazy(() => import('@/components/craft/TechStackGrid.vue'), '100dvh')
+const PersonalWorlds = lazy(() => import('@/components/craft/PersonalWorlds.vue'), '120dvh')
+const AboutAndTrajectory = lazy(() => import('@/components/craft/AboutAndTrajectory.vue'), '100dvh')
 const EmployerContactPortal = lazy(() => import('@/components/craft/EmployerContactPortal.vue'), '260dvh')
 const ThinkPadLoopPortal = lazy(() => import('@/components/webgl/ThinkPadLoopPortal.vue'), '220dvh')
 

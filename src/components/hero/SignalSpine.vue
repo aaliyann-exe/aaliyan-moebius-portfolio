@@ -1,18 +1,9 @@
 <script setup lang="ts">
 import RippleHeading from '@/components/ui/RippleHeading.vue'
 import { scrollToAct, useContinuumState } from '@/composables/useMasterTicker'
-import { computed } from 'vue'
 import { ACTS } from '@/data/portfolio'
 
 const state = useContinuumState()
-const SUBTICKS = [0.25, 0.5, 0.75]
-
-const actProgress = (i: number) => {
-  const a = ACTS[i]
-  return Math.min(1, Math.max(0, (state.scrollProgress - a.scrollStart) / (a.scrollEnd - a.scrollStart)))
-}
-const active = computed(() => ACTS[state.activeActIndex] ?? ACTS[0])
-const readout = computed(() => Math.round(actProgress(state.activeActIndex) * 100).toString().padStart(3, '0'))
 </script>
 
 <template>
@@ -28,22 +19,6 @@ const readout = computed(() => Math.round(actProgress(state.activeActIndex) * 10
       <span class="pulse" />
       <span class="head" />
     </div>
-    <div
-      v-for="(act, i) in ACTS"
-      :key="`fill-${act.id}`"
-      class="act-fill absolute left-0 w-px"
-      :style="{ top: `${act.scrollStart * 100}%`, height: `${(act.scrollEnd - act.scrollStart) * 100}%`, transform: `scaleY(${actProgress(i)})` }"
-    />
-    <template v-for="act in ACTS" :key="`sub-${act.id}`">
-      <span
-        v-for="f in SUBTICKS"
-        :key="f"
-        class="subtick"
-        :class="{ 'is-lit': state.scrollProgress >= act.scrollStart + (act.scrollEnd - act.scrollStart) * f }"
-        :style="{ top: `${(act.scrollStart + (act.scrollEnd - act.scrollStart) * f) * 100}%` }"
-      />
-    </template>
-    <span class="readout" :style="{ top: `${state.scrollProgress * 100}%` }">{{ active.roman }} {{ readout }}</span>
     <span class="converge" :class="{ 'is-on': state.scrollProgress > 0.88 }"><i /><i /></span>
     <button
       v-for="(act, i) in ACTS"
@@ -91,27 +66,6 @@ const readout = computed(() => Math.round(actProgress(state.activeActIndex) * 10
   .converge.is-on i { animation: none; }
 }
 
-.act-fill { background: var(--ds-accent); transform-origin: top; will-change: transform; }
-.subtick {
-  position: absolute;
-  left: 0;
-  width: 5px;
-  height: 1px;
-  background: var(--ds-text-muted);
-  opacity: 0.35;
-}
-.subtick.is-lit { background: var(--ds-accent); opacity: 0.9; }
-.readout {
-  position: absolute;
-  left: 14px;
-  margin-top: 10px;
-  font-size: 0.65rem;
-  line-height: 1;
-  letter-spacing: 0.08em;
-  color: var(--ds-text-muted);
-  font-variant-numeric: tabular-nums;
-  white-space: nowrap;
-}
 .trail { background: color-mix(in srgb, var(--ds-accent) 45%, transparent); transform-origin: top; }
 
 .stop {

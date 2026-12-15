@@ -263,16 +263,102 @@ html.has-custom-cursor:not(:has(dialog:modal)) * { cursor: none !important; }
 }
 
 /*
- * Section boundaries, driven by useSectionTransitions. Gated on data-fx, so a settled section
- * carries no overlay. Only the work act keeps child transforms; every other act's inner sticky
- * 100dvh stage owns its own spatial transforms. Seams are transform-free vermilion hairlines
- * on the section pseudo-elements (never transform or overflow:hidden on <section data-act>).
+ * Section boundaries, driven by useSectionTransitions. Everything here is gated on data-fx,
+ * so a settled section carries no transform, clip or overlay and stays flat and selectable.
  */
 @media (prefers-reduced-motion: no-preference) {
+  /* scaled children must not widen the page; clip (unlike hidden) keeps sticky working */
   [data-act] { position: relative; overflow-x: clip; }
 
-  [data-act][data-fx]::before,
-  [data-act][data-fx]::after {
+  /* overlay layer for the traced edges */
+  [data-act='stack'][data-fx~='enter']::after,
+  [data-act='worlds'][data-fx~='enter']::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    z-index: 2;
+    pointer-events: none;
+  }
+
+  [data-act='hero'][data-fx~='exit'] > * { opacity: calc(1 - var(--sec-exit) * 0.6); }
+
+  [data-act='work'][data-fx~='enter'] > * {
+    transform-origin: 50% 0;
+    transform: perspective(1400px) translate3d(0, calc((1 - var(--sec-enter)) * 3rem), 0) rotateX(calc((1 - var(--sec-enter)) * 14deg));
+    opacity: calc(0.35 + var(--sec-enter) * 0.65);
+  }
+
+  /* work -> stack: upward curtain, then a diagonal wipe traced by a hairline scanner */
+  [data-act='work'][data-fx~='exit'] > * {
+    clip-path: inset(0 0 calc(var(--sec-exit) * 55%) 0);
+    transform: translate3d(0, calc(var(--sec-exit) * -9dvh), 0);
+    opacity: calc(1 - var(--sec-exit) * 0.4);
+  }
+  [data-act='stack'][data-fx~='enter'] { --wipe: calc(var(--sec-enter) * 140dvh); }
+  [data-act='stack'][data-fx~='enter'] > * {
+    clip-path: polygon(-5% -5%, 105% -5%, 105% var(--wipe), -5% calc(var(--wipe) - 28dvh));
+    transform: translate3d(0, calc((1 - var(--sec-enter)) * 2.5rem), 0);
+  }
+  [data-act='stack'][data-fx~='enter']::after {
+    background: var(--ds-accent);
+    clip-path: polygon(0 calc(var(--wipe) - 28dvh), 100% var(--wipe), 100% calc(var(--wipe) + 1.5px), 0 calc(var(--wipe) - 28dvh + 1.5px));
+    opacity: calc(1 - var(--sec-enter) * var(--sec-enter) * var(--sec-enter));
+  }
+
+  /* stack -> worlds: gravity well inward, constellation bloom out of the centre */
+  [data-act='stack'][data-fx~='exit'] > * {
+    transform-origin: 50% calc(100% - 50dvh);
+    transform: scale(calc(1 - var(--sec-exit) * 0.18));
+    clip-path: circle(calc(150vmax - var(--sec-exit) * 115vmax) at 50% calc(100% - 50dvh));
+    opacity: calc(1 - var(--sec-exit) * 0.65);
+  }
+  [data-act='worlds'][data-fx~='enter'] { --bloom: calc(var(--sec-enter) * 125vmax); }
+  [data-act='worlds'][data-fx~='enter'] > * {
+    transform-origin: 50% 50dvh;
+    transform: scale(calc(0.84 + var(--sec-enter) * 0.16));
+    clip-path: circle(var(--bloom) at 50% 50dvh);
+    opacity: calc(0.3 + var(--sec-enter) * 0.7);
+  }
+  [data-act='worlds'][data-fx~='enter']::after {
+    background:
+      radial-gradient(circle var(--bloom) at 50% 50dvh, transparent calc(100% - 2px), var(--ds-accent) calc(100% - 1px), transparent 100%),
+      radial-gradient(circle calc(var(--bloom) * 0.66) at 50% 50dvh, transparent calc(100% - 2px), var(--ds-particle-gold) calc(100% - 1px), transparent 100%);
+    opacity: calc(1 - var(--sec-enter));
+  }
+
+  /* worlds -> about: ethereal upward drift, dual-rail shutter parting from a hairline */
+  [data-act='worlds'][data-fx~='exit'] > * {
+    transform: translate3d(0, calc(var(--sec-exit) * -10dvh), 0) scale(calc(1 + var(--sec-exit) * 0.04));
+    opacity: calc(1 - var(--sec-exit) * 0.75);
+  }
+  [data-act='about'][data-fx~='enter'] > * {
+    clip-path: inset(0 calc((1 - var(--sec-enter)) * 50%));
+  }
+  [data-act='about'][data-fx~='enter']::before,
+  [data-act='about'][data-fx~='enter']::after {
+    content: '';
+    position: absolute;
+    top: 0;
+    z-index: 2;
+    height: 100dvh;
+    width: 2px;
+    background: var(--ds-accent);
+    opacity: calc(1 - var(--sec-enter));
+    pointer-events: none;
+  }
+  [data-act='about'][data-fx~='enter']::before { left: calc((1 - var(--sec-enter)) * 50%); }
+  [data-act='about'][data-fx~='enter']::after { right: calc((1 - var(--sec-enter)) * 50%); }
+
+  /* about -> contact: atmospheric recede, monumental horizontal release */
+  [data-act='about'][data-fx~='exit'] > * {
+    transform-origin: 50% calc(100% - 50dvh);
+    transform: perspective(1200px) translate3d(0, 0, calc(var(--sec-exit) * -260px));
+    opacity: calc(1 - var(--sec-exit) * 0.7);
+  }
+
+  /* philosophy + contact own sticky stages: transform-free hairline seams only */
+  :is([data-act='philosophy'], [data-act='contact'])[data-fx]::before,
+  :is([data-act='philosophy'], [data-act='contact'])[data-fx]::after {
     content: '';
     position: absolute;
     left: 0;
@@ -284,25 +370,12 @@ html.has-custom-cursor:not(:has(dialog:modal)) * { cursor: none !important; }
     box-shadow: 0 0 24px 2px color-mix(in srgb, var(--ds-accent) 40%, transparent);
     opacity: 0;
   }
-  [data-act][data-fx~='enter']::before {
+  :is([data-act='philosophy'], [data-act='contact'])[data-fx~='enter']::before {
     top: 0;
     opacity: calc((1 - var(--sec-enter)) * 0.9);
   }
-  [data-act][data-fx~='exit']::after {
+  :is([data-act='philosophy'], [data-act='contact'])[data-fx~='exit']::after {
     bottom: 0;
     opacity: calc(var(--sec-exit) * 0.9);
-  }
-
-  /* work keeps its own child transitions */
-  [data-act='work'][data-fx~='enter'] > * {
-    transform-origin: 50% 0;
-    transform: perspective(1400px) translate3d(0, calc((1 - var(--sec-enter)) * 3rem), 0) rotateX(calc((1 - var(--sec-enter)) * 14deg));
-    opacity: calc(0.35 + var(--sec-enter) * 0.65);
-  }
-
-  [data-act='work'][data-fx~='exit'] > * {
-    clip-path: inset(0 0 calc(var(--sec-exit) * 55%) 0);
-    transform: translate3d(0, calc(var(--sec-exit) * -9dvh), 0);
-    opacity: calc(1 - var(--sec-exit) * 0.4);
   }
 }
