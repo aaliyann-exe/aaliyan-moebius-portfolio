@@ -17,7 +17,7 @@ export interface Insights {
 }
 const props = defineProps<{ data: Insights, excludeOwner: boolean }>()
 const hover = ref<number | null>(null)
-const date = (s: string) => new Date(s).toLocaleString()
+const date = (s: string) => new Date(s).toLocaleString(undefined, { hour12: true })
 const duration = (ms: number) => Math.round(ms / 1000) + 's'
 const kpis = computed(() => [
   ['Visits', props.excludeOwner ? props.data.summary.totalVisitsExclOwner : props.data.summary.totalVisitsAll],
@@ -57,7 +57,7 @@ const groups = computed(() => {
     <div v-for="[label,value] in kpis" :key="label"><small>{{ label }}</small><strong>{{ value }}</strong></div>
   </section>
   <div class="plots">
-    <section><h3>Traffic timeline</h3><small>Visits · <span>Unique visitors</span></small>
+    <section><h3>Traffic timeline</h3><small>Visits and <span>unique visitors</span></small>
       <svg v-if="points.length" viewBox="0 0 600 138" preserveAspectRatio="none" role="img" aria-label="Visits and unique visitors over time"
         @pointermove="inspect" @pointerleave="hover = null">
         <path d="M0 125H600 M0 67H600 M0 10H600" class="gridline"/>
@@ -67,8 +67,8 @@ const groups = computed(() => {
         <path v-if="selected" :d="'M'+selected.x+' 0v130'" stroke="#F3F1EC"/>
       </svg>
       <p v-else>No visits in this period.</p>
-      <output v-if="selected">{{ date(selected.bucket) }} · {{ selected.visits }} visits · {{ selected.uniqueVisitors }} unique</output>
-      <details v-if="points.length"><summary>Timeline values</summary><p v-for="p in points" :key="p.bucket">{{ date(p.bucket) }} · {{ p.visits }} visits · {{ p.uniqueVisitors }} unique</p></details>
+      <output v-if="selected">{{ date(selected.bucket) }}, {{ selected.visits }} visits, {{ selected.uniqueVisitors }} unique</output>
+      <details v-if="points.length"><summary>Timeline values</summary><p v-for="p in points" :key="p.bucket">{{ date(p.bucket) }}, {{ p.visits }} visits, {{ p.uniqueVisitors }} unique</p></details>
     </section>
     <section><h3>Visitor locations</h3><small>World coordinates</small>
       <svg viewBox="0 0 360 180" role="img" aria-label="Visit locations by latitude and longitude">
@@ -76,7 +76,7 @@ const groups = computed(() => {
         <path v-for="y in 5" :key="y" :d="'M0 '+y*30+'h360'" class="gridline"/>
         <g fill="#26262E"><path d="M12 23l30-7 32 3 18 9 18 6-4 13-19 8-8 18-15 3-9-12-9-5-15-24z M99 79l14-2 23 13-6 25-15 24-7 9-3-28-9-25z M127 12l31-4-8 19-16 4z"/>
         <path d="M162 56l17-6 21 5 15 19-13 16-6 22-9 13-11-24-5-14-16-12z M168 49l9-15 12-6 7 10 17-12 38-12 45 1 48 12-9 11-26 6-11 18-16 2-9 15-8-10-9 15-10-20-12 1-13-12-22-3-9 5z M291 115l21-9 17 8 5 14-18 3-12-4-16 3z"/></g>
-        <circle v-for="l in dots" :key="[l.country,l.region,l.city].join('/')" :cx="180+Number(l.longitude)" :cy="90-Number(l.latitude)" :r="Math.min(6,2+Math.log1p(l.visits))" fill="#E5C07B"><title>{{ l.city || l.country }} · {{ l.visits }} visits</title></circle>
+        <circle v-for="l in dots" :key="[l.country,l.region,l.city].join('/')" :cx="180+Number(l.longitude)" :cy="90-Number(l.latitude)" :r="Math.min(6,2+Math.log1p(l.visits))" fill="#E5C07B"><title>{{ l.city || l.country }}, {{ l.visits }} visits</title></circle>
       </svg><p v-if="!dots.length">No coordinates recorded.</p>
     </section>
   </div>
@@ -86,13 +86,13 @@ const groups = computed(() => {
       <svg viewBox="0 0 100 2" preserveAspectRatio="none" aria-hidden="true"><rect :width="100*r.visits/g.max" height="2" fill="currentColor"/></svg></div>
   </section></div>
   <section><h3>Recent visitors ledger</h3><p v-if="!data.recentSessions.length">No sessions recorded.</p>
-    <details v-for="s in data.recentSessions" :key="s.id"><summary>{{ date(s.created_at) }} · {{ s.city || s.country || 'Unknown location' }} · {{ duration(s.duration_ms) }}</summary>
-      <p>{{ s.ip }} {{ s.is_owner ? '(owner)' : '' }} · {{ [s.device_type,s.browser,s.os].filter(Boolean).join(' / ') }} · {{ s.max_scroll_pct }}% scroll · {{ s.clicks_count }} clicks</p>
-      <p>Source {{ s.referrer || 'Direct' }} · Last ping {{ date(s.last_ping_at) }}</p>
-      <p>Sections {{ s.sections_viewed.join(', ') || '—' }} · Projects {{ s.projects_viewed.join(', ') || '—' }}</p></details>
+    <details v-for="s in data.recentSessions" :key="s.id"><summary>{{ date(s.created_at) }}, {{ s.city || s.country || 'Unknown location' }}, {{ duration(s.duration_ms) }}</summary>
+      <p>{{ s.ip }} {{ s.is_owner ? '(owner)' : '' }}, {{ [s.device_type,s.browser,s.os].filter(Boolean).join(' / ') }}, {{ s.max_scroll_pct }}% scroll, {{ s.clicks_count }} clicks</p>
+      <p>Source {{ s.referrer || 'Direct' }}, Last ping {{ date(s.last_ping_at) }}</p>
+      <p>Sections {{ s.sections_viewed.join(', ') || 'None' }}, Projects {{ s.projects_viewed.join(', ') || 'None' }}</p></details>
   </section>
   <section><h3>Console traces</h3><p v-if="!data.consoleMessages.length">No messages recorded.</p>
-    <div class="trace" v-for="m in data.consoleMessages" :key="m.id"><small>{{ date(m.created_at) }} · {{ m.path }}</small><p>{{ m.message }}</p></div>
+    <div class="trace" v-for="m in data.consoleMessages" :key="m.id"><small>{{ date(m.created_at) }}, {{ m.path }}</small><p>{{ m.message }}</p></div>
   </section>
 </template>
 <style scoped>

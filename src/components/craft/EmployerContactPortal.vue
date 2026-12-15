@@ -60,7 +60,7 @@ async function copyEmail(event: MouseEvent) {
     await navigator.clipboard.writeText(PROFILE.email)
     triggerShockwave((x / window.innerWidth) * 2 - 1, 1 - (y / window.innerHeight) * 2)
     foley('chime')
-    setStatus('COPIED TO CLIPBOARD · REPLY < 24H')
+    setStatus('Email copied. I reply within a day.')
   } catch {
     setStatus('Copy failed. Use the mail link instead.')
   }
@@ -71,7 +71,7 @@ async function copyEmail(event: MouseEvent) {
 const lens = (label: string) => state.setCursor('lens', label)
 const unlens = () => state.setCursor('default')
 function enterRow(event: PointerEvent, label: string) {
-  lens(`Open ${label} ↗`)
+  lens(`Open ${label}`)
   if (event.pointerType === 'mouse') foley('tick')
 }
 
@@ -134,7 +134,7 @@ onUnmounted(() => {
           <li v-for="(row, i) in rows" :key="row.id">
             <a
               class="row" :href="row.href" target="_blank" rel="noopener noreferrer" :download="row.download ? '' : undefined"
-              @pointerenter="enterRow($event, row.label)" @pointerleave="unlens" @focus="lens(`Open ${row.label} ↗`)" @blur="unlens"
+              @pointerenter="enterRow($event, row.label)" @pointerleave="unlens" @focus="lens(`Open ${row.label}`)" @blur="unlens"
             >
               <span class="index data-text" aria-hidden="true">0{{ i + 1 }}</span>
               <span class="label font-display">
@@ -154,7 +154,7 @@ onUnmounted(() => {
         </ol>
         <VisitorSignalStrip />
         <div v-if="!state.isInfiniteEnabled" class="flex justify-end pt-6">
-          <button type="button" class="cx-btn tactile" @click="state.scrollToTop()">Return to top ↑</button>
+          <button type="button" class="cx-btn tactile" @click="state.scrollToTop()">Return to top</button>
         </div>
       </div>
     </div>
