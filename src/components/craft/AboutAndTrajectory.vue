@@ -1,8 +1,8 @@
 <script setup lang="ts">
 import { ref } from 'vue'
 import RippleHeading from '@/components/ui/RippleHeading.vue'
-import { BIO_PARAGRAPHS, CAT_AVATARS, PRINCIPLES, PROFILE } from '@/data/portfolio'
-import PrincipleDemo from './PrincipleDemo.vue'
+import { BIO_PARAGRAPHS, CAT_AVATARS, PROFILE } from '@/data/portfolio'
+import GitHubActivityField from './GitHubActivityField.vue'
 import TrajectoryLoom from './TrajectoryLoom.vue'
 import './craft.css'
 
@@ -13,9 +13,6 @@ const detent = () => window.dispatchEvent(new CustomEvent('continuum:foley', { d
 function toggleAll() {
   detent()
   all.value = !all.value
-}
-function onLab(event: MouseEvent) {
-  if ((event.target as Element).closest('button')) detent()
 }
 function showBeat(i: number) {
   detent()
@@ -58,15 +55,7 @@ function showBeat(i: number) {
 
       <TrajectoryLoom />
 
-      <div>
-        <RippleHeading tag="h3" text="Engineering principles" class="cx-sub" />
-        <ol class="labs" @click="onLab">
-          <li v-for="(principle, i) in PRINCIPLES" :key="principle" class="cx-obsidian grid min-w-0 grid-cols-[minmax(0,1fr)] content-between gap-4">
-            <p class="m-0 font-display text-lg leading-snug">{{ principle }}</p>
-            <PrincipleDemo :index="i" />
-          </li>
-        </ol>
-      </div>
+      <GitHubActivityField />
     </div>
   </section>
 </template>
@@ -83,21 +72,11 @@ function showBeat(i: number) {
 .beat { margin: 0; max-width: 62ch; font-size: 1.125rem; line-height: 1.65; }
 .story--all { display: grid; gap: 1rem; }
 
-.labs { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0.875rem; margin: 0; padding: 0; list-style: none; }
-
-@media (min-width: 768px) {
-  .labs { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-}
 @media (min-width: 1024px) {
   .dossier { grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); }
 }
 
-.labs :deep(button:hover) { border-color: var(--ds-accent); }
-
 @media (prefers-reduced-motion: no-preference) {
-  .labs :deep(button) { transition: translate 200ms var(--ease-out-expo), scale 140ms var(--ease-out-quint), border-color 160ms; }
-  .labs :deep(button:hover) { translate: 0 -2px; }
-  .labs :deep(button:active) { translate: 0 0; scale: 0.97; }
   .beat { animation: unmask 620ms var(--ease-out-expo); }
   .cat-avatar img { transition: opacity 260ms var(--ease-out-quint), scale 260ms var(--ease-out-quint); }
 }
