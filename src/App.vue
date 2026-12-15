@@ -13,10 +13,14 @@ import NavigationBar from '@/components/hero/NavigationBar.vue'
 import PhilosophyStatement from '@/components/hero/PhilosophyStatement.vue'
 import SignalSpine from '@/components/hero/SignalSpine.vue'
 import ParticleContinuumCanvas from '@/components/webgl/ParticleContinuumCanvas.vue'
-import { destroyMasterTicker, initMasterTicker, useContinuumState } from '@/composables/useMasterTicker'
+import { destroyMasterTicker, initMasterTicker, triggerShockwave, useContinuumState } from '@/composables/useMasterTicker'
+import { useLivePresence } from '@/composables/useLivePresence'
+import { useSignalEchoes } from '@/composables/useSignalEchoes'
 import { destroyProximityTilt, initProximityTilt } from '@/composables/useProximityTilt'
 
 const state = useContinuumState()
+const { warmthBias } = useLivePresence()
+const { replayRecentEchoes } = useSignalEchoes()
 
 const pending: (() => Promise<unknown>)[] = []
 /** Lazy section; the placeholder holds its height so the loop length stays close while the chunk loads. */
@@ -42,6 +46,7 @@ const ThinkPadLoopPortal = lazy(() => import('@/components/webgl/ThinkPadLoopPor
 const AdminVaultModal = defineAsyncComponent(() => import('@/components/admin/AdminVaultModal.vue'))
 const vaultOpen = ref(false)
 useVaultTrigger(() => { vaultOpen.value = true })
+const openVault = () => { vaultOpen.value = true }
 let stopTelemetry: (() => void) | undefined
 let disposed = false
 const main = ref<HTMLElement | null>(null)
@@ -55,6 +60,8 @@ onMounted(() => {
   initConsoleBridge()
   initMasterTicker()
   initProximityTilt()
+  window.addEventListener('aaliyan:open-vault', openVault)
+  if (!state.isReducedMotion) void replayRecentEchoes(triggerShockwave)
   // telemetry observes [data-act] once, so it starts after the lazy sections are in the DOM
   void Promise.allSettled(pending.map((load) => load())).then(() => {
     window.setTimeout(() => {
@@ -66,6 +73,7 @@ onMounted(() => {
 })
 onUnmounted(() => {
   disposed = true
+  window.removeEventListener('aaliyan:open-vault', openVault)
   stopTelemetry?.()
   destroyProximityTilt()
   destroyMasterTicker()
@@ -73,7 +81,7 @@ onUnmounted(() => {
 </script>
 
 <template>
-  <ParticleContinuumCanvas />
+  <ParticleContinuumCanvas :warmth-bias="warmthBias" />
   <IntroPreloader />
   <SignalSpine />
   <a href="#main-content" class="skip-link" @click.prevent="skipToContent">Skip to content</a>

@@ -1,6 +1,30 @@
 <script setup lang="ts">
 import { getVisitCount } from '@/composables/useVisitorTelemetry'
 import { computed, onMounted, onUnmounted, ref } from 'vue'
+import { triggerShockwave, useContinuumState } from '@/composables/useMasterTicker'
+import { useSignalEchoes } from '@/composables/useSignalEchoes'
+
+const state = useContinuumState()
+const { echoes, echoCount, available, sendSignalEcho, replayRecentEchoes } = useSignalEchoes()
+const cities = computed(() => [...new Set(echoes.value.map(e => e.city).filter(Boolean))].slice(0, 3).join(', '))
+const pulse = (nx: number, ny: number, power: number) => triggerShockwave(nx * 2 - 1, 1 - ny * 2, power)
+const sending = ref(false)
+const pulseStatus = ref('')
+let cooldown: number | undefined
+
+async function sendPulse(event: MouseEvent) {
+  if (sending.value) return
+  sending.value = true
+  // keyboard activation reports no coordinates
+  const box = (event.currentTarget as HTMLElement).getBoundingClientRect()
+  const clampUnit = (v: number) => Math.min(1, Math.max(0, v))
+  const nx = clampUnit((event.detail ? event.clientX : box.left + box.width / 2) / window.innerWidth)
+  const ny = clampUnit((event.detail ? event.clientY : box.top + box.height / 2) / window.innerHeight)
+  pulse(nx, ny, 1)
+  window.dispatchEvent(new CustomEvent('continuum:foley', { detail: 'chime' }))
+  pulseStatus.value = (await sendSignalEcho(nx, ny)) ? 'Pulse saved.' : 'Pulse shown here, but not saved.'
+  cooldown = window.setTimeout(() => { sending.value = false; pulseStatus.value = '' }, 4000)
+}
 
 const count = ref<number | null>(null)
 const digits = computed(() => String(count.value ?? 0).padStart(4, '0').split(''))
@@ -24,8 +48,11 @@ async function copyHint() {
   window.clearTimeout(reset)
   reset = window.setTimeout(() => { feedback.value = '' }, 3500)
 }
-onMounted(async () => { count.value = await getVisitCount() })
-onUnmounted(() => window.clearTimeout(reset))
+onMounted(async () => {
+  if (!state.isReducedMotion) void replayRecentEchoes((nx, ny) => pulse(nx, ny, 0.35))
+  count.value = await getVisitCount()
+})
+onUnmounted(() => { window.clearTimeout(reset); window.clearTimeout(cooldown) })
 </script>
 
 <template>
@@ -49,6 +76,14 @@ onUnmounted(() => window.clearTimeout(reset))
     <button type="button" title="Copy console greeting" @click="copyHint">
       <span aria-live="polite">{{ feedback || 'DevTools? console.log("hi") leaves a trace' }}</span>
     </button>
+    <div class="echoes">
+      <p class="tally">
+        <template v-if="echoCount">{{ echoCount }} recent signal {{ echoCount === 1 ? 'echo' : 'echoes' }}<template v-if="cities"> · {{ cities }}</template></template>
+        <template v-else>{{ available ? 'No signal echoes yet.' : 'Signal echoes unavailable.' }}</template>
+      </p>
+      <p role="status">{{ pulseStatus }}</p>
+      <button type="button" class="pulse" :aria-disabled="sending" @click="sendPulse">Send Signal Pulse</button>
+    </div>
   </section>
 </template>
 
@@ -71,6 +106,10 @@ rect:last-child { fill: var(--ds-accent); }
 .ledger p { margin: 0; font: .875rem/1.5 var(--ds-font-body); }
 button { margin-inline-start: auto; min-height: 44px; text-align: start; font: .78rem/1.5 var(--ds-font-mono); color: inherit; cursor: pointer; text-decoration: underline; text-underline-offset: .25em; }
 button:hover, button:focus-visible { color: var(--ds-accent); }
+.echoes { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem 1.5rem; width: 100%; }
+.tally { font-variant-numeric: tabular-nums; }
+.pulse { padding-inline: 1rem; border: 1px solid var(--ds-border); border-radius: 999px; color: var(--ds-text); text-decoration: none; }
+.pulse[aria-disabled='true'] { opacity: .6; cursor: default; }
 @media (max-width: 48rem) { button { margin-inline-start: 0; } }
 @media (prefers-reduced-motion: reduce) { .reel { transition: none; } }
 </style>

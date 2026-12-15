@@ -29,6 +29,8 @@ export const chamberTransition = shallowReactive({
   phase: 'idle' as ChamberPhase,
   /** rect of the card that opened the chamber; null when it was opened from elsewhere */
   originRect: null as DOMRect | null,
+  /** card element that opened the chamber; focus returns here on close */
+  sourceEl: null as HTMLElement | null,
   activeSlug: null as string | null,
   /** 1 = next, -1 = previous, 0 = fresh open */
   direction: 0 as 1 | -1 | 0,
@@ -68,3 +70,35 @@ export function getCardRect(slug: string): DOMRect | null {
 
 export const liveLink = (p: UnifiedProject) => p.links.find((l) => l.label === 'Live site')
 export const host = (p: UnifiedProject) => liveLink(p)?.href.replace(/^https?:\/\/(www\.)?|\/$/g, '') ?? 'this site'
+
+export const FLIP_EASE = 'cubic-bezier(0.16, 1, 0.3, 1)'
+
+export const prefersReducedMotion = () =>
+  typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
+
+/** inverse transform that makes `target` occupy `source`; origin top-left */
+export function flipDelta(source: DOMRect, target: DOMRect): string {
+  const sx = source.width / (target.width || 1)
+  const sy = source.height / (target.height || 1)
+  return `translate(${source.left - target.left}px, ${source.top - target.top}px) scale(${sx}, ${sy})`
+}
+
+/**
+ * FLIP geometry morph: `el` glides from `from` into its laid-out box (or, with `reverse`,
+ * from its box out to `from`). Returns null under reduced motion or when there is no rect,
+ * so the caller falls back to its plain fade.
+ */
+export function flipMorph(el: HTMLElement | null, from: DOMRect | null, options: { reverse?: boolean; duration: number; delay?: number }): Animation | null {
+  if (!el || !from || !from.width || prefersReducedMotion()) return null
+  const target = el.getBoundingClientRect()
+  if (!target.width || !target.height) return null
+  const outside = { transform: flipDelta(from, target), borderRadius: '10px' }
+  const home = { transform: 'none', borderRadius: '6px' }
+  return el.animate(options.reverse ? [home, outside] : [outside, home], {
+    duration: options.duration,
+    delay: options.delay ?? 0,
+    easing: options.reverse ? 'cubic-bezier(0.5, 0, 0.75, 0)' : FLIP_EASE,
+    fill: 'both',
+    composite: 'replace',
+  })
+}

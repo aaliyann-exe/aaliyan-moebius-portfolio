@@ -3,7 +3,9 @@ import { computed, nextTick, onUnmounted, ref, watch, type Component } from 'vue
 import RippleHeading from '@/components/ui/RippleHeading.vue'
 import { registerTickerCallback, useContinuumState } from '@/composables/useMasterTicker'
 import { ALL_PROJECTS, type UnifiedProject } from '@/data/portfolio'
-import { chamberTransition as flip, EMERGE_MS, endWarp, FADE_MS, getCardRect, host, startWarp, WARP_MS } from './chamberTransition'
+import { chamberTransition as flip, flipMorph, EMERGE_MS, endWarp, FADE_MS, getCardRect, host, startWarp, WARP_MS } from './chamberTransition'
+import { rewriteFor } from '@/data/rewrites'
+import DraftRewriteScrubber from './DraftRewriteScrubber.vue'
 import CrochetOrderSandbox from './CrochetOrderSandbox.vue'
 import PageRouteSandbox from './PageRouteSandbox.vue'
 import RoadmapSandbox from './RoadmapSandbox.vue'
@@ -33,6 +35,10 @@ type Lens = 'all' | 'overview' | 'narrative' | 'reflection'
 const chamber = ref<HTMLElement | null>(null)
 const space = ref<HTMLElement | null>(null)
 const closeButton = ref<HTMLButtonElement | null>(null)
+/** FLIP target: the hero frame the clicked card morphs into */
+const heroTarget = ref<HTMLElement | null>(null)
+defineExpose({ heroTarget })
+const rewrite = computed(() => rewriteFor(project.value?.slug))
 const view = ref<'preview' | 'xray'>('preview')
 const lens = ref<Lens>('all')
 const picked = ref<string | null>(null)
@@ -91,9 +97,13 @@ async function open() {
     await play(root, [{ opacity: 0 }, { opacity: 1 }], { duration: FADE_MS, easing: 'ease-out' })
   } else {
     startWarp('enter', project.value, origin)
+    // measure before the space transform starts; the morph replaces the recede when it runs
+    const morph = flipMorph(heroTarget.value, origin, { delay: EMERGE_MS, duration: WARP_MS.enter - EMERGE_MS })
+    if (morph) running.push(morph)
     // hidden until the void is solid, then revealed by the iris
     play(root, [{ opacity: 0 }, { opacity: 0, offset: (EMERGE_MS - 40) / WARP_MS.enter }, { opacity: 1, offset: (EMERGE_MS + 2) / WARP_MS.enter }, { opacity: 1 }], { duration: WARP_MS.enter })
-    await play(space.value, [{ transform: 'perspective(1400px) translateZ(-380px) rotateX(7deg) scale(0.86)' }, { transform: NEAR }], { delay: EMERGE_MS, duration: WARP_MS.enter - EMERGE_MS, easing: 'cubic-bezier(0.16, 1, 0.3, 1)' })
+    if (morph) await morph.finished.then(() => {}, () => {})
+    else await play(space.value, [{ transform: 'perspective(1400px) translateZ(-380px) rotateX(7deg) scale(0.86)' }, { transform: NEAR }], { delay: EMERGE_MS, duration: WARP_MS.enter - EMERGE_MS, easing: 'cubic-bezier(0.16, 1, 0.3, 1)' })
   }
   if (token !== run) return
   flip.phase = 'open'
@@ -120,7 +130,10 @@ async function close() {
     // hides the real card while the portal's copy flies back to it
     flip.originRect = card
     startWarp('exit', current, card)
-    play(space.value, [{ transform: NEAR }, { transform: 'perspective(1400px) translateZ(-260px) rotateX(0deg) scale(0.88)' }], { duration: 200, easing: 'cubic-bezier(0.5, 0, 0.75, 0)' })
+    // reverse FLIP: the hero frame shrinks back onto its card; no card on screen -> recede
+    const morph = flipMorph(heroTarget.value, card, { reverse: true, duration: WARP_MS.exit * 0.4 })
+    if (morph) running.push(morph)
+    else play(space.value, [{ transform: NEAR }, { transform: 'perspective(1400px) translateZ(-260px) rotateX(0deg) scale(0.88)' }], { duration: 200, easing: 'cubic-bezier(0.5, 0, 0.75, 0)' })
     await play(root, [{ opacity }, { opacity, offset: 0.3 }, { opacity: 0, offset: 0.4 }, { opacity: 0 }], { duration: WARP_MS.exit })
   }
   if (token !== run) return
@@ -343,7 +356,7 @@ onUnmounted(() => {
                   <span class="brackets"><i /><i /><i /><i /></span>
                 </div>
 
-                <figure class="hero-shot" @pointermove="onPointer">
+                <figure ref="heroTarget" class="hero-shot" @pointermove="onPointer">
                   <div class="chrome data-text">
                     <span class="lights" aria-hidden="true"><i /><i /><i /></span>
                     <span class="url">{{ host(project) }}</span>
@@ -403,6 +416,8 @@ onUnmounted(() => {
                   <RippleHeading tag="h3" :text="reflectionTitle" :radius="120" class="subtitle" />
                   <p>{{ project.kind === 'personal' ? project.whatIDoDifferently : project.hisPart }}</p>
                 </aside>
+
+                <DraftRewriteScrubber v-if="rewrite" :key="rewrite.slug" :entry="rewrite" class="rewrite-scrubber" />
 
                 <div class="stack">
                   <ul class="chips plain data-text" aria-label="Built with">
@@ -499,7 +514,7 @@ kbd { padding: 0 0.35rem; border: 1px solid var(--ds-border); border-bottom-widt
 .calibration svg { position: absolute; inset: -2rem; width: calc(100% + 4rem); height: calc(100% + 4rem); overflow: visible; }
 .calibration path { fill: none; stroke: var(--ds-accent); stroke-width: 1.5; vector-effect: non-scaling-stroke; }
 .calibration .brackets i { width: 2rem; height: 2rem; margin: -1.25rem; border-color: var(--ds-text-muted); }
-.hero-shot { position: relative; --mx: 50%; --my: 50%; margin: 0; overflow: hidden; border: 1px solid var(--ds-border); border-radius: 6px; background: var(--ds-surface-elevated); box-shadow: 0 40px 80px -40px rgb(0 0 0 / 0.95); }
+.hero-shot { position: relative; transform-origin: 0 0; --mx: 50%; --my: 50%; margin: 0; overflow: hidden; border: 1px solid var(--ds-border); border-radius: 6px; background: var(--ds-surface-elevated); box-shadow: 0 40px 80px -40px rgb(0 0 0 / 0.95); }
 .hero-shot:hover, .hero-shot:focus-within { border-color: color-mix(in oklab, var(--ds-accent) 70%, var(--ds-border)); }
 .work .hero-shot .chrome { height: auto; min-height: 2.5rem; }
 .modes { display: flex; gap: 0.25rem; margin-left: auto; }
