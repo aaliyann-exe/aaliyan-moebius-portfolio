@@ -235,6 +235,121 @@
   .tactile:hover { translate: 0 -1px; filter: brightness(1.15); }
   .tactile:active { scale: 0.97; }
 
+  /* ── Dark Continuum V2 hover primitives (explicit properties only; no layout shift) ── */
+  /* rim: vermilion hairline + gold inner glow */
+  .hover-rim {
+    transition:
+      border-color 200ms var(--ease-out-quint),
+      box-shadow 260ms var(--ease-out-quint),
+      translate 200ms var(--ease-out-quint),
+      scale 160ms var(--ease-out-quint),
+      background-color 200ms var(--ease-out-quint),
+      color 180ms var(--ease-out-quint);
+  }
+  .hover-rim:is(:hover, :focus-visible) {
+    translate: 0 -2px;
+    border-color: var(--ds-accent);
+    box-shadow:
+      0 0 0 1px color-mix(in oklab, var(--ds-accent) 45%, transparent),
+      inset 0 0 18px -8px var(--ds-particle-gold);
+  }
+  .hover-rim:active { scale: 0.97; }
+
+  /* corner targeting brackets on ::before / ::after (host needs position) */
+  .hover-bracket { position: relative; }
+  .hover-bracket::before,
+  .hover-bracket::after {
+    content: '';
+    position: absolute;
+    width: 9px;
+    height: 9px;
+    pointer-events: none;
+    opacity: 0;
+    transition: opacity 200ms var(--ease-out-quint), translate 240ms var(--ease-out-quint);
+  }
+  .hover-bracket::before {
+    top: -3px;
+    left: -3px;
+    border-top: 1px solid var(--ds-particle-gold);
+    border-left: 1px solid var(--ds-particle-gold);
+    translate: 3px 3px;
+  }
+  .hover-bracket::after {
+    right: -3px;
+    bottom: -3px;
+    border-right: 1px solid var(--ds-accent);
+    border-bottom: 1px solid var(--ds-accent);
+    translate: -3px -3px;
+  }
+  .hover-bracket:is(:hover, :focus-visible, :focus-within)::before,
+  .hover-bracket:is(:hover, :focus-visible, :focus-within)::after { opacity: 1; translate: 0 0; }
+
+  /* left-rail accent charge: a 2px rail scales up from the bottom */
+  .hover-rail { position: relative; }
+  .hover-rail::before {
+    content: '';
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    left: -0.6rem;
+    width: 2px;
+    background: linear-gradient(var(--ds-accent), var(--ds-particle-gold));
+    transform: scaleY(0);
+    transform-origin: bottom;
+    pointer-events: none;
+    transition: transform 360ms var(--ease-out-expo);
+  }
+  .hover-rail:is(:hover, :focus-visible, :focus-within)::before { transform: scaleY(1); }
+
+  /* sheen sweep across a media/card surface (host: overflow clip) */
+  .hover-sheen { position: relative; overflow: clip; isolation: isolate; }
+  .hover-sheen::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    z-index: 1;
+    pointer-events: none;
+    background: linear-gradient(105deg, transparent 35%, color-mix(in oklab, var(--ds-text) 14%, transparent) 50%, transparent 65%);
+    translate: -120% 0;
+    transition: translate 700ms var(--ease-out-expo);
+  }
+  .hover-sheen:is(:hover, :focus-visible, :focus-within)::after { translate: 120% 0; }
+
+  /* mono readout brightness pop */
+  .hover-mono-pop {
+    transition: color 180ms var(--ease-out-quint), text-shadow 220ms var(--ease-out-quint), scale 160ms var(--ease-out-quint);
+  }
+  .hover-mono-pop:is(:hover, :focus-visible, :focus-within) {
+    color: var(--ds-text);
+    text-shadow: 0 0 10px color-mix(in oklab, var(--ds-accent) 55%, transparent);
+  }
+  .hover-mono-pop:active { scale: 0.97; }
+
+  /* directional underline draw (left → right in, right → left out) */
+  .hover-underline { position: relative; }
+  .hover-underline::after {
+    content: '';
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: -0.15em;
+    height: 1px;
+    background: var(--ds-accent);
+    transform: scaleX(0);
+    transform-origin: right;
+    pointer-events: none;
+    transition: transform 320ms var(--ease-out-expo);
+  }
+  .hover-underline:is(:hover, :focus-visible)::after { transform: scaleX(1); transform-origin: left; }
+
+  @media (prefers-reduced-motion: reduce) {
+    .hover-rim:is(:hover, :focus-visible) { translate: none; }
+    .hover-rim:active, .hover-mono-pop:active { scale: none; }
+    .hover-bracket::before, .hover-bracket::after { translate: 0 0; }
+    .hover-sheen::after { display: none; }
+    .hover-rail::before, .hover-underline::after { transition: none; }
+  }
+
   .glyph-text { user-select: text; }
   .glyph-word { display: inline-block; white-space: nowrap; }
   .glyph-char { display: inline; user-select: text; }

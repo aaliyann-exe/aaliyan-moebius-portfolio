@@ -141,4 +141,15 @@ onUnmounted(() => {
 .visualizer { display: block; width: 100%; min-width: 0; }
 .compact { height: 1.75rem; }
 .full { height: 4rem; }
+
+/* ── hover pass: Dark Continuum V2 ── */
+.visualizer {
+  transition: filter 220ms var(--ease-out-quint), box-shadow 240ms var(--ease-out-quint), background-color 200ms var(--ease-out-quint);
+}
+.visualizer:hover { filter: brightness(1.35) drop-shadow(0 0 6px color-mix(in srgb, var(--ds-accent) 55%, transparent)); }
+.full { border-radius: 2px; }
+.full:hover {
+  background: color-mix(in srgb, var(--ds-surface-interactive) 55%, transparent);
+  box-shadow: inset 0 -2px 0 var(--ds-accent), inset 0 0 18px -8px var(--ds-particle-gold);
+}
 </style>

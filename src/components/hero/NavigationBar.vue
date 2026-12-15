@@ -445,4 +445,44 @@ onUnmounted(() => {
 .row:hover,
 .row:focus-visible { background: var(--ds-surface-interactive); }
 .row.is-active { color: var(--ds-accent); }
+
+/* ── hover pass: Dark Continuum V2 ── */
+.island { transition-property: max-width, min-height, padding, background-color, border-color, box-shadow; }
+.island:hover { border-color: color-mix(in srgb, var(--ds-accent) 38%, transparent); box-shadow: 0 10px 30px color-mix(in srgb, var(--ds-surface) 60%, transparent), inset 0 0 22px -12px var(--ds-particle-gold); }
+.badge { transition: border-color 200ms var(--ease-out-quint), box-shadow 240ms var(--ease-out-quint), background-color 200ms var(--ease-out-quint); }
+.badge:is(:hover, :focus-visible) { background: color-mix(in srgb, var(--ds-accent) 10%, transparent); box-shadow: 0 0 0 1px color-mix(in srgb, var(--ds-accent) 45%, transparent); }
+.badge:is(:hover, :focus-visible) .cat-avatar { box-shadow: 0 0 0 1px var(--ds-particle-gold); }
+.cat-avatar { transition: box-shadow 220ms var(--ease-out-quint); }
+.numeral { transition: color 180ms var(--ease-out-quint), text-shadow 220ms var(--ease-out-quint); }
+.badge:is(:hover, :focus-visible) .numeral { color: var(--ds-particle-gold); text-shadow: 0 0 10px color-mix(in srgb, var(--ds-accent) 55%, transparent); }
+.link:focus-visible, .link.is-active:hover { color: var(--ds-text); }
+.link:hover { text-shadow: 0 0 12px color-mix(in srgb, var(--ds-accent) 35%, transparent); }
+.header-wave { transition-property: width, margin, opacity, visibility, filter; }
+.header-wave.is-live:is(:hover, :focus-visible) { filter: drop-shadow(0 0 6px var(--ds-accent)) brightness(1.2); }
+.audio { transition: border-color 180ms var(--ease-out-quint), color 180ms var(--ease-out-quint), box-shadow 220ms var(--ease-out-quint); }
+.audio:is(:hover, :focus-visible) { border-color: var(--ds-accent); color: var(--ds-accent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--ds-accent) 18%, transparent); }
+.trigger:focus-visible { border-color: var(--ds-accent); background-position: 0 0; }
+.trigger:hover { box-shadow: inset 0 -2px 0 var(--ds-accent); }
+.trigger kbd { transition: color 180ms var(--ease-out-quint), text-shadow 220ms var(--ease-out-quint); }
+.trigger:is(:hover, :focus-visible) kbd, .row:is(:hover, :focus-visible) kbd { color: var(--ds-particle-gold); text-shadow: 0 0 8px color-mix(in srgb, var(--ds-particle-gold) 50%, transparent); }
+.row { position: relative; transition: background-position 480ms var(--ease-out-quint), scale 160ms var(--ease-out-quint), background-color 180ms var(--ease-out-quint), color 180ms var(--ease-out-quint); }
+.row::before {
+  content: '';
+  position: absolute;
+  top: 0.55rem;
+  bottom: 0.55rem;
+  left: 0;
+  width: 2px;
+  background: linear-gradient(var(--ds-accent), var(--ds-particle-gold));
+  transform: scaleY(0);
+  transform-origin: bottom;
+  transition: transform 320ms var(--ease-out-expo);
+}
+.row:is(:hover, :focus-visible)::before { transform: scaleY(1); }
+.row:focus-visible { background-position: 0 0; }
+.row:is(:hover, :focus-visible) > .data-text { color: var(--ds-text); }
+.row > .data-text { transition: color 180ms var(--ease-out-quint); }
+@media (prefers-reduced-motion: reduce) {
+  .row::before { transition: none; }
+}
 </style>

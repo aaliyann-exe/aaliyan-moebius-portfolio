@@ -190,10 +190,10 @@ onUnmounted(() => {
       </div>
 
       <div ref="copy" class="copy relative mt-auto grid gap-4 px-5 pb-24 pl-10 lg:grid-cols-[minmax(0,26rem)_auto] lg:items-end lg:justify-start lg:gap-12 lg:pl-20">
-        <div class="max-lg:pr-16">
-          <p class="font-display text-xl leading-snug text-ink lg:text-2xl">You can select the text as the scene moves.</p>
-          <p class="mt-2 text-sm text-ink">{{ PROFILE.standing }}</p>
-          <p class="text-sm text-muted">{{ PROFILE.role }}</p>
+        <div class="copy-block hover-rail max-lg:pr-16">
+          <p class="copy-line font-display text-xl leading-snug text-ink lg:text-2xl">You can select the text as the scene moves.</p>
+          <p class="copy-line mt-2 text-sm text-ink">{{ PROFILE.standing }}</p>
+          <p class="copy-line text-sm text-muted">{{ PROFILE.role }}</p>
         </div>
         <div class="flex flex-col items-start gap-3">
           <div class="flex flex-wrap gap-3">
@@ -216,7 +216,7 @@ onUnmounted(() => {
               @click="go('contact')"
             ><span class="btn-slot"><span>Get in Touch</span></span></component>
           </div>
-          <p class="cue data-text text-muted" aria-hidden="true">Scroll / {{ ACTS.length }} acts</p>
+          <p class="cue hover-mono-pop data-text text-muted" aria-hidden="true">Scroll / {{ ACTS.length }} acts</p>
         </div>
       </div>
     </div>
@@ -360,6 +360,36 @@ onUnmounted(() => {
 }
 .secondary:is(:hover, :focus-visible) { color: var(--ds-on-accent); border-color: var(--ds-accent); }
 .cue { opacity: clamp(0, calc(var(--copy-opacity, 1) * 4 - 3), 1); }
+
+/* ── hover pass: Dark Continuum V2 ── */
+.copy-line { transition: color 180ms var(--ease-out-quint), text-shadow 220ms var(--ease-out-quint); }
+.copy-line:hover { color: var(--ds-text); text-shadow: 0 0 14px color-mix(in srgb, var(--ds-accent) 30%, transparent); }
+.copy-line.text-muted:hover { color: var(--ds-particle-gold); }
+.copy-block { padding-left: 0; }
+.cta:is(:hover, :focus-visible) { box-shadow: 0 0 0 1px color-mix(in srgb, var(--ds-accent) 45%, transparent), 0 8px 22px -12px var(--ds-accent); }
+.cta { transition-property: translate, scale, color, border-color, box-shadow; }
+.primary:is(:hover, :focus-visible) { color: var(--ds-surface); box-shadow: 0 0 0 1px var(--ds-particle-gold), 0 8px 22px -12px var(--ds-accent); }
+.cta:focus-visible { outline: 2px solid var(--ds-focus); outline-offset: 3px; }
+
+/* portrait plane: catches pointer for rim + sheen; lens math still reads the pointer state */
+.window { pointer-events: auto; }
+.window::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: linear-gradient(105deg, transparent 38%, color-mix(in srgb, var(--ds-text) 10%, transparent) 50%, transparent 62%);
+  translate: -120% 0;
+  transition: translate 800ms var(--ease-out-expo);
+}
+.window:hover::after { translate: 120% 0; }
+.bar { transition: filter 200ms var(--ease-out-quint), border-color 200ms var(--ease-out-quint); }
+.figure:hover .bar { filter: brightness(1.3) drop-shadow(0 0 6px var(--ds-accent)); border-color: var(--ds-particle-gold); }
+.title .word, .name { transition: text-shadow 240ms var(--ease-out-quint); }
+.name:hover { text-shadow: 0 0 24px var(--ds-surface), 0 0 40px color-mix(in srgb, var(--ds-accent) 22%, transparent); }
+@media (prefers-reduced-motion: reduce) {
+  .window::after { display: none; }
+}
 @media (max-width: 47.99rem) {
   /* portrait starts below the two-line name */
   .figure { top: 15.5rem; bottom: 3dvh; height: auto; }

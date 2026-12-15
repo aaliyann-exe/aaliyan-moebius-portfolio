@@ -117,6 +117,29 @@ const state = useContinuumState()
   height: 96px;
   background: linear-gradient(transparent, var(--ds-accent));
 }
+/* ── hover pass: Dark Continuum V2 ── */
+.stop { transition: scale 160ms var(--ease-out-quint); }
+.stop:active { scale: 0.97; }
+.stop:focus-visible { outline: 1px solid var(--ds-focus); outline-offset: 2px; }
+.stop:is(:hover, :focus-visible) .tick { background: var(--ds-particle-gold); box-shadow: 0 0 8px var(--ds-accent); }
+.tick { transition: opacity 240ms var(--ease-out-quint), scale 240ms var(--ease-out-quint), background-color 180ms var(--ease-out-quint), box-shadow 220ms var(--ease-out-quint); }
+.stop:is(:hover, :focus-visible) .tip { opacity: 1; translate: 0 0; border-color: var(--ds-accent); box-shadow: inset 2px 0 0 var(--ds-accent), inset 0 0 14px -8px var(--ds-particle-gold); }
+.tip { border: 1px solid transparent; transition: opacity 180ms var(--ease-out-quint), translate 180ms var(--ease-out-quint), border-color 180ms var(--ease-out-quint), box-shadow 220ms var(--ease-out-quint); }
+.stop:is(:hover, :focus-visible) .tip::before,
+.stop:is(:hover, :focus-visible) .tip::after { opacity: 1; }
+.subtick { pointer-events: auto; transition: width 200ms var(--ease-out-quint), opacity 200ms var(--ease-out-quint), background-color 180ms var(--ease-out-quint), box-shadow 220ms var(--ease-out-quint); }
+.subtick::before { content: ''; position: absolute; left: -2px; top: -5px; width: 14px; height: 11px; }
+.subtick:hover { width: 10px; opacity: 1; background: var(--ds-particle-gold); box-shadow: 0 0 6px var(--ds-accent); }
+.readout { pointer-events: auto; transition: color 180ms var(--ease-out-quint), text-shadow 220ms var(--ease-out-quint), scale 160ms var(--ease-out-quint); transform-origin: left center; }
+.readout:hover { color: var(--ds-text); text-shadow: 0 0 10px color-mix(in srgb, var(--ds-accent) 55%, transparent); scale: 1.08; }
+.bar { transition: filter 200ms var(--ease-out-quint); }
+.bar:hover { filter: brightness(1.2); }
+.head { transition: scale 200ms var(--ease-out-quint), box-shadow 220ms var(--ease-out-quint); pointer-events: auto; }
+.head:hover { scale: 1.5; box-shadow: 0 0 16px 4px color-mix(in srgb, var(--ds-accent) 70%, transparent); }
+@media (prefers-reduced-motion: reduce) {
+  .readout:hover, .head:hover { scale: none; }
+}
+
 .head {
   position: absolute;
   top: -3px;

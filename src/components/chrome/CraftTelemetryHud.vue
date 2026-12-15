@@ -173,6 +173,28 @@ onUnmounted(() => {
 dl { display: grid; grid-template-columns: auto 1fr; gap: 0.15rem 0.75rem; margin: 0; }
 dt { color: var(--ds-text-muted); }
 dd { margin: 0; text-align: right; }
+/* ── hover pass: Dark Continuum V2 (hud is pointer-events:none; opt readout cells in) ── */
+.hud { transition: border-color 220ms var(--ease-out-quint), box-shadow 260ms var(--ease-out-quint); }
+.accent, .spark, dt, dd { pointer-events: auto; }
+.accent { transition: color 180ms var(--ease-out-quint), text-shadow 220ms var(--ease-out-quint); }
+.accent:hover { color: var(--ds-particle-gold); text-shadow: 0 0 10px color-mix(in srgb, var(--ds-accent) 55%, transparent); }
+dt, dd { position: relative; transition: color 180ms var(--ease-out-quint), text-shadow 220ms var(--ease-out-quint), background-color 180ms var(--ease-out-quint); }
+dd { padding-inline: 0.25rem; margin-inline: -0.25rem; border-radius: 2px; }
+dt:hover, dd:hover { color: var(--ds-text); background: color-mix(in srgb, var(--ds-surface-interactive) 80%, transparent); }
+dd:hover { text-shadow: 0 0 10px color-mix(in srgb, var(--ds-accent) 60%, transparent); color: var(--ds-particle-gold); }
+dt:hover { box-shadow: inset 2px 0 0 var(--ds-accent); }
+/* hover a label and its value lights together */
+dt:hover + dd { color: var(--ds-particle-gold); text-shadow: 0 0 10px color-mix(in srgb, var(--ds-accent) 60%, transparent); background: color-mix(in srgb, var(--ds-surface-interactive) 80%, transparent); }
+.spark polyline { transition: stroke 180ms var(--ease-out-quint), filter 220ms var(--ease-out-quint); }
+.spark:hover polyline { stroke: var(--ds-particle-gold); filter: drop-shadow(0 0 3px var(--ds-accent)); }
+.close { transition: border-color 180ms var(--ease-out-quint), color 180ms var(--ease-out-quint), translate 180ms var(--ease-out-quint), scale 160ms var(--ease-out-quint), box-shadow 220ms var(--ease-out-quint); }
+.close:is(:hover, :focus-visible) { border-color: var(--ds-accent); color: var(--ds-accent); box-shadow: inset 0 -2px 0 var(--ds-accent), 0 0 10px -4px var(--ds-particle-gold); }
+.close:focus-visible { outline: 1px solid var(--ds-focus); outline-offset: 2px; }
+.scrub { transition: color 180ms var(--ease-out-quint); }
+.scrub:hover { color: var(--ds-particle-gold); }
+.scrub input { cursor: pointer; transition: filter 200ms var(--ease-out-quint); }
+.scrub input:is(:hover, :focus-visible) { filter: drop-shadow(0 0 4px var(--ds-accent)); }
+.scrub input:focus-visible { outline: 1px solid var(--ds-focus); outline-offset: 2px; }
 .hud-enter-active, .hud-leave-active { transition: opacity 220ms var(--ease-out-quint), translate 320ms var(--ease-out-quint); }
 .hud-enter-from, .hud-leave-to { opacity: 0; translate: 0.75rem 0; }
 </style>

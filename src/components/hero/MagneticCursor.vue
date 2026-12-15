@@ -2,7 +2,12 @@
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import { registerTickerCallback, useContinuumState } from '@/composables/useMasterTicker'
 
-const HOVER = 'a, button, [role="button"], input, [data-tilt], [data-proximity]'
+const HOVER = 'a, button, [role="button"], input, label, summary, [data-tilt], [data-proximity], [data-hover], .proximity-card, .spotlight-surface, .interactive-chip, .hover-rim, .hover-bracket, .hover-rail, .hover-sheen, .hover-mono-pop, .hover-underline'
+const HEADING = 'h1, h2, h3, h4, [data-hover="heading"]'
+const PILL = '.interactive-chip, [data-hover="pill"], .btn-pill-kinetic, .hover-rim, kbd'
+const CARD = '[data-hover="card"], .proximity-card, .spotlight-surface, .hover-bracket, .hover-sheen, [data-tilt]'
+type Kind = 'none' | 'control' | 'pill' | 'card' | 'heading'
+const RADIUS: Record<Kind, number> = { none: 15, control: 25, pill: 21, card: 31, heading: 36 }
 
 const state = useContinuumState()
 const dot = ref<HTMLElement | null>(null)
@@ -11,6 +16,7 @@ const spinner = ref<SVGGElement | null>(null)
 const orbit = ref<SVGCircleElement | null>(null)
 const accretion = ref<SVGGElement | null>(null)
 const hovering = ref(false)
+const kind = ref<Kind>('none')
 
 const active = computed(() => !state.isCoarsePointer && !state.isReducedMotion && state.cursorMode !== 'hidden' && !state.cursorSuppressed)
 const visible = computed(() => active.value && state.pointer.active)
@@ -34,7 +40,14 @@ const place = (el: HTMLElement | null, px: number, py: number) => {
 }
 
 function move(event: PointerEvent) {
-  hovering.value = event.target instanceof Element && event.target.closest(HOVER) !== null
+  const el = event.target instanceof Element ? event.target : null
+  const hit = el?.closest(HOVER) ?? null
+  hovering.value = hit !== null || el?.closest(HEADING) != null
+  kind.value = !el || !hovering.value ? 'none'
+    : el.closest(HEADING) ? 'heading'
+    : el.closest(CARD) ? 'card'
+    : el.closest(PILL) ? 'pill'
+    : 'control'
   // written straight from the event so the dot never trails the pointer
   place(dot.value, event.clientX, event.clientY)
 }
@@ -62,11 +75,11 @@ function frame(_time: number, deltaMs: number) {
   place(halo.value, x, y)
 
   const pull = particleControls.blackholeActive ? particleControls.blackholeStrength : 0
-  let target = mode.value === 'pointer' ? 25 : 15
+  let target = mode.value === 'pointer' ? RADIUS[kind.value === 'none' ? 'control' : kind.value] : 15
   if (mode.value === 'hole') target = 13 - 5 * pull
   else if (pointer.down) target *= 0.82
   radius += (target - radius) * (1 - Math.pow(0.78, frames))
-  const speed = mode.value === 'hole' ? 220 + 620 * pull : mode.value === 'pointer' ? 48 : 24
+  const speed = mode.value === 'hole' ? 220 + 620 * pull : mode.value === 'pointer' ? (kind.value === 'heading' ? 30 : 48) : 24
   angle = (angle + (speed * deltaMs) / 1000) % 360
 
   orbit.value?.setAttribute('r', radius.toFixed(2))
@@ -93,7 +106,7 @@ onUnmounted(() => {
 <template>
   <div
     class="cursor pointer-events-none fixed top-0 left-0 z-60"
-    :class="[`is-${mode}`, { 'is-visible': visible, 'is-down': state.pointer.down }]"
+    :class="[`is-${mode}`, `kind-${kind}`, { 'is-visible': visible, 'is-down': state.pointer.down }]"
     aria-hidden="true"
   >
     <div ref="halo" class="anchor">
@@ -128,6 +141,15 @@ onUnmounted(() => {
 .is-hole .dot,
 .is-down .dot { background: var(--ds-accent); box-shadow: 0 0 10px 2px color-mix(in srgb, var(--ds-accent) 60%, transparent); }
 .is-lens .dot { opacity: 0; }
+/* kind-aware: headings go gold and soft, cards/pills keep the vermilion ring */
+.dot { transition: background-color 180ms var(--ease-out-quint), box-shadow 220ms var(--ease-out-quint), scale 200ms var(--ease-out-quint); }
+.is-pointer.kind-heading .dot { background: var(--ds-particle-gold); box-shadow: 0 0 12px 2px color-mix(in srgb, var(--ds-particle-gold) 60%, transparent); }
+.is-pointer.kind-heading .dotted { stroke: var(--ds-particle-gold); }
+.is-pointer.kind-card .dot { scale: 1.5; }
+.is-pointer.kind-pill .dot { scale: 0.8; }
+.is-pointer.kind-heading .dot { scale: 0.7; }
+.is-pointer.kind-heading .dotted { stroke-dasharray: 1 6; }
+.is-pointer.kind-card .dotted { stroke-dasharray: 8 6; }
 
 .orbit {
   position: absolute;

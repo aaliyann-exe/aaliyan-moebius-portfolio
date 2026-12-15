@@ -138,5 +138,26 @@ onUnmounted(() => {
 .palette-row[aria-selected='true'] { background: var(--ds-surface-interactive); box-shadow: inset 2px 0 0 var(--ds-accent); }
 .palette-group, .palette-hint { color: var(--ds-text-muted); font-family: var(--ds-font-mono); font-size: 0.75rem; font-variant-numeric: tabular-nums; }
 .palette-hint { overflow: hidden; text-overflow: ellipsis; }
+/* ── hover pass: Dark Continuum V2 ── */
+.palette { transition: border-color 220ms var(--ease-out-quint), box-shadow 260ms var(--ease-out-quint); }
+.palette:hover { box-shadow: 0 0 0 1px color-mix(in srgb, var(--ds-accent) 30%, transparent), inset 0 0 28px -16px var(--ds-particle-gold); }
+.palette-input { transition: border-color 180ms var(--ease-out-quint), background-color 180ms var(--ease-out-quint); }
+.palette-input:hover { border-bottom-color: var(--ds-accent); background: color-mix(in srgb, var(--ds-surface-interactive) 40%, transparent); }
+.palette-row {
+  position: relative;
+  transition: background-color 160ms var(--ease-out-quint), box-shadow 220ms var(--ease-out-quint), color 160ms var(--ease-out-quint), scale 160ms var(--ease-out-quint);
+}
+.palette-row:hover { background: var(--ds-surface-interactive); box-shadow: inset 2px 0 0 var(--ds-accent); }
+.palette-row:active { scale: 0.97; }
+.palette-row > :nth-child(2) { transition: color 160ms var(--ease-out-quint), text-shadow 220ms var(--ease-out-quint); }
+.palette-row:is(:hover, [aria-selected='true']) > :nth-child(2) { color: var(--ds-text); text-shadow: 0 0 12px color-mix(in srgb, var(--ds-accent) 35%, transparent); }
+.palette-group, .palette-hint { transition: color 160ms var(--ease-out-quint), text-shadow 220ms var(--ease-out-quint); }
+.palette-row:is(:hover, [aria-selected='true']) .palette-group { color: var(--ds-accent); }
+.palette-row:is(:hover, [aria-selected='true']) .palette-hint { color: var(--ds-particle-gold); text-shadow: 0 0 8px color-mix(in srgb, var(--ds-particle-gold) 45%, transparent); }
+.palette-empty { transition: color 180ms var(--ease-out-quint); }
+.palette-empty:hover { color: var(--ds-text); }
+@media (prefers-reduced-motion: reduce) {
+  .palette-row:active { scale: none; }
+}
 .palette-empty { margin: 0; padding: 0.85rem 1rem; color: var(--ds-text-muted); }
 </style>

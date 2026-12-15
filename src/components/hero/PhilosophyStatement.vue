@@ -405,4 +405,43 @@ onUnmounted(() => {
   inset: -1px 0 auto;
   background: var(--ds-text-muted);
 }
+
+/* ── hover pass: Dark Continuum V2 ── */
+.word,
+.headline :deep(.glyph-word) {
+  transition: translate 180ms var(--ease-out-quint), text-shadow 220ms var(--ease-out-quint);
+}
+.word:hover,
+.headline :deep(.glyph-word:hover) { text-shadow: 0 0 18px color-mix(in srgb, var(--ds-accent) 45%, transparent), 0 1px 0 color-mix(in srgb, var(--ds-particle-gold) 60%, transparent); }
+.word.is-accent:hover,
+.headline :deep(.glyph-word.is-accent:hover) { color: var(--ds-particle-gold); }
+
+/* marquee tokens: gold pop + divider draws out to the right */
+.term { transition: color 180ms var(--ease-out-quint), text-shadow 220ms var(--ease-out-quint); }
+.term:hover { text-shadow: 0 0 20px color-mix(in srgb, var(--ds-accent) 40%, transparent); }
+.divider { transition: scale 320ms var(--ease-out-expo), background-color 180ms var(--ease-out-quint); transform-origin: left; }
+.term:hover .divider { scale: 1.6 1; background: var(--ds-particle-gold); }
+.marquee { pointer-events: auto; }
+
+/* metric card: gold inner rim, vertical lift, left-rail charge, mono pop */
+.metric {
+  transition: box-shadow 260ms var(--ease-out-quint), translate 200ms var(--ease-out-quint), scale 160ms var(--ease-out-quint), background-color 200ms var(--ease-out-quint);
+}
+.metric:hover {
+  translate: 0 -2px;
+  background: color-mix(in srgb, var(--ds-surface-interactive) 80%, transparent);
+  box-shadow: inset 2px 0 0 var(--ds-accent), inset 0 0 22px -10px var(--ds-particle-gold), 0 10px 24px -16px var(--ds-accent);
+}
+.metric:active { scale: 0.97; }
+.metric:hover > dd { text-shadow: 0 0 14px color-mix(in srgb, var(--ds-accent) 45%, transparent); }
+.metric > dd { transition: color 180ms var(--ease-out-quint), text-shadow 220ms var(--ease-out-quint); }
+.metric > dt { font-family: var(--ds-font-mono); letter-spacing: 0.02em; }
+.metric:hover > dt { color: var(--ds-particle-gold); }
+.metric > .rule { transition: background-color 180ms var(--ease-out-quint), scale 320ms var(--ease-out-expo); }
+.metric:hover > .rule { scale: 1 2; }
+@media (prefers-reduced-motion: reduce) {
+  .metric:hover, .word:hover, .headline :deep(.glyph-word:hover) { translate: none; }
+  .metric:active { scale: none; }
+  .term:hover .divider, .metric:hover > .rule { scale: none; }
+}
 </style>

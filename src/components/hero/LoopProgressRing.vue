@@ -118,4 +118,38 @@ function advance() {
 }
 .entry:hover { color: var(--ds-text); background: var(--ds-surface-interactive); }
 .entry.is-active { color: var(--ds-accent); }
+
+/* ── hover pass: Dark Continuum V2 ── */
+.dial { transition-property: translate, scale, border-color, box-shadow; border: 1px solid transparent; }
+.dial:is(:hover, :focus-visible) {
+  border-color: var(--ds-accent);
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--ds-accent) 40%, transparent), inset 0 0 18px -8px var(--ds-particle-gold);
+}
+.dial:focus-visible { translate: 0 -2px; }
+.dial .data-text { transition: color 180ms var(--ease-out-quint), text-shadow 220ms var(--ease-out-quint); }
+.dial:is(:hover, :focus-visible) .data-text { color: var(--ds-text); text-shadow: 0 0 10px color-mix(in srgb, var(--ds-accent) 55%, transparent); }
+.dial:is(:hover, :focus-visible) .caption .data-text { color: var(--ds-particle-gold); }
+.menu { transition-property: opacity, translate, visibility, border-color, box-shadow; }
+.menu:hover { border-color: color-mix(in srgb, var(--ds-accent) 45%, var(--ds-border)); }
+.entry { position: relative; transition: color 180ms var(--ease-out-quint), background-color 180ms var(--ease-out-quint), scale 160ms var(--ease-out-quint), translate 180ms var(--ease-out-quint), filter 180ms var(--ease-out-quint); }
+.entry::before {
+  content: '';
+  position: absolute;
+  top: 0.4rem;
+  bottom: 0.4rem;
+  left: 0;
+  width: 2px;
+  background: linear-gradient(var(--ds-accent), var(--ds-particle-gold));
+  transform: scaleY(0);
+  transform-origin: bottom;
+  transition: transform 300ms var(--ease-out-expo);
+}
+.entry:is(:hover, :focus-visible)::before,
+.entry.is-active::before { transform: scaleY(1); }
+.entry > .data-text { transition: color 180ms var(--ease-out-quint); }
+.entry:is(:hover, :focus-visible) > .data-text { color: var(--ds-particle-gold); }
+@media (prefers-reduced-motion: reduce) {
+  .entry::before { transition: none; }
+  .dial:focus-visible { translate: none; }
+}
 </style>

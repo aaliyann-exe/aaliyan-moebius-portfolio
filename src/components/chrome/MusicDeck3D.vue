@@ -666,6 +666,54 @@ button:disabled { opacity: 0.4; }
   box-shadow: 0 16px 24px -8px var(--ds-surface);
 }
 
+/* ── hover pass: Dark Continuum V2 ── */
+.console { transition-property: border-color, translate, box-shadow; }
+.console:hover { box-shadow: 0 18px 40px -18px var(--ds-surface), 0 0 0 1px color-mix(in srgb, var(--ds-accent) 40%, transparent), inset 0 0 16px -8px var(--ds-particle-gold); }
+.opener { transition: color 180ms var(--ease-out-quint), text-shadow 220ms var(--ease-out-quint); }
+.opener:is(:hover, :focus-visible) { color: var(--ds-particle-gold); text-shadow: 0 0 10px color-mix(in srgb, var(--ds-accent) 50%, transparent); }
+.vinyl { transition: border-color 200ms var(--ease-out-quint), box-shadow 240ms var(--ease-out-quint), filter 200ms var(--ease-out-quint); }
+.opener:is(:hover, :focus-visible) .vinyl,
+.stage:hover .flat { border-color: var(--ds-accent); box-shadow: 0 0 10px -2px var(--ds-accent); }
+.key:focus-visible { border-color: var(--ds-accent); color: var(--ds-accent); box-shadow: 0 6px 14px -6px color-mix(in srgb, var(--ds-accent) 60%, transparent); }
+.key.main:is(:hover, :focus-visible):not(:disabled) { filter: brightness(1.12); box-shadow: 0 6px 18px -6px var(--ds-accent), inset 0 0 0 1px var(--ds-particle-gold); }
+.key { transition-property: scale, translate, border-color, color, box-shadow, filter; }
+.panel { transition: box-shadow 260ms var(--ease-out-quint); }
+.led { transition: border-color 180ms var(--ease-out-quint), box-shadow 220ms var(--ease-out-quint), scale 180ms var(--ease-out-quint); }
+.head:hover .led { border-color: var(--ds-accent); box-shadow: 0 0 8px 1px var(--ds-accent); scale: 1.25; }
+.readout { transition: color 180ms var(--ease-out-quint), text-shadow 220ms var(--ease-out-quint); }
+.readout:hover { color: var(--ds-text); text-shadow: 0 0 10px color-mix(in srgb, var(--ds-accent) 50%, transparent); }
+.stage { transition-property: border-color, box-shadow; transition-duration: 200ms, 260ms; transition-timing-function: var(--ease-out-quint); }
+.stage:hover { border-color: color-mix(in srgb, var(--ds-accent) 60%, var(--ds-border)); box-shadow: inset 0 0 28px -14px var(--ds-particle-gold); }
+.sleeve { position: relative; transition: border-color 180ms var(--ease-out-quint), box-shadow 240ms var(--ease-out-quint), translate 200ms var(--ease-out-quint), scale 160ms var(--ease-out-quint), background-color 180ms var(--ease-out-quint); }
+.sleeve:hover { translate: 0 -2px; border-color: var(--ds-accent); background: color-mix(in srgb, var(--ds-surface-interactive) 85%, var(--ds-accent) 6%); box-shadow: inset 0 -2px 0 var(--ds-accent), inset 0 0 16px -8px var(--ds-particle-gold); }
+.sleeve:focus-within { border-color: var(--ds-accent); box-shadow: inset 0 -2px 0 var(--ds-accent); }
+.sleeve:active { scale: 0.97; }
+.pick:focus-visible { outline: 2px solid var(--ds-focus); outline-offset: 3px; }
+.pick:hover:not(:disabled) .vinyl { box-shadow: 0 0 12px -2px var(--ds-accent); border-color: var(--ds-accent); }
+.caption .name, .caption .data-text { transition: color 180ms var(--ease-out-quint), text-shadow 220ms var(--ease-out-quint); }
+.sleeve:hover .caption .data-text { color: var(--ds-particle-gold); text-shadow: 0 0 8px color-mix(in srgb, var(--ds-particle-gold) 45%, transparent); }
+.sleeve:hover .caption .name { text-shadow: 0 0 10px color-mix(in srgb, var(--ds-accent) 40%, transparent); }
+.level { transition: color 180ms var(--ease-out-quint); }
+.level:hover { color: var(--ds-text); }
+.level input { cursor: pointer; transition: filter 200ms var(--ease-out-quint); }
+.level input:is(:hover, :focus-visible) { filter: drop-shadow(0 0 4px var(--ds-accent)); }
+.level input:focus-visible { outline: 2px solid var(--ds-focus); outline-offset: 3px; }
+.value { transition: color 180ms var(--ease-out-quint), text-shadow 220ms var(--ease-out-quint); }
+.level:hover .value { color: var(--ds-particle-gold); text-shadow: 0 0 8px color-mix(in srgb, var(--ds-accent) 50%, transparent); }
+.file { position: relative; }
+.file:is(:hover, :focus-within, :focus-visible):not(:disabled) { box-shadow: inset 0 -2px 0 var(--ds-accent), inset 0 0 14px -8px var(--ds-particle-gold); }
+.file:disabled { pointer-events: none; }
+.hint { transition: color 180ms var(--ease-out-quint); }
+.hint:hover { color: var(--ds-text); }
+.notice { transition: text-shadow 220ms var(--ease-out-quint); }
+.notice:hover { text-shadow: 0 0 10px color-mix(in srgb, var(--ds-accent) 55%, transparent); }
+.cue { transition: filter 180ms var(--ease-out-quint); }
+
+@media (prefers-reduced-motion: reduce) {
+  .sleeve:hover { translate: none; }
+  .sleeve:active { scale: none; }
+  .head:hover .led { scale: none; }
+}
 @media (prefers-reduced-motion: reduce) {
   .emblem, .flat { animation: none; }
   .pick:hover:not(:disabled) .vinyl { translate: none; }
