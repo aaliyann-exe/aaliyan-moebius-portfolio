@@ -53,4 +53,6 @@ const message = computed(
 .card { display: grid; grid-template-columns: 3rem 1fr; gap: 0.8rem; padding: 0.8rem; background: var(--ds-surface); }
 .swatch { display: grid; }
 .card p { margin: 0; font-size: 0.95rem; overflow-wrap: anywhere; }
+.card:hover { border-color: var(--ds-accent); }
+.swatch span:hover { outline: 2px solid var(--ds-particle-gold); outline-offset: -2px; }
 </style>

@@ -78,4 +78,6 @@ function pick(i: number) {
 .path { display: grid; gap: 0.35rem; width: 100%; margin: 0; padding: 0; list-style: none; }
 .node { width: 100%; justify-content: flex-start; }
 .why { width: 100%; margin: 0; padding: 0.6rem 0.75rem; min-height: 4.6em; font-size: 0.95rem; }
+.node:is(:hover, :focus-visible) span { text-decoration: underline; text-underline-offset: 0.18em; }
+.why:hover { box-shadow: inset 2px 0 var(--ds-accent); }
 </style>

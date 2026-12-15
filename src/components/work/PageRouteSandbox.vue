@@ -63,4 +63,6 @@ function onKey(event: KeyboardEvent) {
 .block { border: 1px dashed var(--ds-text-muted); padding: 0.4rem 0.5rem; overflow-wrap: anywhere; animation: rise 420ms var(--ease-out-quint) calc(var(--i) * 45ms) both; }
 @media (prefers-reduced-motion: reduce) { .block { animation: none; } }
 @keyframes rise { from { opacity: 0; transform: translateY(8px); } }
+.block:hover { border-color: var(--ds-accent); background-color: var(--ds-surface-interactive); color: var(--ds-particle-gold); }
+.frame:hover .route { color: var(--ds-particle-gold); }
 </style>

@@ -97,3 +97,65 @@
 .work .name { margin: 0; font-family: var(--ds-font-display); font-size: clamp(1.15rem, 1.9vw, 1.6rem); line-height: 1.15; letter-spacing: -0.015em; }
 .work .cue { display: inline-flex; align-items: center; gap: 0.4rem; min-height: 2.5rem; padding: 0.4rem 0.75rem; border: 1px solid var(--ds-border); border-radius: 2px; background: linear-gradient(var(--ds-accent), var(--ds-accent)) left / 0% 100% no-repeat; color: var(--ds-accent); font: inherit; font-size: 0.85rem; font-weight: 600; white-space: nowrap; cursor: pointer; transition: background-size 280ms var(--ease-out-expo), color 180ms var(--ease-out-quint), border-color 180ms var(--ease-out-quint), translate 280ms cubic-bezier(0.34, 1.56, 0.64, 1), scale 160ms var(--ease-out-quint); }
 .work .cue:active { scale: 0.97; }
+
+/* Repeated instrument labels and values share the same feedback in every lab. */
+.work :is(.title, .subtitle, .box-title, .name, .jump-link):is(:hover, :focus-visible) {
+  text-decoration: underline;
+  text-decoration-color: var(--ds-accent);
+  text-decoration-thickness: 1px;
+  text-underline-offset: 0.16em;
+}
+.work :is(.facts span, .url, .counter, .lab-head span, .note, .label, legend, .here, kbd):hover,
+.work .chrome:hover .url,
+.work fieldset:has(:focus-visible) legend,
+.work .dim:has(:focus-visible) .label {
+  color: var(--ds-particle-gold);
+}
+.work .chrome:hover .lights i { background-color: var(--ds-accent); }
+.work :is(button, a, input, [tabindex="0"]):focus-visible {
+  outline: 2px solid var(--ds-particle-gold);
+  outline-offset: 2px;
+}
+.work :is(.chip, .action, .node, .field, .cue):is(:hover, :focus-visible) {
+  border-color: var(--ds-accent);
+  box-shadow: inset 0 -2px var(--ds-particle-gold);
+}
+.work .node:focus-visible { background-size: 100% 100%; }
+.work .box dl > div:hover,
+.work .spec > div:hover {
+  background-color: var(--ds-surface-interactive);
+  box-shadow: inset 2px 0 var(--ds-accent);
+}
+.work dl > div:hover dd { color: var(--ds-particle-gold); }
+.work .box p:hover { text-decoration: underline; text-decoration-color: var(--ds-accent); text-underline-offset: 0.2em; }
+
+@media (prefers-reduced-motion: no-preference) {
+  .work :is(button, input:not([type="range"])):enabled:active,
+  .work a[href]:active { scale: 0.97; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .work :is(.chip, .action, .node, .cue, .arrow, .field, .jump-link, .modes button, .headline .chips),
+  .work :is(.chip, .action, .node, .cue, .modes button):is(:hover, :active, :focus-visible) {
+    transition: none;
+    translate: none;
+    scale: none;
+  }
+}
+
+.work .headline a.action {
+  position: relative;
+}
+.work .headline a.action::after {
+  content: '';
+  position: absolute;
+  inset: auto 0.8rem 0.35rem;
+  height: 1px;
+  background: currentColor;
+  scale: 0 1;
+  transform-origin: left;
+  pointer-events: none;
+}
+.work .headline a.action:is(:hover, :focus-visible)::after { scale: 1; }
+@media (prefers-reduced-motion: no-preference) {
+  .work .headline a.action::after { transition: scale 180ms ease-out; }
+}

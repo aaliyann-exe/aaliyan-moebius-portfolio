@@ -581,7 +581,6 @@ kbd { padding: 0 0.35rem; border: 1px solid var(--ds-border); border-bottom-widt
   border-width: 1px; border-style: solid; border-radius: 2px;
   background: var(--ds-surface-elevated);
   box-shadow: inset 3px 0 0 var(--ds-border), 0 6px 0 -1px var(--ds-surface), 0 7px 0 -1px var(--ds-border), 0 24px 40px -28px rgb(0 0 0 / 0.95);
-  transform: perspective(1000px) rotateX(var(--tilt-rx, 0deg)) rotateY(var(--tilt-ry, 0deg)) translateZ(var(--tilt-z, 0px));
   transition: box-shadow 180ms var(--ease-out-quint), color 180ms var(--ease-out-quint), translate 260ms var(--ease-out-expo), scale 260ms var(--ease-out-expo);
 }
 .slab:hover, .slab.on, .slab.reflection {
@@ -594,7 +593,7 @@ kbd { padding: 0 0.35rem; border: 1px solid var(--ds-border); border-bottom-widt
 .subtitle { margin: 0; font-size: 1.3rem; line-height: 1.2; }
 .stack { display: grid; gap: 0.5rem; margin-top: 0.5rem; }
 .plain { margin: 0; padding: 0; list-style: none; }
-.work .tech { transform: perspective(500px) rotateX(var(--tilt-rx, 0deg)) rotateY(var(--tilt-ry, 0deg)) translateZ(var(--tilt-z, 0px)); box-shadow: 0 4px 0 -1px var(--ds-border); }
+.work .tech { box-shadow: 0 4px 0 -1px var(--ds-border); }
 .used { display: flex; flex-wrap: wrap; align-items: center; gap: 0.25rem 1rem; min-height: 1.75rem; }
 .here { color: var(--ds-accent); }
 .jump-link { min-height: 1.75rem; padding: 0; border: 0; background: linear-gradient(var(--ds-accent), var(--ds-accent)) left bottom / 0% 1px no-repeat; color: var(--ds-text); font: inherit; cursor: pointer; transition: background-size 260ms var(--ease-out-expo), color 180ms var(--ease-out-quint); }
@@ -624,4 +623,14 @@ kbd { padding: 0 0.35rem; border: 1px solid var(--ds-border); border-bottom-widt
 .jump-leave-to { opacity: 0; transform: perspective(1400px) translate3d(calc(var(--dir) * -3rem), 0, -320px); }
 .fade-enter-active, .fade-leave-active { transition: opacity 90ms ease-out; }
 .fade-enter-from, .fade-leave-to { opacity: 0; }
+.cell:hover, .used:is(:hover, :focus-within), .lab-head:hover {
+  border-color: var(--ds-accent);
+  box-shadow: inset 2px 0 var(--ds-accent);
+}
+.cell:hover dt, .slab:hover .subtitle { color: var(--ds-particle-gold); }
+.hero-shot:focus-within .sheen { opacity: 1; }
+@media (prefers-reduced-motion: reduce) {
+  .headline .chips, .modes button:is(:hover, :focus-visible) { translate: none; transition: none; }
+  .modes button:active { scale: none; }
+}
 </style>

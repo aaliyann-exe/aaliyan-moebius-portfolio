@@ -94,4 +94,12 @@ function onKey(event: KeyboardEvent) {
   .divider i { transition: none; }
   .dragging .divider i, .stage:hover .divider i { scale: 1; }
 }
+.scrubber:is(:hover, :focus-within) { border-color: var(--ds-accent); }
+.stage:is(:hover, :focus-within) .panel { box-shadow: inset 0 2px var(--ds-accent); }
+.stage:is(:hover, :focus-within) .rewrite { box-shadow: inset 0 2px var(--ds-particle-gold); }
+.stage:is(:hover, :focus-within) .divider i { background: var(--ds-particle-gold); }
+.readout span:hover b, .scrubber:focus-within .readout b, .head:hover .meta { color: var(--ds-particle-gold); }
+@media (prefers-reduced-motion: no-preference) {
+  .stage:has(.range:active) .divider i { scale: 0.97; }
+}
 </style>

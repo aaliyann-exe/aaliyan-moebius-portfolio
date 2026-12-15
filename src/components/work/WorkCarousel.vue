@@ -399,7 +399,7 @@ onUnmounted(() => {
             <div class="helix">
               <div v-for="(p, i) in ALL_PROJECTS" :key="p.slug" ref="slots" class="slot">
                 <article
-                  class="card"
+                  class="card" data-proximity
                   :data-project-id="p.slug"
                   :class="{ front: mode === 'ribbon' && i === front, receded: parted && i !== activeIndex, before: i < activeIndex, lifted: lifted(i) }"
                   @click="onCard(i, $event)"
@@ -483,6 +483,20 @@ onUnmounted(() => {
 .stage.returning:not(.grid) .card { transition-delay: 240ms; }
 .card.lifted { opacity: 0; }
 /* atmospheric depth; --veil is 0 on the front card */
+.card::before {
+  content: '';
+  position: absolute;
+  z-index: 1;
+  inset: 0;
+  border: 1px solid transparent;
+  border-radius: inherit;
+  background: radial-gradient(8rem circle at var(--spot-x, 50%) var(--spot-y, 0%), var(--ds-particle-gold), transparent) border-box;
+  mask: linear-gradient(var(--ds-text) 0 0) padding-box, linear-gradient(var(--ds-text) 0 0);
+  mask-composite: exclude;
+  opacity: 0;
+  pointer-events: none;
+}
+.card:is(:hover, :focus-within)::before { opacity: 1; }
 .card::after { content: ''; position: absolute; inset: 0; background: var(--ds-surface); opacity: var(--veil, 0); pointer-events: none; }
 .card.front { border-color: color-mix(in oklab, var(--ds-accent) 70%, var(--ds-border)); box-shadow: 0 28px 60px -28px rgb(0 0 0 / 0.9); }
 .shot { position: relative; overflow: hidden; aspect-ratio: 16 / 10; background: var(--ds-surface-interactive); }
@@ -519,5 +533,26 @@ onUnmounted(() => {
   .tools { width: 100%; justify-content: space-between; }
   .controls { width: 100%; justify-content: space-between; }
   .dots { order: 3; width: 100%; justify-content: space-between; }
+}
+.card:is(:hover, :focus-within) { border-color: var(--ds-accent); }
+.card .meta, .card .url { user-select: text; }
+.card:is(:hover, :focus-within) .meta { box-shadow: inset 2px 0 var(--ds-accent); }
+.card:is(:hover, :focus-within) .number { color: var(--ds-particle-gold); }
+.shot::after {
+  content: '';
+  position: absolute;
+  inset: 0.45rem;
+  pointer-events: none;
+  background:
+    linear-gradient(var(--ds-particle-gold) 0 0) left top / 1rem 1px,
+    linear-gradient(var(--ds-particle-gold) 0 0) left top / 1px 1rem,
+    linear-gradient(var(--ds-accent) 0 0) right bottom / 1rem 1px,
+    linear-gradient(var(--ds-accent) 0 0) right bottom / 1px 1rem;
+  background-repeat: no-repeat;
+  opacity: 0;
+}
+.card:is(:hover, :focus-within) .shot::after { opacity: 1; }
+@media (prefers-reduced-motion: no-preference) {
+  .shot::after { transition: opacity 160ms ease-out; }
 }
 </style>
