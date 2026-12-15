@@ -44,12 +44,21 @@ export function initSectionTransitions(): () => void {
     dirty = boxes.length < 7
   }
 
+  let lastScroll = Number.NaN
+  let lastVel = Number.NaN
   const unregister = registerTickerCallback(() => {
+    if (document.hidden) return
     if (state.isReducedMotion) {
       written.forEach((_, el) => rest(el))
+      lastScroll = Number.NaN
       return
     }
-    if (dirty || boxes.some((box) => !box.el.isConnected)) measure()
+    const needsMeasure = dirty || boxes.some((box) => !box.el.isConnected)
+    // scroll and velocity unchanged and layout stable: every written value would be identical
+    if (!needsMeasure && state.rawScrollY === lastScroll && state.velocity === lastVel) return
+    lastScroll = state.rawScrollY
+    lastVel = state.velocity
+    if (needsMeasure) measure()
     const vh = window.innerHeight
     for (const { el, top: offset, height } of boxes) {
       const top = offset - state.rawScrollY

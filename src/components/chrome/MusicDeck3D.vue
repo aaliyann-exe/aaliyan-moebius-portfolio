@@ -64,32 +64,46 @@ function syncDisc() {
 
 /** invalidates a chunk load that was overtaken by a close or reopen */
 let generation = 0
-let stageVisible = true
+let stageVisible = false
+let intersection: IntersectionObserver | null = null
+
+function frame(time: number, deltaMs: number) {
+  const deck = scene.value
+  if (!deck || !open.value || !stageVisible || document.hidden) return
+  deck.setReducedMotion(state.isReducedMotion)
+  deck.setAudioEnergy(player?.getEnergy() ?? 0)
+  deck.setPointer(state.pointer.nx, state.pointer.ny)
+  deck.update(time, deltaMs)
+}
 
 async function mountScene() {
   if (!canvas.value || !stage.value || scene.value) return
   const ticket = ++generation
   try {
     const { MusicDeckScene } = await import('@/webgl/MusicDeckScene')
-    if (ticket !== generation || !open.value || !canvas.value || !stage.value || scene.value) return
+    if (ticket !== generation || !stageVisible || !open.value || !canvas.value || !stage.value || scene.value) return
     const next = markRaw(new MusicDeckScene(canvas.value))
     next.setReducedMotion(state.isReducedMotion)
     next.setPlaying(audio.playing)
     next.setDropHover(dropHover.value)
     scene.value = next
     syncDisc()
-    stageVisible = true
     observer = new ResizeObserver(([entry]) => {
-      stageVisible = entry.contentRect.width > 0 && entry.contentRect.height > 0
-      if (stageVisible) scene.value?.resize()
+      if (entry.contentRect.width > 0 && entry.contentRect.height > 0) scene.value?.resize()
     })
     observer.observe(stage.value)
+    if (stageVisible) stopTicker ??= registerTickerCallback(frame)
   } catch {
     webgl.value = false
   }
 }
 
 function disposeScene() {
+  stopTicker?.()
+  stopTicker = null
+  intersection?.disconnect()
+  intersection = null
+  stageVisible = false
   generation++
   observer?.disconnect()
   observer = null
@@ -105,11 +119,29 @@ async function toggleOpen(value: boolean) {
     disposeScene()
     returnTo = document.activeElement as HTMLElement | null
   }
+  if (!value) {
+    stopTicker?.()
+    stopTicker = null
+    intersection?.disconnect()
+    stageVisible = false
+  }
   open.value = value
   foley(value ? 'whoosh' : 'snap')
   await nextTick()
   if (value) {
-    void mountScene()
+    if (!open.value || !stage.value) return
+    intersection = new IntersectionObserver(entries => {
+      if (!open.value || entries[entries.length - 1].target !== stage.value) return
+      stageVisible = entries[entries.length - 1].isIntersecting
+      if (stageVisible) {
+        if (scene.value) stopTicker ??= registerTickerCallback(frame)
+        else void mountScene()
+      } else {
+        stopTicker?.()
+        stopTicker = null
+      }
+    })
+    intersection.observe(stage.value)
     collapser.value?.focus({ preventScroll: true })
   } else {
     // the pill is display:none on small screens
@@ -290,21 +322,12 @@ onMounted(() => {
     onBlocked: () => { audio.playing = false },
     onToggle: () => audio.togglePlay(),
   })
-  stopTicker = registerTickerCallback((time, deltaMs) => {
-    const deck = scene.value
-    // collapsed decks have no scene; an exiting one keeps spinning until it has faded
-    if (!deck || !stageVisible || document.hidden) return
-    deck.setReducedMotion(state.isReducedMotion)
-    deck.setAudioEnergy(player?.getEnergy() ?? 0)
-    deck.setPointer(state.pointer.nx, state.pointer.ny)
-    deck.update(time, deltaMs)
-  })
+
   if (audio.playing) void player.play(audio.trackIndex, audio.volume)
   window.addEventListener('continuum:toggle-deck', onToggleDeck)
 })
 onUnmounted(() => {
   window.removeEventListener('continuum:toggle-deck', onToggleDeck)
-  stopTicker?.()
   disposeScene()
   player?.destroy()
   player = null

@@ -50,6 +50,11 @@ function heroDisplay() {
     lift: (noise(i + 4.7) - 0.5) * 90, size: i % 23 ? 2.5 + noise(i + 7.1) * 5 : 13,
     speed: 0.012 + noise(i + 9.9) * 0.03, alpha: 0.2 + noise(i + 11.3) * 0.6,
   }))
+  const widths = new Float32Array(ACTS.length)
+  let navFont = ''
+  let navWidth = 0
+  let clockSecond = -1
+  let clockLabel = ''
   let dirty = true
   let alive = true
   let lastFrame = -Infinity
@@ -171,19 +176,27 @@ function heroDisplay() {
       ink.fillText(cta.text, cta.x + cta.w / 2, cta.y + cta.h / 2 + 5 * scale)
       ink.textAlign = 'left'
     })
+    navFont = `13px ${getComputedStyle(document.body).fontFamily}`
+    ctx.font = navFont
+    navWidth = -26
+    for (let i = 0; i < ACTS.length; i++) {
+      widths[i] = ctx.measureText(ACTS[i].label).width
+      navWidth += widths[i] + 26
+    }
     dirty = false
   }
 
   function drawStars(time: number) {
     const cx = view.x + view.w * 0.66, cy = view.y + view.h * 0.48
     ctx.globalCompositeOperation = 'lighter'
-    stars.forEach((star, i) => {
+    for (let i = 0; i < stars.length; i++) {
+      const star = stars[i]
       const angle = star.angle + time * star.speed
       const x = cx + Math.cos(angle) * star.radius * view.w * 0.46
       const y = cy + Math.sin(angle) * star.radius * view.h * 0.34 + (x - cx) * 0.17 + star.lift
       ctx.globalAlpha = star.alpha * (0.8 + 0.2 * Math.sin(time * 1.4 + i))
       ctx.drawImage(i % 3 ? vermilion : gold, x - star.size / 2, y - star.size / 2, star.size, star.size)
-    })
+    }
     ctx.globalAlpha = 1
     ctx.globalCompositeOperation = 'source-over'
   }
@@ -210,18 +223,23 @@ function heroDisplay() {
     ctx.textAlign = 'right'
     ctx.font = '13px ui-monospace, Consolas, monospace'
     ctx.fillStyle = '#9a989e'
-    ctx.fillText(`${pkt.format(new Date())} PKT`, x + w - 22, y + 24)
+    const now = Date.now()
+    if (Math.floor(now / 1000) !== clockSecond) {
+      clockSecond = Math.floor(now / 1000)
+      clockLabel = `${pkt.format(now)} PKT`
+    }
+    ctx.fillText(clockLabel, x + w - 22, y + 24)
     ctx.textAlign = 'left'
     if (w > 760) {
-      ctx.font = `13px ${getComputedStyle(document.body).fontFamily}`
-      const widths = ACTS.map(act => ctx.measureText(act.label).width)
-      let at = x + (w - widths.reduce((sum, width) => sum + width + 26, -26)) / 2
-      ACTS.forEach((act, i) => {
+      ctx.font = navFont
+      let at = x + (w - navWidth) / 2
+      for (let i = 0; i < ACTS.length; i++) {
+        const act = ACTS[i]
         ctx.fillStyle = i ? '#9a989e' : '#f3f1ec'
         ctx.fillText(act.label, at, y + 24)
         if (!i) { ctx.fillStyle = '#ff6a45'; ctx.fillRect(at, y + 35, widths[i], 2) }
         at += widths[i] + 26
-      })
+      }
     }
 
     drawTerminal(time)
@@ -241,11 +259,12 @@ function heroDisplay() {
     ctx.textBaseline = 'alphabetic'
     const inner = w - 28
     const columns = Math.max(8, Math.floor(inner / ctx.measureText('0').width))
-    const rows = log.length ? log : [live ? "KEYBOARD LIVE \u00b7 TYPE 'help'" : "click the deck or just type \u00b7 'help'"]
-    rows.slice(-6).forEach((row, i) => {
+    const start = Math.max(0, log.length - 6)
+    for (let i = 0; i < Math.max(1, log.length - start); i++) {
+      const row = log[start + i] ?? (live ? "KEYBOARD LIVE \u00b7 TYPE 'help'" : "click the deck or just type \u00b7 'help'")
       ctx.fillStyle = row.startsWith(PROMPT) ? '#9a989e' : log.length ? '#f3f1ec' : '#e5c07b'
       ctx.fillText(row, x + 14, y + (log.length ? 30 : 27) + i * 24, inner)
-    })
+    }
     const line = y + h - (log.length ? 18 : 16)
     ctx.fillStyle = '#ff6a45'
     ctx.fillText(PROMPT, x + 14, line)
@@ -364,7 +383,7 @@ export class ThinkPadT16Scene {
 
   resize() {
     const w = Math.max(1, this.canvas.clientWidth), h = Math.max(1, this.canvas.clientHeight)
-    this.renderer.setDrawingBufferSize(w, h, Math.min(matchMedia('(pointer: coarse)').matches ? 1.5 : 2, devicePixelRatio || 1))
+    this.renderer.setDrawingBufferSize(w, h, Math.min(1.5, devicePixelRatio || 1))
     this.camera.aspect = w / h
     this.camera.updateProjectionMatrix()
     this.artwork.resize()
