@@ -4,7 +4,42 @@ import RippleHeading from '@/components/ui/RippleHeading.vue'
 import { registerTickerCallback, useContinuumState } from '@/composables/useMasterTicker'
 import { CLIENT_PROJECTS, TIMELINE, type MilestoneId, type TimelineEntry, type TrackId } from '@/data/portfolio'
 
+const props = defineProps<{ corridor?: boolean }>()
+const emit = defineEmits<{ reveal: [progress: number] }>()
 const state = useContinuumState()
+
+/* corridor mode: stations fly along Z as the parent scrubs p (0..1) */
+const rail = ref<HTMLElement | null>(null)
+const CENTER_AT = (i: number) => 0.08 + i * 0.18
+const REACH = 0.2
+let stations: HTMLElement[] = []
+let lit = -1
+function update(p: number) {
+  if (!rail.value) return
+  if (!stations.length) stations = Array.from(rail.value.querySelectorAll<HTMLElement>('.station'))
+  let nextLit = -1
+  stations.forEach((el, i) => {
+    const u = (p - CENTER_AT(i)) / REACH
+    const dir = i % 2 ? 1 : -1
+    const k = Math.min(1, Math.max(0, Math.abs(u)))
+    let x: number, y: number, z: number, s: number, o: number
+    if (u < 0) {
+      x = dir * 150 * k; y = -dir * 56 * k; z = -440 * k; s = 1 - 0.26 * k
+      o = u < -1 ? 0.18 * Math.min(1, Math.max(0, (u + 1.7) / 0.7)) : 1 - 0.82 * k
+    } else {
+      x = -dir * 90 * k; y = dir * 40 * k; z = 180 * k; s = 1 + 0.14 * k; o = 1 - k
+    }
+    el.style.transform = `translate3d(${x.toFixed(1)}px, ${y.toFixed(1)}px, ${z.toFixed(1)}px) scale(${s.toFixed(3)})`
+    el.style.opacity = o.toFixed(3)
+    el.style.zIndex = String(Math.round(1000 + z))
+    if (Math.abs(u) < 0.45 && (nextLit < 0 || Math.abs(u) < Math.abs((p - CENTER_AT(nextLit)) / REACH))) nextLit = i
+  })
+  if (nextLit !== lit) {
+    stations.forEach((el, i) => el.classList.toggle('is-lit', i === nextLit))
+    lit = nextLit
+  }
+}
+defineExpose({ update })
 
 const monthIndex = (ym: string) => Number(ym.slice(0, 4)) * 12 + Number(ym.slice(5, 7)) - 1
 const today = new Date()
@@ -219,7 +254,21 @@ const AXIS = [
 </script>
 
 <template>
-  <div ref="loom" class="loom cx-obsidian" :data-track="activeTrack"
+  <div v-if="props.corridor" ref="rail" class="rail3d" role="list" aria-label="Career and study milestones">
+    <h3 class="corr-title font-display">Trajectory</h3>
+    <article
+      v-for="(entry, i) in entries" :key="entry.id" class="station" role="listitem" tabindex="0"
+      :data-track="entry.track" @focusin="emit('reveal', CENTER_AT(i))"
+    >
+      <span class="st-node" aria-hidden="true" />
+      <p class="data-text st-date tabular-nums">{{ entry.date }}</p>
+      <h4 class="st-title font-display">{{ entry.title }}</h4>
+      <p class="st-org">{{ entry.organisation }}</p>
+      <p class="st-detail">{{ entry.detail }}</p>
+      <p v-if="entry.projects.length" class="data-text st-proj">{{ entry.projects.map((x) => x.label).join(' / ') }}</p>
+    </article>
+  </div>
+  <div v-else ref="loom" class="loom cx-obsidian" :data-track="activeTrack"
     :class="{ 'is-eng': engineering, 'is-par': parallel, entered, visible, motion: !state.isReducedMotion }" data-no-blackhole>
     <header class="head">
       <RippleHeading tag="h3" text="Trajectory" class="title" />
@@ -548,4 +597,24 @@ const AXIS = [
 @keyframes harmonic { from { translate: 0 -4.7rem; color: var(--eng); } to { translate: 0 4.7rem; color: var(--uni); } }
 @keyframes tickover { from { transform: translateY(16%); color: var(--eng); } }
 @keyframes masked-rise { from { opacity: 0; translate: 0 6px; clip-path: inset(0 0 22%); } to { clip-path: inset(0); } }
+
+.rail3d { position: absolute; inset: 0; transform-style: preserve-3d; }
+.corr-title { position: absolute; top: 0; left: 0; margin: 0; font-size: 1.35rem; line-height: 1.2; color: var(--ds-text); }
+.station {
+  position: absolute; left: 50%; top: 54%; translate: -50% -50%; width: min(27rem, 86%);
+  padding: 1.25rem 1.5rem; border: 1px solid var(--ds-border); border-radius: 0.5rem; background: var(--ds-surface-elevated);
+  will-change: transform, opacity; backface-visibility: hidden;
+}
+.station[data-track='academia'] { --c: var(--uni); }
+.station:focus-visible { outline: 2px solid var(--ds-focus); outline-offset: 4px; }
+.station.is-lit { border-color: var(--ds-accent); }
+.st-node { position: absolute; top: 1.4rem; right: 1.5rem; width: 0.65rem; height: 0.65rem; border-radius: 50%; background: var(--ds-text-muted); }
+.station.is-lit .st-node { background: var(--ds-accent); animation: st-pulse 1.4s ease-out infinite; }
+.st-date { margin: 0; color: var(--ds-accent); }
+.st-title { margin: 0.35rem 0 0; font-size: clamp(1.35rem, 2.6dvh + 0.6rem, 1.9rem); line-height: 1.12; }
+.st-org { margin: 0.25rem 0 0; color: var(--ds-text-muted); }
+.st-detail { margin: 0.7rem 0 0; line-height: 1.5; }
+.st-proj { margin: 0.7rem 0 0; color: var(--ds-text-muted); }
+@keyframes st-pulse { 0% { box-shadow: 0 0 0 0 rgb(255 106 69 / 0.55); } 100% { box-shadow: 0 0 0 0.8rem rgb(255 106 69 / 0); } }
+@media (prefers-reduced-motion: reduce) { .station.is-lit .st-node { animation: none; } }
 </style>
