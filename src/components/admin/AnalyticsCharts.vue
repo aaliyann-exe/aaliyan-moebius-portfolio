@@ -54,7 +54,7 @@ const groups = computed(() => {
 </script>
 <template>
   <section class="kpis" aria-label="Visit metrics">
-    <div v-for="[label,value] in kpis" :key="label"><small>{{ label }}</small><strong>{{ value }}</strong></div>
+    <div v-for="[label,value] in kpis" :key="label" tabindex="0"><small>{{ label }}</small><strong>{{ value }}</strong></div>
   </section>
   <div class="plots">
     <section><h3>Traffic timeline</h3><small>Visits and <span>unique visitors</span></small>
@@ -82,7 +82,7 @@ const groups = computed(() => {
   </div>
   <div class="ranks"><section v-for="g in groups" :key="g.title"><h3>{{ g.title }}</h3>
     <p v-if="!g.rows.length">No observations.</p>
-    <div v-for="r in g.rows.slice(0,10)" :key="r.name" class="rank"><span>{{ r.name }}</span><b>{{ r.visits }}</b>
+    <div v-for="r in g.rows.slice(0,10)" :key="r.name" class="rank" tabindex="0"><span>{{ r.name }}</span><b>{{ r.visits }}</b>
       <svg viewBox="0 0 100 2" preserveAspectRatio="none" aria-hidden="true"><rect :width="100*r.visits/g.max" height="2" fill="currentColor"/></svg></div>
   </section></div>
   <section><h3>Recent visitors ledger</h3><p v-if="!data.recentSessions.length">No sessions recorded.</p>
@@ -109,4 +109,11 @@ small,p { color:#9A989E } small span,.unique { color:#E5C07B }
 .visits { stroke:#FF6A45; stroke-width:2 } .unique { stroke:#E5C07B; stroke-dasharray:4 3 }
 .rank { display:grid; grid-template-columns:1fr auto; margin:.35rem 0 } .rank svg { grid-column:span 2; width:100%; height:2px; color:#E5C07B; background:#26262E }
 details,.trace { padding:.45rem 0; border-bottom:1px solid #26262E } summary { cursor:pointer }
+section:is(:hover, :focus-within) { border-color: var(--ds-accent); }
+:is(.kpis > div, .rank, .trace, details):is(:hover, :focus-within) { background: var(--ds-surface-interactive); }
+.kpis > div:is(:hover, :focus-visible) strong, .rank:is(:hover, :focus-visible) b,
+summary:is(:hover, :focus-visible), output:hover { color: var(--ds-particle-gold); }
+.rank:is(:hover, :focus-visible) svg { color: var(--ds-accent); }
+circle:hover { stroke: var(--ds-text); }
+@media (prefers-reduced-motion: no-preference) { summary:active { scale: .97; } }
 </style>

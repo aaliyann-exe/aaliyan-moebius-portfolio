@@ -57,7 +57,7 @@ onUnmounted(() => { window.clearTimeout(reset); window.clearTimeout(cooldown) })
 
 <template>
   <section class="ledger" aria-label="Signal Ledger">
-    <div class="signal">
+    <div class="signal" tabindex="0">
       <span class="serial">Signal number</span>
       <span class="sr-only">{{ count ?? 'unavailable' }}</span>
       <span class="meter" aria-hidden="true">
@@ -117,4 +117,8 @@ button:hover, button:focus-visible { color: var(--ds-accent); }
 }
 @media (max-width: 48rem) { button { margin-inline-start: 0; } }
 @media (prefers-reduced-motion: reduce) { .reel { transition: none; } }
+.signal:is(:hover, :focus-visible) :is(.serial, .meter), .ledger p:hover { color: var(--ds-particle-gold); }
+.ledger button:is(:hover, :focus-visible) { box-shadow: 0 1px var(--ds-accent); }
+.signal:is(:hover, :focus-visible) rect { fill: var(--ds-particle-gold); }
+@media (prefers-reduced-motion: no-preference) { button:active { scale: .97; } }
 </style>

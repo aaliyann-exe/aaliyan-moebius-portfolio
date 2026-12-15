@@ -39,7 +39,7 @@ onUnmounted(() => controller.abort())
   <section class="now" aria-label="Right now">
     <h3>Right now</h3>
     <dl>
-      <div>
+      <div tabindex="0">
         <dt>Schedule</dt>
         <dd>{{ label }} <span class="meta">{{ time.slice(0, 5) }} PKT</span></dd>
       </div>
@@ -55,7 +55,7 @@ onUnmounted(() => controller.abort())
           <a v-else href="https://github.com/aaliyann-exe" target="_blank" rel="noopener noreferrer">Feed unavailable. See GitHub</a>
         </dd>
       </div>
-      <div v-if="data?.status?.text">
+      <div v-if="data?.status?.text" tabindex="0">
         <dt>Status</dt>
         <dd>{{ data.status.text }}</dd>
       </div>
@@ -82,4 +82,8 @@ a:focus-visible { outline: 2px solid var(--ds-focus); outline-offset: 2px; }
   dt { line-height: 1.5; }
   dd { font-size: 0.9rem; line-height: 1.35; }
 }
+dl > div:is(:hover, :focus-within) { box-shadow: -.45rem 0 0 -.32rem var(--ds-accent); background: var(--ds-surface-interactive); }
+dl > div:is(:hover, :focus-within) :is(dt, .meta), a:focus-visible { color: var(--ds-particle-gold); }
+a { display: inline-block; }
+@media (prefers-reduced-motion: no-preference) { a:active { scale: .97; } }
 </style>
