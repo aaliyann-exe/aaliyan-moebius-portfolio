@@ -110,6 +110,11 @@ button:hover, button:focus-visible { color: var(--ds-accent); }
 .tally { font-variant-numeric: tabular-nums; }
 .pulse { padding-inline: 1rem; border: 1px solid var(--ds-border); border-radius: 999px; color: var(--ds-text); text-decoration: none; }
 .pulse[aria-disabled='true'] { opacity: .6; cursor: default; }
+@media (min-width: 64rem) and (max-height: 820px) {
+  .ledger { padding-block: 0.4rem; gap: 0.25rem 1.25rem; }
+  .meter { font-size: 1.2rem; }
+  button { min-height: 2rem; }
+}
 @media (max-width: 48rem) { button { margin-inline-start: 0; } }
 @media (prefers-reduced-motion: reduce) { .reel { transition: none; } }
 </style>

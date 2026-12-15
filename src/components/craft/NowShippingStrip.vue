@@ -75,4 +75,11 @@ a { color: var(--ds-text); text-underline-offset: 0.25em; }
 a:hover { color: var(--ds-accent); }
 a:focus-visible { outline: 2px solid var(--ds-focus); outline-offset: 2px; }
 @media (min-width: 48rem) { dl > div { grid-template-columns: 8rem minmax(0, 1fr); } }
+@media (min-width: 64rem) and (max-height: 820px) {
+  .now { padding-top: 0.5rem; }
+  h3 { margin-bottom: 0.25rem; font-size: 1.05rem; }
+  dl { gap: 0.1rem; }
+  dt { line-height: 1.5; }
+  dd { font-size: 0.9rem; line-height: 1.35; }
+}
 </style>

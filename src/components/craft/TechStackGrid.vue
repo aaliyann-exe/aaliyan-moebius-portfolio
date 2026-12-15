@@ -445,6 +445,7 @@ button.pill { border-color: var(--ds-accent); color: var(--ds-text); cursor: poi
 .is-scrub .group-title { font-family: var(--ds-font-display); font-size: clamp(1.5rem, 2.6vw, 2.25rem); color: var(--ds-text); margin-bottom: 1rem; }
 .is-scrub .tiles { grid-template-columns: repeat(auto-fill, minmax(7.25rem, 1fr)); gap: 0.75rem; }
 .is-scrub .tile { min-height: 8rem; }
+.is-scrub .tile-name { font-size: 0.75rem; letter-spacing: -0.01em; }
 .is-scrub .slot:nth-child(odd) { --dir: 1; }
 .is-scrub .slot:nth-child(even) { --dir: -1; margin-top: 1.25rem; }
 .is-scrub .slot { translate: calc((var(--pos, 0) - var(--gi)) * 34px * var(--dir, 1)) 0; }

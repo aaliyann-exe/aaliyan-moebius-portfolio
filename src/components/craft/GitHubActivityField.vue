@@ -412,6 +412,28 @@ onMounted(async () => {
   .gh-repos { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 }
 
+/* pinned terminus on short desktop viewports: fit without inner scroll */
+@media (min-width: 1024px) and (max-height: 940px) {
+  .gh { gap: 0.6rem; }
+  .gh-lede { display: none; }
+  .gh-panel { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.6rem 1.25rem; }
+  .gh-panel > * { grid-column: 1 / -1; }
+  .gh-panel > .gh-spectrum { grid-column: 1; }
+  .gh-panel > .gh-pushes { grid-column: 2; }
+  .gh-stats { gap: 0.4rem 1rem; }
+  .stat dd:not(.sub) { font-size: 1.35rem; }
+  .stat .sub { display: none; }
+  .gh-readout { min-height: 2.6rem; font-size: 0.78rem; line-height: 1.4; }
+  .gh-pill { min-height: 2.25rem; }
+  .track { height: 4rem; }
+  .gh-tempo { gap: 0.75rem; }
+  .gh-repos { gap: 0.5rem; }
+  .repo-desc { display: none; }
+  .gh-pushes li { grid-template-columns: minmax(0, 1fr) auto; padding-block: 0.3rem; }
+  .gh-pushes li .msg { display: none; }
+  .gh-pushes li:nth-child(n+3) { display: none; }
+}
+
 @media (prefers-reduced-motion: no-preference) {
   .cell { transition: translate 160ms var(--ease-out-quint), scale 160ms var(--ease-out-quint), filter 200ms, opacity 240ms, background-color 240ms; }
   .cell.lift { translate: 0 -3px; scale: 1.7; }

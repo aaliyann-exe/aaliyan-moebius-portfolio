@@ -75,7 +75,7 @@ function enterRow(event: PointerEvent, label: string) {
   if (event.pointerType === 'mouse') foley('tick')
 }
 
-const rule = ref<HTMLElement | null>(null)
+const rule = ref<HTMLElement | HTMLElement[] | null>(null)
 const drawn = ref(false)
 let observer: IntersectionObserver | null = null
 
@@ -157,7 +157,8 @@ onMounted(() => {
     drawn.value = true
     observer?.disconnect()
   })
-  if (rule.value) observer.observe(rule.value)
+  const ruleEl = Array.isArray(rule.value) ? rule.value[0] : rule.value
+  if (ruleEl) observer.observe(ruleEl)
 
   query = window.matchMedia('(min-width: 1024px)')
   wide.value = query.matches
@@ -328,6 +329,7 @@ onUnmounted(() => {
   display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.05fr) minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr) auto;
   grid-template-areas: 'tele tele tele' 'left head right' 'band band band'; transform-origin: 50% 100%; align-items: center;
 }
+@media (min-width: 64rem) { .is-motion .pin { padding-bottom: 4.75rem; } }
 .is-motion .head { display: contents; }
 .is-motion .headline { grid-area: head; transform-origin: 50% 50%; padding-inline: clamp(0.5rem, 1.5vw, 1.5rem); border-inline: 1px solid var(--ds-border); align-self: stretch; display: flex; align-items: center; }
 .is-motion .title { font-size: clamp(2.75rem, 4.6vw, 4.75rem); }
