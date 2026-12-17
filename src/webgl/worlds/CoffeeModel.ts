@@ -1,8 +1,8 @@
 import {
-  BoxGeometry, BufferAttribute, BufferGeometry, CanvasTexture, Color, CylinderGeometry,
+  BoxGeometry, BufferAttribute, BufferGeometry, CanvasTexture, CircleGeometry, Color, CylinderGeometry,
   DoubleSide, DynamicDrawUsage, EquirectangularReflectionMapping, Group, InstancedMesh,
   LatheGeometry, Mesh, MeshBasicMaterial, MeshPhysicalMaterial, Object3D, SphereGeometry,
-  SRGBColorSpace, TorusGeometry, Vector2, Vector3,
+  Sprite, SpriteMaterial, SRGBColorSpace, TorusGeometry, Vector2, Vector3,
 } from 'three'
 import type { WorldModelController, WorldModelFrameState } from './types'
 
@@ -13,6 +13,7 @@ const PROFILE: readonly (readonly [number, number])[] = [
 ]
 const RIM_Y = 0.88
 const RIM_R = 0.604
+const HOT_SPOUT = new Vector3(0.48, 1.009, 0.19)
 const LIQUID_BOTTOM = -0.865
 const FULL = 0.74
 const DRAINED = -0.08
@@ -107,8 +108,11 @@ export function createCoffeeModel(): WorldModelController {
   const hover = new Group()
   /** hold-to-pour */
   const cup = new Group()
+  const coldCup = new Group()
+  const hotCup = new Group()
   group.add(hover)
   hover.add(cup)
+  cup.add(coldCup, hotCup)
   const env = track(studioEnv())
 
   // liquid: rebuilt while tilting or draining so its surface stays level
@@ -170,7 +174,7 @@ export function createCoffeeModel(): WorldModelController {
     vertexColors: true, roughness: 0.32, clearcoat: 0.5, envMap: env, envMapIntensity: 0.55, side: DoubleSide,
   })))
   liquid.frustumCulled = false
-  cup.add(liquid)
+  coldCup.add(liquid)
 
   // ice
   const iceShape = track(iceGeometry())
@@ -185,7 +189,7 @@ export function createCoffeeModel(): WorldModelController {
     const mesh = new Mesh(iceShape, iceMaterial)
     mesh.scale.set(size, size * 0.85, size * 0.95)
     mesh.rotation.set(Math.sin(i * 2.3) * 0.5, i * 1.1, Math.cos(i * 1.7) * 0.45)
-    cup.add(mesh)
+    coldCup.add(mesh)
     return { mesh, x, z, size, phase: i * 1.9, rx: mesh.rotation.x }
   })
 
@@ -197,7 +201,7 @@ export function createCoffeeModel(): WorldModelController {
   const shellPoints = [new Vector2(0, -0.875), ...PROFILE.map(([r, y]) => new Vector2(r, y))]
   const shell = new Mesh(track(new LatheGeometry(shellPoints, 80)), plastic)
   shell.renderOrder = 2
-  cup.add(shell)
+  coldCup.add(shell)
   const rimMaterial = track(new MeshPhysicalMaterial({
     color: '#f4f6f8', roughness: 0.06, clearcoat: 1, envMap: env, envMapIntensity: 1.3,
     transparent: true, opacity: 0.62, depthWrite: false,
@@ -211,7 +215,7 @@ export function createCoffeeModel(): WorldModelController {
     const ring = new Mesh(geometry, rimMaterial)
     ring.position.y = y
     ring.renderOrder = 3
-    cup.add(ring)
+    coldCup.add(ring)
   }
 
   // curved script lettering wrapped on the front
@@ -236,7 +240,54 @@ export function createCoffeeModel(): WorldModelController {
   )
   script.position.y = -0.01
   script.renderOrder = 4
-  cup.add(script)
+  coldCup.add(script)
+
+  const hotBody = track(new MeshPhysicalMaterial({
+    color: '#c91426', roughness: 0.43, clearcoat: 0.22, envMap: env, envMapIntensity: 0.4,
+  }))
+  const lidPlastic = track(new MeshPhysicalMaterial({
+    color: '#282022', roughness: 0.29, clearcoat: 0.55, envMap: env, envMapIntensity: 0.65,
+  }))
+  const hotLathe = (profile: readonly (readonly [number, number])[], material: MeshPhysicalMaterial) => {
+    const geometry = track(new LatheGeometry(profile.map(([r, y]) => new Vector2(r, y)), 64))
+    hotCup.add(new Mesh(geometry, material))
+  }
+  hotLathe([[0, -0.89], [0.375, -0.89], [0.396, -0.855], [0.585, 0.74], [0, 0.74]], hotBody)
+  hotLathe([
+    [0, 0.71], [0.59, 0.71], [0.628, 0.745], [0.631, 0.79], [0.598, 0.83],
+    [0.563, 0.85], [0.544, 0.96], [0.536, 1.005], [0.496, 1.005],
+    [0.475, 0.969], [0.406, 0.948], [0, 0.948],
+  ], lidPlastic)
+
+  const openingGeometry = track(new CircleGeometry(1, 24))
+  openingGeometry.scale(0.048, 0.086, 1)
+  openingGeometry.rotateZ(-0.39)
+  openingGeometry.rotateX(-Math.PI / 2)
+  const opening = new Mesh(openingGeometry, track(new MeshBasicMaterial({ color: '#0c0809' })))
+  opening.position.copy(HOT_SPOUT)
+  hotCup.add(opening)
+  const hotScript = new Mesh(
+    track(new CylinderGeometry(0.56, 0.428, 1.12, 64, 1, true, -1.26, 2.52)),
+    script.material,
+  )
+  hotScript.position.y = -0.09
+  hotScript.renderOrder = 4
+  hotCup.add(hotScript)
+
+  const vapor = track(canvasTexture(64, 64, ctx => {
+    const fog = ctx.createRadialGradient(32, 32, 1, 32, 32, 31)
+    fog.addColorStop(0, 'rgba(255,245,234,0.85)')
+    fog.addColorStop(0.45, 'rgba(255,245,234,0.46)')
+    fog.addColorStop(1, 'rgba(255,245,234,0)')
+    ctx.fillStyle = fog
+    ctx.fillRect(0, 0, 64, 64)
+  }))
+  const steam = Array.from({ length: 5 }, () => {
+    const wisp = new Sprite(track(new SpriteMaterial({ map: vapor, transparent: true, depthWrite: false })))
+    wisp.renderOrder = 5
+    hotCup.add(wisp)
+    return wisp
+  })
 
   // pour stream + splashes
   const coffee = track(new MeshPhysicalMaterial({
@@ -274,6 +325,8 @@ export function createCoffeeModel(): WorldModelController {
   let lastLevel = FULL
   let lastSlope = 0
   let disposed = false
+  let iceTheme = true
+  hotCup.visible = false
 
   void document.fonts?.ready.then(() => {
     if (disposed) return
@@ -294,12 +347,12 @@ export function createCoffeeModel(): WorldModelController {
 
   const updatePour = (d: number, pouring: boolean, reduced: boolean): void => {
     if (pouring) {
-      emit += d * (reduced ? 60 : 120)
+      emit += d * (reduced ? 60 : iceTheme ? 120 : 180)
       while (emit >= 1) {
         emit -= 1
         const p = spawn(false, lip)
         p.pos.x += (Math.random() - 0.5) * 0.025
-        p.pos.z += (Math.random() - 0.5) * 0.07
+        p.pos.z += (Math.random() - 0.5) * (iceTheme ? 0.07 : 0.03)
         p.vel.set(0.34 + Math.random() * 0.08, -0.15, (Math.random() - 0.5) * 0.04)
         p.size = 0.026 + Math.random() * 0.016
         p.life = 2
@@ -351,7 +404,7 @@ export function createCoffeeModel(): WorldModelController {
           ice.mesh.visible = false
           ice.wait = 0.5 + i * 0.25
         }
-      } else if (pouring && !reduced) {
+      } else if (iceTheme && pouring && !reduced) {
         ice.wait -= d
         if (ice.wait <= 0) {
           ice.mesh.visible = true
@@ -368,6 +421,16 @@ export function createCoffeeModel(): WorldModelController {
   return {
     id: 'coffee',
     group,
+    setIceTheme(ice) {
+      iceTheme = ice
+      coldCup.visible = ice
+      hotCup.visible = !ice
+      coffee.color.set(ice ? '#a2744c' : '#68371f')
+      for (const drop of drops) drop.active = false
+      dropMesh.visible = false
+      for (const piece of tumbling) piece.mesh.visible = false
+      emit = 0
+    },
     onHoldChange(next: boolean) {
       holding = next
     },
@@ -393,13 +456,13 @@ export function createCoffeeModel(): WorldModelController {
       else if (!holding) fill = Math.min(1, fill + d * 0.7)
       const level = DRAINED + (FULL - DRAINED) * fill
       const slope = Math.tan(Math.max(-1.2, Math.min(1.2, angle)))
-      if (Math.abs(level - lastLevel) > 1e-4 || Math.abs(slope - lastSlope) > 1e-4) {
+      if (iceTheme && (Math.abs(level - lastLevel) > 1e-4 || Math.abs(slope - lastSlope) > 1e-4)) {
         writeLiquid(level, slope)
         lastLevel = level
         lastSlope = slope
       }
 
-      for (const ice of floating) {
+      if (iceTheme) for (const ice of floating) {
         const bob = reduced ? 0 : Math.sin(time * 1.8 + ice.phase)
         const x = ice.x + 0.08 * k
         const y = Math.min(RIM_Y - 0.06, Math.max(LIQUID_BOTTOM + ice.size, level + x * slope))
@@ -413,12 +476,28 @@ export function createCoffeeModel(): WorldModelController {
       const follow = state.hovered && !reduced && !holding
       tiltX += ((follow ? -state.pointerY * 0.14 : 0) - tiltX) * ease
       tiltY += ((follow ? state.pointerX * 0.35 : 0) - tiltY) * ease
-      // slight forward pitch shows the ice above the rim
-      hover.rotation.set(0.1 + tiltX, tiltY + (reduced || holding ? 0 : Math.sin(time * 0.55) * 0.09), 0)
+      if (!iceTheme) steam.forEach((wisp, i) => {
+        wisp.visible = !reduced && !holding
+        if (!wisp.visible) return
+        const age = (time * 0.7 + i / steam.length) % 1
+        wisp.position.set(
+          HOT_SPOUT.x * (1 - age * 0.48) + Math.sin(age * 8 + i) * age * 0.11,
+          HOT_SPOUT.y + age * 0.54,
+          HOT_SPOUT.z,
+        )
+        wisp.scale.set(0.10 + age * 0.21, 0.19 + age * 0.31, 1)
+        wisp.material.rotation = Math.sin(age * 4 + i) * 0.48
+        wisp.material.opacity = Math.sin(Math.PI * age) * 0.24
+      })
+
+      // Slight forward pitch exposes the ice or lid above the cup.
+      hover.rotation.set((iceTheme ? 0.1 : 0.24) + tiltX, tiltY + (reduced || holding ? 0 : Math.sin(time * 0.55) * 0.09), 0)
       hover.position.y = reduced ? 0 : Math.sin(time * 1.2 + 1) * 0.018
 
       // pour lip (cup-local +x rim) in group space
-      lip.set(RIM_R, RIM_Y, 0).applyEuler(cup.rotation).add(cup.position).applyEuler(hover.rotation).add(hover.position)
+      if (iceTheme) lip.set(RIM_R, RIM_Y, 0)
+      else lip.copy(HOT_SPOUT)
+      lip.applyEuler(cup.rotation).add(cup.position).applyEuler(hover.rotation).add(hover.position)
       updatePour(d, pouring, reduced)
     },
     dispose() {

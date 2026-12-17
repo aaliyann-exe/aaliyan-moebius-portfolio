@@ -126,45 +126,54 @@ export function createPerfumeModel(): WorldModelController {
   }
 
   // inner liquid
-  const gradient = track(canvasTexture(4, 256, (ctx) => {
+  const bottleGradient = (ice: boolean) => track(canvasTexture(4, 256, (ctx) => {
     const g = ctx.createLinearGradient(0, 0, 0, 256)
-    g.addColorStop(0, '#b9acd6')
-    g.addColorStop(0.35, '#b2aad4')
-    g.addColorStop(1, '#78a7c7')
+    g.addColorStop(0, ice ? '#b9acd6' : '#f31c45')
+    g.addColorStop(0.35, ice ? '#b2aad4' : '#bd1032')
+    if (!ice) g.addColorStop(0.72, '#650d26')
+    g.addColorStop(1, ice ? '#78a7c7' : '#210e1d')
     ctx.fillStyle = g
     ctx.fillRect(0, 0, 4, 256)
   }))
+  const iceGradient = bottleGradient(true)
+  const fireGradient = bottleGradient(false)
   const liquidGeometry = slab(0.8, -0.68, 0.29, 0.26, 0.08, 0.13, 0.03)
   planarUV(liquidGeometry, 0.8, -0.68, 0.29)
-  add(root, liquidGeometry, new MeshPhysicalMaterial({
-    map: gradient, roughness: 0.15, clearcoat: 1, envMap: env, envMapIntensity: 0.45,
-  }))
+  const liquid = new MeshPhysicalMaterial({
+    map: iceGradient, roughness: 0.15, clearcoat: 1, envMap: env, envMapIntensity: 0.45,
+  })
+  add(root, liquidGeometry, liquid)
 
   // thick ice-blue base
-  add(root, slab(0.91, BOTTOM + 0.012, -0.67, 0.36, 0.03, 0.17, 0.045), new MeshPhysicalMaterial({
+  const base = new MeshPhysicalMaterial({
     color: '#6fa9cc', roughness: 0.05, metalness: 0.15, clearcoat: 1, envMap: env, envMapIntensity: 0.9,
-  }))
+  })
+  add(root, slab(0.91, BOTTOM + 0.012, -0.67, 0.36, 0.03, 0.17, 0.045), base)
 
   // glass shell; depthWrite off so the tube and label inside/on it still draw
-  add(root, slab(WIDTH, BOTTOM, TOP, DEPTH, 0.14, 0.22, 0.06), new MeshPhysicalMaterial({
+  const glass = new MeshPhysicalMaterial({
     color: '#eef4ff', roughness: 0.02, transmission: 0.95, thickness: 0.22, ior: 1.48,
     attenuationColor: new Color('#a9c6ee'), attenuationDistance: 0.9, clearcoat: 1,
     clearcoatRoughness: 0.03, envMap: env, envMapIntensity: 1.1, transparent: true, depthWrite: false,
-  }))
+  })
+  add(root, slab(WIDTH, BOTTOM, TOP, DEPTH, 0.14, 0.22, 0.06), glass)
   // faint inner wall keeps the glass edge visible on a light page
-  add(root, slab(WIDTH - 0.015, BOTTOM + 0.008, TOP - 0.008, DEPTH - 0.02, 0.14, 0.22, 0.055), new MeshBasicMaterial({
+  const backGlass = new MeshBasicMaterial({
     color: '#6f7fa8', transparent: true, opacity: 0.28, side: BackSide, depthWrite: false,
-  }))
+  })
+  add(root, slab(WIDTH - 0.015, BOTTOM + 0.008, TOP - 0.008, DEPTH - 0.02, 0.14, 0.22, 0.055), backGlass)
 
   const dipCurve = new CatmullRomCurve3([
     new Vector3(0, 0.43, 0.15), new Vector3(0.005, 0.15, 0.152),
     new Vector3(0.035, -0.25, 0.152), new Vector3(0.105, -0.63, 0.148),
   ])
-  add(root, new TubeGeometry(dipCurve, 48, 0.006, 8), new MeshPhysicalMaterial({
+  const tube = new MeshPhysicalMaterial({
     color: '#eef0fa', roughness: 0.2, transparent: true, opacity: 0.7, envMap: env,
-  })).renderOrder = 2
+  })
+  add(root, new TubeGeometry(dipCurve, 48, 0.006, 8), tube).renderOrder = 2
 
   // frosted front typography (canvas px = world * 500, origin at bottle top)
+  let iceTheme = true
   const drawLabel = (ctx: CanvasRenderingContext2D): void => {
     ctx.clearRect(0, 0, 475, 660)
     ctx.fillStyle = 'rgba(255,255,255,0.93)'
@@ -179,7 +188,7 @@ export function createPerfumeModel(): WorldModelController {
     ctx.font = '22px Georgia, "Times New Roman", serif'
     ctx.fillText('For Him', 237, 288)
     ctx.font = '600 32px "Century Gothic", Arial, sans-serif'
-    ctx.fillText('I C E', 237, 375)
+    ctx.fillText(iceTheme ? 'I C E' : 'F I R E', 237, 375)
     ctx.font = '36px "Aref Ruqaa", "Traditional Arabic", serif'
     ctx.fillText('الرصاصي', 237, 604)
   }
@@ -200,23 +209,23 @@ export function createPerfumeModel(): WorldModelController {
   // coiled-snake cap
   const cap = new Group()
   root.add(cap)
-  const white = track(new MeshPhysicalMaterial({
+  const capFinish = track(new MeshPhysicalMaterial({
     color: '#f1f0ec', roughness: 0.34, clearcoat: 0.6, clearcoatRoughness: 0.25, envMap: env, envMapIntensity: 0.6,
   }))
-  add(cap, new CylinderGeometry(0.142, 0.162, 0.215, 64), white).position.y = 0.59
+  add(cap, new CylinderGeometry(0.142, 0.162, 0.215, 64), capFinish).position.y = 0.59
   const coil = track(ropeCoil(0.176, 0.036))
   for (let i = 0; i < 3; i++) {
-    const ring = add(cap, coil, white)
+    const ring = add(cap, coil, capFinish)
     ring.position.y = 0.722 + i * 0.066
     ring.rotation.y = i * 1.7
   }
-  add(cap, new CylinderGeometry(0.16, 0.16, 0.03, 48), white).position.y = 0.885
+  add(cap, new CylinderGeometry(0.16, 0.16, 0.03, 48), capFinish).position.y = 0.885
   // loose rope end looped on the front of the collar
   const tail = new CatmullRomCurve3([
     new Vector3(-0.14, 0.69, 0.11), new Vector3(-0.09, 0.61, 0.142), new Vector3(0.01, 0.585, 0.162),
     new Vector3(0.035, 0.62, 0.162), new Vector3(-0.03, 0.635, 0.158), new Vector3(-0.085, 0.69, 0.152),
   ])
-  add(cap, new TubeGeometry(tail, 48, 0.011, 10), white)
+  add(cap, new TubeGeometry(tail, 48, 0.011, 10), capFinish)
 
   // aerosol mist: one instanced, camera-facing quad per particle (billowing vapor + fine droplets)
   const offsets = new InstancedBufferAttribute(new Float32Array(POOL * 3), 3).setUsage(DynamicDrawUsage)
@@ -393,6 +402,24 @@ export function createPerfumeModel(): WorldModelController {
   return {
     id: 'perfumes',
     group,
+    setIceTheme(ice) {
+      iceTheme = ice
+      liquid.map = ice ? iceGradient : fireGradient
+      base.color.set(ice ? '#6fa9cc' : '#32101f')
+      glass.color.set(ice ? '#eef4ff' : '#e85168')
+      glass.transmission = ice ? 0.95 : 0.78
+      glass.attenuationColor.set(ice ? '#a9c6ee' : '#a40c2d')
+      backGlass.color.set(ice ? '#6f7fa8' : '#550e22')
+      tube.color.set(ice ? '#eef0fa' : '#572739')
+      tube.opacity = ice ? 0.7 : 0.42
+      chrome.color.set(ice ? '#dfe3ea' : '#3a333c')
+      capFinish.color.set(ice ? '#f1f0ec' : '#201c24')
+      capFinish.metalness = ice ? 0 : 0.7
+      capFinish.roughness = ice ? 0.34 : 0.23
+      const ctx = (label.image as HTMLCanvasElement).getContext('2d')
+      if (ctx) drawLabel(ctx)
+      label.needsUpdate = true
+    },
     onClick() {
       press = 0
       recoil = 0

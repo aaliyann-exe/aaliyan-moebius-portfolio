@@ -17,7 +17,7 @@ const GAME_ID: WorldId = 'minecraft'
 /** worlds rendered as 3D toys, with what poking each one does */
 const TOYS: Record<World3DId, string> = {
   perfumes: 'Spray the perfume bottle',
-  coffee: 'Hold to tip the iced coffee',
+  coffee: 'Hold to tilt and pour the coffee',
   blender: 'Take a bite of the donut',
   minecraft: 'Light the TNT and open the block sandbox',
   anime: 'Transform anime plushie',
@@ -47,6 +47,7 @@ const canvas = ref<HTMLCanvasElement | null>(null)
 const medallion = ref<HTMLElement | null>(null)
 const webglCanvas = ref<HTMLCanvasElement | null>(null)
 const scene = shallowRef<PersonalWorldsScene | null>(null)
+const portraitReady = ref(false)
 /** bumped on release: a force-lost context cannot be reused, so the canvas is replaced */
 const canvasKey = ref(0)
 const hovered = ref<WorldId | null>(null)
@@ -54,19 +55,10 @@ const gameOpen = ref(false)
 
 const stickerButton = (id: WorldId) => stage.value?.querySelector<HTMLButtonElement>(`[data-world="${id}"]`)
 
-/* ---------- 3D tilt ---------- */
-function tilt(event: PointerEvent) {
+function hoverPortrait(event: PointerEvent) {
   if (state.isReducedMotion || event.pointerType === 'touch') return
-  const el = event.currentTarget as HTMLElement
-  const r = el.getBoundingClientRect()
-  el.style.setProperty('--ry', `${(((event.clientX - r.left) / r.width - 0.5) * 24).toFixed(1)}deg`)
-  el.style.setProperty('--rx', `${((0.5 - (event.clientY - r.top) / r.height) * 24).toFixed(1)}deg`)
-}
-function untilt(event: PointerEvent) {
-  const el = event.currentTarget as HTMLElement
-  el.style.removeProperty('--rx')
-  el.style.removeProperty('--ry')
-  hovered.value = null
+  const r = (event.currentTarget as HTMLElement).getBoundingClientRect()
+  scene.value?.setHovered('portrait', ((event.clientX - r.left) / r.width) * 2 - 1, ((event.clientY - r.top) / r.height) * 2 - 1)
 }
 
 /* ---------- 3D toys ---------- */
@@ -126,14 +118,19 @@ const ORBIT_SPEED = 0.045
 const DRAG_THRESHOLD = 6
 
 /** elliptical polar coords: radius is a fraction of the stage half-extents, so it survives resizes */
-const orbits = new Map<WorldId, { radius: number; angle: number }>()
+interface Orbit {
+  radius: number
+  angle: number
+  spring?: { target: number; velocity: number }
+}
+const orbits = new Map<WorldId, Orbit>()
 let narrow: boolean | null = null
 let drag: { id: WorldId; pointerId: number; target: Element; px: number; py: number; x: number; y: number; moved: boolean; dx: number; dy: number; dirty: boolean } | null = null
 let suppressClick = false
 
 const axes = () => ({ ax: width / 2 || 1, ay: Math.min(centre.y, height - centre.y) || 1 })
 
-function toOrbit(x: number, y: number) {
+function toOrbit(x: number, y: number): Orbit {
   const { ax, ay } = axes()
   const u = (x - centre.x) / ax
   const v = (y - centre.y) / ay
@@ -145,12 +142,20 @@ function toOrbit(x: number, y: number) {
 const OUTER_START = 0.96
 /** extra radius over which the pull saturates */
 const OUTER_SPAN = 0.3
+const MAX_DRAG_STRETCH = 0.14
 const clamp01 = (v: number) => Math.min(1, Math.max(0, v))
 
-/** toys: hard stop just off the photo, plus a repelling band beyond it */
+/** Toys stop outside the monolith, with a repelling field beyond it. */
 function innerBand(slot: Slot) {
   const hard = centre.r + slot.hw * 0.8
-  return { hard, soft: hard + Math.max(48, slot.hw * 1.1) }
+  return { hard, soft: hard + Math.max(64, slot.hw * 1.28) }
+}
+
+function innerOrbit(slot: Slot, angle: number) {
+  if (!isToy(slot.id)) return 0
+  const { ax, ay } = axes()
+  const extent = Math.hypot(Math.cos(angle) * ax, Math.sin(angle) * ay)
+  return Math.min(OUTER_START, innerBand(slot).soft / extent)
 }
 
 /** 0..1 how hard a (raw, unresisted) position pushes into the inner band / out past the outer threshold */
@@ -163,24 +168,24 @@ function pressure(slot: Slot, x: number, y: number) {
   return { squeeze, stretch: clamp01((toOrbit(x, y).radius - OUTER_START) / OUTER_SPAN) }
 }
 
-/** the pointer's target, bent by the two fields: progressive resistance near the photo, rubber-band pull far out */
+/** Bend the pointer target through the two magnetic fields. */
 function resist(slot: Slot, x: number, y: number) {
   if (isToy(slot.id)) {
     const { hard, soft } = innerBand(slot)
     const dx = x - centre.x
     const dy = y - centre.y
-    const d = Math.hypot(dx, dy) || 0.001
+    const d = Math.hypot(dx, dy)
     if (d < soft) {
-      // penetration saturates below the hard stop: each extra px costs more pointer travel
-      const reach = (soft - hard) * 0.92
+      const angle = d > 1 ? Math.atan2(dy, dx) : Math.atan2(slot.ly - centre.y, slot.lx - centre.x)
+      const reach = (soft - hard) * 0.55
       const eff = soft - reach * (1 - Math.exp(-(soft - d) / reach))
-      x = centre.x + (dx / d) * eff
-      y = centre.y + (dy / d) * eff
+      x = centre.x + Math.cos(angle) * eff
+      y = centre.y + Math.sin(angle) * eff
     }
   }
   const o = toOrbit(x, y)
   if (o.radius > OUTER_START) {
-    const r = OUTER_START + OUTER_SPAN * (1 - Math.exp(-(o.radius - OUTER_START) / OUTER_SPAN))
+    const r = OUTER_START + MAX_DRAG_STRETCH * (1 - Math.exp(-(o.radius - OUTER_START) / MAX_DRAG_STRETCH))
     const { ax, ay } = axes()
     x = centre.x + Math.cos(o.angle) * r * ax
     y = centre.y + Math.sin(o.angle) * r * ay
@@ -188,7 +193,7 @@ function resist(slot: Slot, x: number, y: number) {
   return { x, y }
 }
 
-/** inside the stage (label included); toys also stay off the photo, which would hide their canvas */
+/** Keep slots and labels inside the stage and clear of the monolith. */
 function contain(slot: Slot, x: number, y: number) {
   if (isToy(slot.id)) {
     const dx = x - centre.x
@@ -218,6 +223,33 @@ function contain(slot: Slot, x: number, y: number) {
   return { x: cx, y: cy }
 }
 
+function advanceOrbit(slot: Slot, orbit: Orbit, dt: number, still: boolean) {
+  const inner = innerOrbit(slot, orbit.angle)
+  const spring = orbit.spring
+  if (!spring) {
+    const target = Math.max(inner, Math.min(orbit.radius, OUTER_START))
+    orbit.radius += (target - orbit.radius) * (1 - Math.exp(-dt * 5))
+    return
+  }
+  if (!dt) return
+  const target = Math.max(inner, spring.target)
+  // Integrate the damped spring in closed form so the throw is consistent across frame rates.
+  const damping = 13
+  const frequency = 19
+  const decay = Math.exp(-damping * dt)
+  const cos = Math.cos(frequency * dt)
+  const sin = Math.sin(frequency * dt)
+  const offset = orbit.radius - target
+  const drift = (spring.velocity + damping * offset) / frequency
+  const displacement = decay * (offset * cos + drift * sin)
+  spring.velocity = decay * frequency * (drift * cos - offset * sin) - damping * displacement
+  orbit.radius = target + displacement
+  if (still || (Math.abs(displacement) < 0.002 && Math.abs(spring.velocity) < 0.05)) {
+    orbit.radius = target
+    orbit.spring = undefined
+  }
+}
+
 /** advances each orbit and moves slot + 3D model to the same live centre */
 function place(time: number, dt: number) {
   const still = state.isReducedMotion
@@ -227,12 +259,7 @@ function place(time: number, dt: number) {
     const orbit = orbits.get(slot.id)!
     const dragged = drag?.moved && drag.id === slot.id
     if (!dragged) {
-      // released inside a field: the magnets ease it back to the ring (inner push-out, outer pull-in)
-      let target = orbit.radius
-      const e = Math.hypot(Math.cos(orbit.angle) * ax, Math.sin(orbit.angle) * ay) || 1
-      target = Math.min(target, OUTER_START)
-      if (isToy(slot.id)) target = Math.max(target, innerBand(slot).soft / e)
-      if (dt && Math.abs(target - orbit.radius) > 0.0005) orbit.radius += (target - orbit.radius) * (1 - Math.exp(-dt * 5))
+      advanceOrbit(slot, orbit, dt, still)
       if (!still && slot.id !== 'music' && slot.id !== hovered.value && drag?.id !== slot.id) orbit.angle += ORBIT_SPEED * dt
       slot.x = centre.x + Math.cos(orbit.angle) * orbit.radius * ax
       slot.y = centre.y + Math.sin(orbit.angle) * orbit.radius * ay
@@ -313,7 +340,21 @@ function onDragEnd(event: PointerEvent) {
   const slot = slots.find((s) => s.id === id)
   if (!moved || !slot) return
   slot.el.classList.remove('is-dragging')
-  orbits.set(id, toOrbit(slot.x, slot.y))
+  const orbit = toOrbit(slot.x, slot.y)
+  const { squeeze, stretch } = slot.press
+  const inner = innerOrbit(slot, orbit.angle)
+  if (event.type !== 'pointercancel' && squeeze > 0.04) {
+    orbit.spring = {
+      target: inner + (OUTER_START - inner) * (0.45 + squeeze * 0.55),
+      velocity: 1.8 + squeeze * 5.2,
+    }
+  } else if (event.type !== 'pointercancel' && stretch > 0.04) {
+    orbit.spring = {
+      target: Math.max(inner, Math.min(orbit.radius, OUTER_START) - (0.10 + stretch * 0.25)),
+      velocity: -(1.4 + stretch * 4.8),
+    }
+  }
+  orbits.set(id, orbit)
   // the click, if any, is dispatched before this timeout
   suppressClick = true
   window.setTimeout(() => { suppressClick = false })
@@ -410,6 +451,7 @@ function measure() {
     if (!orbits.has(slot.id)) orbits.set(slot.id, toOrbit(slot.bx, slot.by))
   }
   scene.value?.resize(width, height)
+  scene.value?.setSlotRect('portrait', centre.x, centre.y, mid.offsetHeight)
   place(lastTime, 0)
   draw(0, 0)
 }
@@ -641,6 +683,7 @@ let sceneObserver: IntersectionObserver | null = null
 function onContextLost() {
   scene.value?.dispose()
   scene.value = null
+  portraitReady.value = false
 }
 
 const RELEASE_DELAY_MS = 2000
@@ -662,7 +705,7 @@ async function createScene() {
     const lite = window.matchMedia('(pointer: coarse)').matches
     el.addEventListener('webglcontextlost', onContextLost, { once: true })
     canvasUsed = true
-    const next = markRaw(new PersonalWorldsScene(el, onExplode, lite))
+    const next = markRaw(new PersonalWorldsScene(el, onExplode, lite, () => { portraitReady.value = true }))
     scene.value = next
     measure()
     restoreToys(next)
@@ -690,9 +733,11 @@ function releaseScene() {
   webglCanvas.value?.removeEventListener('webglcontextlost', onContextLost)
   scene.value?.dispose()
   scene.value = null
+  portraitReady.value = false
   canvasKey.value++
 }
 
+const worldTheme = ref(currentTheme())
 let stopTheme: (() => void) | null = null
 onMounted(() => {
   sceneObserver = new IntersectionObserver((entries) => {
@@ -709,7 +754,11 @@ onMounted(() => {
   const player = stage.value?.querySelector('.slot--music')
   if (player) resizer.observe(player)
   unregister = registerTickerCallback(frame)
-  stopTheme = onThemeChange((theme) => { applyInk(theme); if (ctx) draw(0, 0) })
+  stopTheme = onThemeChange((theme) => {
+    worldTheme.value = theme
+    applyInk(theme)
+    if (ctx) draw(0, 0)
+  })
 })
 
 onUnmounted(() => {
@@ -737,14 +786,11 @@ onUnmounted(() => {
       <canvas ref="canvas" class="field" aria-hidden="true" />
       <canvas :key="canvasKey" ref="webglCanvas" class="worlds-3d" aria-hidden="true" />
 
-      <figure ref="medallion" class="medallion" @pointermove="tilt" @pointerleave="untilt">
-        <span class="pulse" aria-hidden="true" /><span class="pulse pulse--late" aria-hidden="true" />
-        <span class="paper" aria-hidden="true"><span class="sheet" /></span>
-        <p class="masthead" aria-hidden="true"><span>Est. 2007</span></p>
-        <div class="frame">
-          <img src="/portraits/childhood-cutout.png" alt="Childhood photo of Aaliyan wearing a white 2007 Spain soccer t-shirt" width="430" height="707" loading="lazy" decoding="async">
+      <figure ref="medallion" class="medallion" :class="{ 'medallion--rendered': portraitReady }"
+        @pointermove="hoverPortrait" @pointerleave="scene?.setHovered(null)">
+        <div class="portrait-fallback">
+          <img src="/portraits/standing-cutout-color.webp" alt="Standing portrait of Aaliyan" width="980" height="3600" loading="lazy" decoding="async">
         </div>
-        <figcaption>Where it started</figcaption>
       </figure>
 
       <ul class="stickers" aria-label="Off-screen worlds">
@@ -763,7 +809,7 @@ onUnmounted(() => {
               @keydown="holdKey(w.id, $event)" @keyup="holdKey(w.id, $event)" @focus="hovered = w.id" @blur="leaveToy(w.id)"
               @contextmenu.prevent
             >
-              <span v-if="!scene" class="die"><WorldEmblem :id="w.id" :active="hovered === w.id" /></span>
+            <span v-if="!scene" class="die"><WorldEmblem :id="w.id" :active="hovered === w.id" :ice="worldTheme === 'light'" /></span>
               <span class="name name--toy">{{ w.name }}</span>
             </button>
           </template>
@@ -782,81 +828,30 @@ onUnmounted(() => {
 </template>
 
 <style scoped>
-.worlds { display: flex; flex-direction: column; min-height: 120dvh; padding-block: 7rem 3rem; scroll-margin-top: 5rem; overflow: clip; }
+.worlds { display: flex; flex-direction: column; min-height: 120dvh; padding-block: 7rem 3rem; scroll-margin-top: 5rem; overflow-x: clip; overflow-y: visible; }
 .intro { display: grid; gap: 0.75rem; justify-items: center; width: min(100% - 2rem, 64rem); margin-inline: auto; text-align: center; }
 .stage { position: relative; flex: 1; min-height: 40rem; perspective: 900px; }
 .field, .worlds-3d { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
 
 .medallion {
-  --ink: #231f1a; --news-hi: #e8dec8; --news-lo: #d2c19e;
-  --grain: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .3 0 0 0 0 .21 0 0 0 0 .1 0 0 0 .6 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
-  --fibre: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='220' height='220'%3E%3Cfilter id='f'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.012 .5' numOctaves='3' seed='7' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .35 0 0 0 0 .24 0 0 0 0 .1 0 0 0 .42 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23f)'/%3E%3C/svg%3E");
-  --halftone: radial-gradient(circle at 50% 50%, rgb(35 31 26 / 0.34) 0 0.85px, transparent 1.35px);
   position: absolute; left: 50%; top: 50%; width: clamp(8.75rem, 18vw, 13.5rem); aspect-ratio: 2 / 3; margin: 0; translate: -50% -50%;
-  display: flex; flex-direction: column; padding: 0.7rem 0.65rem 0.6rem; color: var(--ink);
-  transform: rotateX(var(--rx, 0deg)) rotateY(var(--ry, 0deg)) rotateZ(-1.5deg); transform-style: preserve-3d;
-  transition: transform 240ms var(--ease-out-quint);
 }
-/* the clipping: shadow lives on the unclipped wrapper, the torn outline on the sheet inside it */
-.paper { position: absolute; inset: 0; pointer-events: none; filter: drop-shadow(0 2px 2px rgb(0 0 0 / 0.4)) drop-shadow(0 12px 14px rgb(0 0 0 / 0.38)) drop-shadow(0 26px 34px rgb(0 0 0 / 0.42)); }
-.sheet {
-  position: absolute; inset: 0; display: block;
-  background:
-    radial-gradient(ellipse at 12% 8%, rgb(120 80 30 / 0.22), transparent 38%),
-    radial-gradient(ellipse at 92% 94%, rgb(110 72 26 / 0.28), transparent 42%),
-    radial-gradient(circle at 78% 22%, rgb(150 104 44 / 0.14) 0 6%, transparent 7%),
-    var(--halftone) 0 0 / 4px 4px,
-    var(--halftone) 2px 2px / 4px 4px,
-    var(--grain),
-    var(--fibre),
-    linear-gradient(162deg, var(--news-hi) 0%, #ddd0b3 52%, var(--news-lo) 100%);
-  background-blend-mode: normal, normal, normal, soft-light, soft-light, multiply, multiply, normal;
-  box-shadow: inset 0 0 0 1px rgb(35 31 26 / 0.22), inset 0 0 16px rgb(96 62 22 / 0.5), inset 0 0 3px rgb(60 38 14 / 0.6);
-  clip-path: polygon(0% 3px, 5% 0, 9% 2px, 15% 0, 21% 3px, 26% 1px, 33% 0, 38% 3px, 46% 1px, 53% 0, 58% 2px, 66% 0, 72% 3px, 79% 1px, 86% 0, 92% 3px, 97% 1px, 100% 4px, calc(100% - 2px) 11%, 100% 17%, calc(100% - 3px) 25%, calc(100% - 1px) 34%, 100% 43%, calc(100% - 2px) 52%, 100% 61%, calc(100% - 3px) 70%, calc(100% - 1px) 80%, 100% 88%, calc(100% - 2px) 94%, 100% calc(100% - 3px), 94% calc(100% - 1px), 88% 100%, 81% calc(100% - 3px), 74% calc(100% - 1px), 67% 100%, 60% calc(100% - 2px), 52% calc(100% - 4px), 45% calc(100% - 1px), 37% 100%, 30% calc(100% - 3px), 22% calc(100% - 1px), 14% 100%, 8% calc(100% - 2px), 0% calc(100% - 1px), 3px 91%, 0% 83%, 2px 74%, 0% 64%, 3px 55%, 1px 46%, 0% 36%, 2px 27%, 0% 17%, 3px 9%);
+.portrait-fallback {
+  display: grid; place-items: center; height: 100%;
+  clip-path: polygon(8% 8%, 68% 0, 95% 13%, 100% 67%, 88% 94%, 24% 100%, 0 85%);
+  background: linear-gradient(126deg, #513247, #241728 24%, #443044 68%, #190e1d 70%, #382131);
 }
-/* faint centre fold: a dark valley with a pale lip */
-.medallion::after {
-  content: ''; position: absolute; inset: 0; z-index: 2; pointer-events: none; mix-blend-mode: multiply;
-  background:
-    linear-gradient(180deg, transparent 49.2%, rgb(35 31 26 / 0.22) 49.8%, rgb(255 250 235 / 0.55) 50.3%, transparent 51%),
-    linear-gradient(90deg, transparent 49.6%, rgb(35 31 26 / 0.1) 50%, transparent 50.5%);
+.portrait-fallback::after {
+  content: ''; position: absolute; inset: 0; pointer-events: none;
+  background: linear-gradient(114deg, rgb(255 198 220 / 0.22), transparent 24%, rgb(120 31 73 / 0.22) 77%, transparent);
 }
-.masthead {
-  position: relative; z-index: 1; display: flex; align-items: center; gap: 0.35rem; margin: 0 0 0.35rem; padding: 0.12rem 0;
-  border-block: 1px solid var(--ink); box-shadow: 0 2px 0 -1px rgb(35 31 26 / 0.7); color: var(--ink);
-  font-family: var(--ds-font-mono); font-size: 0.5625rem; letter-spacing: 0.22em; text-transform: uppercase; line-height: 1;
-}
-.masthead::before, .masthead::after { content: ''; flex: 1; height: 1px; background: var(--ink); opacity: 0.7; }
-.masthead span { text-indent: 0.22em; font-variant-numeric: tabular-nums; }
-.frame {
-  position: relative; z-index: 1; flex: 1; min-height: 0; overflow: hidden; border: 3px double var(--ink);
-  background: radial-gradient(ellipse at 50% 38%, #eee3cb 0%, #e0d2b2 62%, #cfbd96 100%);
-}
-.frame::before { content: ''; position: absolute; inset: 0; z-index: 1; pointer-events: none; background: var(--halftone) 0 0 / 3px 3px, var(--grain); mix-blend-mode: multiply; opacity: 0.5; }
-.frame img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; object-position: bottom center; mix-blend-mode: multiply; filter: grayscale(0.55) sepia(0.6) contrast(1.12) brightness(0.96) drop-shadow(0 2px 3px rgb(35 31 26 / 0.35)); }
-/* hover vocabulary: hairline draws, rim light, sheen, press */
+.portrait-fallback img { width: 70%; height: 86%; min-height: 0; object-fit: contain; }
+.medallion--rendered .portrait-fallback { opacity: 0; }
+:root[data-theme='light'] .portrait-fallback { background: linear-gradient(126deg, #e2faff, #8bbed2 25%, #b7dbe8 68%, #73aebe 70%, #cbecf5); }
+:root[data-theme='light'] .portrait-fallback::after { background: linear-gradient(114deg, rgb(241 253 255 / 0.6), transparent 25%, rgb(177 229 243 / 0.34) 78%, transparent); }
 .intro { position: relative; }
 .intro::after { content: ''; width: min(12rem, 40%); height: 1px; margin-inline: auto; background: linear-gradient(90deg, transparent, var(--ds-accent), var(--ds-particle-gold), transparent); scale: 0 1; opacity: 0.8; }
 .intro:hover::after, .intro:focus-within::after { scale: 1 1; }
-.medallion { transition: transform 240ms var(--ease-out-quint), scale 220ms var(--ease-out-quint); }
-.paper { transition: filter 240ms var(--ease-out-quint); }
-.medallion:hover .paper { filter: drop-shadow(0 0 1px color-mix(in srgb, var(--ds-particle-gold) 80%, transparent)) drop-shadow(0 12px 14px rgb(0 0 0 / 0.38)) drop-shadow(0 26px 40px rgb(255 106 69 / 0.26)); }
-.medallion:active { scale: 0.97; }
-.frame { transition: border-color 200ms var(--ease-out-quint); }
-.frame::after { content: ''; position: absolute; inset: 0; z-index: 2; pointer-events: none; opacity: 0; translate: -100% 0; background: linear-gradient(105deg, transparent 38%, rgb(255 246 220 / 0.32) 50%, transparent 62%); }
-.medallion:hover .frame { border-color: #7a4a1c; }
-.medallion:hover .frame::after { opacity: 1; translate: 100% 0; }
-figcaption { position: relative; z-index: 1; transition: color 180ms var(--ease-out-quint); }
-figcaption::before { content: ''; position: absolute; left: 0; right: 0; top: -1px; height: 1px; background: var(--ds-accent); scale: 0 1; transform-origin: left; }
-.medallion:hover figcaption { color: #8a2f14; }
-.medallion:hover figcaption::before { scale: 1 1; }
-.pulse { position: absolute; inset: -0.75rem; border-radius: 0.35rem; border: 1px solid var(--ds-particle-gold); opacity: 0.25; animation: pulse 3.6s var(--ease-out-quint) infinite; pointer-events: none; }
-.pulse--late { border-color: var(--ds-accent); animation-delay: 1.8s; }
-figcaption {
-  display: grid; justify-items: center; gap: 0.1rem; padding: 0.4rem 0.1rem 0; border-top: 2px solid var(--ink); margin-top: 0.4rem;
-  color: var(--ink); font-family: var(--ds-font-display); font-size: clamp(0.85rem, 1.4vw, 1.1rem); line-height: 1.1; text-align: center; text-wrap: balance;
-}
-figcaption::after { content: '2007' / ''; font-family: var(--ds-font-mono); font-size: 0.625rem; letter-spacing: 0.3em; text-indent: 0.3em; font-variant-numeric: tabular-nums; }
 
 .stickers { margin: 0; padding: 0; list-style: none; }
 .slot { --size: clamp(5.75rem, 14vw, 11rem); position: absolute; left: var(--x); top: var(--y); width: var(--size); height: var(--size); margin: calc(var(--size) / -2) 0 0 calc(var(--size) / -2); touch-action: none; user-select: none; cursor: grab; }
@@ -898,7 +893,6 @@ figcaption::after { content: '2007' / ''; font-family: var(--ds-font-mono); font
 .player :deep(.sp-art) { width: 4rem; height: 4rem; }
 
 
-@keyframes pulse { from { scale: 0.98; opacity: 0.55; } to { scale: 1.3; opacity: 0; } }
 
 @media (max-width: 640px) {
   .worlds { min-height: 100dvh; padding-bottom: 6rem; }
@@ -912,21 +906,19 @@ figcaption::after { content: '2007' / ''; font-family: var(--ds-font-mono); font
 }
 @media (prefers-reduced-motion: reduce) {
   .pulse { animation: none; }
-  .die, .medallion, .paper { transition: none; }
-  .chip:active, .medallion:active { scale: 1; }
-  .toy:is(:hover, :focus-visible)::before, .medallion:hover .frame::after { scale: 1; translate: 0 0; }
-  .medallion:hover .frame::after { opacity: 0; }
-  .intro::after, figcaption::before { transition: none; }
+  .die { transition: none; }
+  .chip:active { scale: 1; }
+  .toy:is(:hover, :focus-visible)::before { scale: 1; translate: 0 0; }
+  .intro::after { transition: none; }
 }
 @media (prefers-reduced-motion: no-preference) {
-  .intro::after, figcaption::before { transition: scale 380ms var(--ease-out-expo); }
+  .intro::after { transition: scale 380ms var(--ease-out-expo); }
   .frame::after { transition: translate 800ms var(--ease-out-expo), opacity 200ms; }
   .player:active { scale: 0.99; }
 }
 
 /* ── Ice (light) theme ── */
 :root[data-theme='light'] .paper { filter: drop-shadow(0 2px 2px rgb(11 22 38 / 0.16)) drop-shadow(0 12px 14px rgb(11 22 38 / 0.14)) drop-shadow(0 26px 34px rgb(11 22 38 / 0.16)); }
-:root[data-theme='light'] .medallion:hover .paper { filter: drop-shadow(0 0 1px color-mix(in srgb, var(--ds-accent) 80%, transparent)) drop-shadow(0 12px 14px rgb(11 22 38 / 0.16)) drop-shadow(0 26px 40px color-mix(in srgb, var(--ds-frost-glint) 30%, transparent)); }
 :root[data-theme='light'] .toy::before { background: radial-gradient(circle at 42% 38%, color-mix(in srgb, var(--ds-frost-glint) 22%, transparent), color-mix(in srgb, var(--ds-accent) 8%, transparent) 42%, transparent 68%); }
 :root[data-theme='light'] .toy:is(:hover, :focus-visible) .name--toy { color: var(--ds-accent); box-shadow: 0 0 0 1px color-mix(in srgb, var(--ds-accent) 40%, transparent), var(--ds-shadow-soft); }
 :root[data-theme='light'] .player:hover :deep(.sp-card),
