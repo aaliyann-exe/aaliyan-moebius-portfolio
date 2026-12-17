@@ -1,8 +1,9 @@
 import {
   AmbientLight, CanvasTexture, DirectionalLight, HemisphereLight, LinearFilter, MathUtils, Mesh,
-  PerspectiveCamera, PointLight, Raycaster, Scene, SRGBColorSpace, Vector2, Vector3, WebGLRenderer,
-  type Material, type Texture,
+  PerspectiveCamera, PMREMGenerator, PointLight, Raycaster, Scene, SRGBColorSpace, Vector2, Vector3, WebGLRenderer,
+  type Material, type Texture, type WebGLRenderTarget,
 } from 'three'
+import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js'
 import { ACTS, PORTRAITS, PROFILE } from '@/data/portfolio'
 import { makeThinkPad, screenHeight, screenWidth } from './ThinkPadT16Model'
 import { FIRE_SURFACE, ICE_SURFACE, observeIceTheme } from './theme'
@@ -28,6 +29,9 @@ function sprite(rgb: string) {
 // Deterministic hash in 0..1, so the nebula is identical on every visit.
 const noise = (n: number) => { const x = Math.sin(n * 127.1) * 43758.5453; return x - Math.floor(x) }
 
+// Screenshot shown on the panel until the camera dives in and the live hero mirror takes over.
+const PREVIEW = { fire: '/projects/this-site-fire.webp', ice: '/projects/this-site-ice.webp', fallback: '/projects/this-site.webp' }
+
 const PROMPT = 'aaliyan@t16:~$ '
 const WRAP = 68
 export type TerminalEffect = 'hire' | 'loop' | null
@@ -44,6 +48,9 @@ function heroDisplay() {
   map.minFilter = LinearFilter
   map.generateMipmaps = false
   const portrait = new Image()
+  let preview: HTMLImageElement | null = null
+  let previewFor = ''
+  let mix = 1
   const torso = document.createElement('canvas')
   const gold = sprite('229,192,123'), vermilion = sprite('255,106,69')
   const stars = Array.from({ length: 620 }, (_, i) => ({
@@ -82,6 +89,29 @@ function heroDisplay() {
     dirty = true
   }
   portrait.src = PORTRAITS.standing.webp
+
+  /** Themed site screenshot; a failed theme shot falls back to the shared one, then to the mirror alone. */
+  function loadPreview(ice: boolean) {
+    const want = ice ? PREVIEW.ice : PREVIEW.fire
+    if (want === previewFor) return
+    previewFor = want
+    const attempt = (url: string, next?: string) => {
+      const shot = new Image()
+      shot.decoding = 'async'
+      shot.onload = () => {
+        if (!alive || previewFor !== want) return
+        preview = shot
+        lastFrame = -Infinity
+      }
+      shot.onerror = () => {
+        if (!alive || previewFor !== want) return
+        if (next) attempt(next)
+        else { preview = null; lastFrame = -Infinity }
+      }
+      shot.src = url
+    }
+    attempt(want, PREVIEW.fallback)
+  }
   void document.fonts.ready.then(() => { if (alive) dirty = true })
 
   function drawArtwork() {
@@ -242,9 +272,17 @@ function heroDisplay() {
         at += widths[i] + 26
       }
     }
-
-    drawTerminal(time)
     ctx.textBaseline = 'alphabetic'
+  }
+
+  /** Cover-fits the site screenshot over the mirror while the camera is still outside the panel. */
+  function drawPreview() {
+    if (!preview || mix >= 1) return
+    const scale = Math.max(1280 / preview.naturalWidth, 800 / preview.naturalHeight)
+    const w = preview.naturalWidth * scale, h = preview.naturalHeight * scale
+    ctx.globalAlpha = 1 - mix
+    ctx.drawImage(preview, (1280 - w) / 2, (800 - h) / 2, w, h)
+    ctx.globalAlpha = 1
   }
 
   // Mini-OS window, bottom left: scrollback above a live prompt.
@@ -276,16 +314,26 @@ function heroDisplay() {
     if (Math.floor(time * 2) % 2 === 0) ctx.fillRect(at + ctx.measureText(shown).width + 2, line - 15, 9, 19)
   }
 
-  /** `live` is false while the lid is shut: the panel is black, so nothing needs uploading. */
-  function tick(time: number, live: boolean) {
-    if (!dirty && (!live || (time >= lastFrame && time - lastFrame < 1 / 24))) return
+  /**
+   * `live` is false while the lid is shut: the panel is black, so nothing needs uploading.
+   * `mirror` 0..1 fades from the site screenshot to the live hero mirror as the camera dives in.
+   */
+  function tick(time: number, live: boolean, mirror = 1) {
+    const settled = Math.abs(mirror - mix) < 0.004
+    if (!settled) mix = mirror
+    if (!dirty && settled && (!live || (time >= lastFrame && time - lastFrame < 1 / 24))) return
     lastFrame = time
     if (dirty) drawArtwork()
     ctx.fillStyle = '#08080a'
     ctx.fillRect(0, 0, 1280, 800)
-    drawStars(time)
-    ctx.drawImage(artwork, 0, 0)
-    drawChrome(time)
+    if (!preview || mix > 0) {
+      drawStars(time)
+      ctx.drawImage(artwork, 0, 0)
+      drawChrome(time)
+    }
+    drawPreview()
+    drawTerminal(time)
+    ctx.textBaseline = 'alphabetic'
     map.needsUpdate = true
   }
 
@@ -342,7 +390,12 @@ function heroDisplay() {
   }
 
   tick(0, true)
-  return { map, tick, type, note, focus, get empty() { return !typed }, resize() { dirty = true }, dispose() { alive = false; portrait.onload = null; map.dispose() } }
+  return {
+    map, tick, type, note, focus, setTheme: loadPreview,
+    get empty() { return !typed },
+    resize() { dirty = true },
+    dispose() { alive = false; portrait.onload = null; preview = null; map.dispose() },
+  }
 }
 
 export class ThinkPadT16Scene {
@@ -350,6 +403,8 @@ export class ThinkPadT16Scene {
   private readonly camera = new PerspectiveCamera(33, 1, 0.04, 80)
   private readonly renderer: WebGLRenderer
   private readonly stopTheme: () => void
+  private readonly env: WebGLRenderTarget
+  private ice = false
   private readonly artwork: ReturnType<typeof heroDisplay>
   private readonly model: ReturnType<typeof makeThinkPad>
   private readonly center = new Vector3()
@@ -374,6 +429,13 @@ export class ThinkPadT16Scene {
     this.renderer = new WebGLRenderer({ canvas, context, alpha: true, antialias: true })
     this.artwork = heroDisplay()
     this.model = makeThinkPad(this.artwork.map)
+    // Neutral studio probe for the Ice silver finishes (weighted to zero in Fire).
+    const pmrem = new PMREMGenerator(this.renderer)
+    const room = new RoomEnvironment()
+    this.env = pmrem.fromScene(room, 0.04)
+    room.dispose()
+    pmrem.dispose()
+    this.model.setEnvironment(this.env.texture)
     const ambient = new AmbientLight(0xffefe2, 0.7)
     const sky = new HemisphereLight(0xfff2e6, 0x1c1b24, 0.45)
     this.world.add(this.model.base, ambient, sky)
@@ -388,13 +450,21 @@ export class ThinkPadT16Scene {
     this.model.stickers.forEach(() => this.lift.push({ h: 0, v: 0, goal: 0 }))
     this.resize()
     this.stopTheme = observeIceTheme(ice => {
+      this.ice = ice
       this.renderer.setClearColor(ice ? ICE_SURFACE : FIRE_SURFACE, 0)
+      // Ice: less flat fill, harder key and a cool back rim so the silver edges catch light.
       ambient.color.setHex(ice ? 0xe1f0ff : 0xffefe2)
-      ambient.intensity = ice ? 0.9 : 0.7
+      ambient.intensity = ice ? 0.45 : 0.7
       sky.color.setHex(ice ? 0xf4f8fc : 0xfff2e6)
-      sky.groundColor.setHex(ice ? 0x536e8a : 0x1c1b24)
+      sky.groundColor.setHex(ice ? 0x3a4b5e : 0x1c1b24)
+      sky.intensity = ice ? 0.35 : 0.45
       key.color.setHex(ice ? 0xf6fbff : 0xffeee2)
+      key.intensity = ice ? 1.7 : 1.45
+      rim.color.setHex(ice ? 0xd6e6ff : 0xe1e7f4)
+      rim.intensity = ice ? 2.2 : 1.1
       edge.color.setHex(ice ? 0x59bfff : 0xff6a45)
+      this.model.setIce(ice)
+      this.artwork.setTheme(ice)
     })
   }
 
@@ -467,8 +537,9 @@ export class ThinkPadT16Scene {
     base.position.set(lerp(-0.52, 0, opening), lerp(-0.65, 0, opening), 0)
     base.updateMatrixWorld(true)
     display.color.setScalar(lerp(0.008, 1, opening))
-    backlight.emissiveIntensity = opening * 0.48
-    this.artwork.tick(time, opening > 0.02)
+    // crisp white spill needs more drive to read against the brighter Ice deck
+    backlight.emissiveIntensity = opening * (this.ice ? 0.85 : 0.48)
+    this.artwork.tick(time, opening > 0.02, smoothstep(zoom, 0.1, 0.8))
     this.opened = opening
     this.typable = opening > 0.25 && zoom < 0.6
     this.model.keys.update(dt)
@@ -511,10 +582,10 @@ export class ThinkPadT16Scene {
         s.h += s.v * step / 3
       }
       if (Math.abs(s.goal - s.h) < 0.0005 && Math.abs(s.v) < 0.005) { s.h = s.goal; s.v = 0 }
-      const { restPosition, restScale } = mesh.userData
+      const { restPosition, restScale, hoverScale } = mesh.userData
       // the lid's outward face is local -Z
       mesh.position.copy(restPosition).z -= 0.085 * s.h
-      mesh.scale.copy(restScale).multiplyScalar(1 + 0.14 * s.h)
+      mesh.scale.copy(restScale).multiplyScalar(1 + (hoverScale ?? 0.14) * s.h)
       if (i === this.frierenAt) this.model.setFrierenLook(Math.min(1, Math.max(0, s.h)))
     })
   }
@@ -537,6 +608,7 @@ export class ThinkPadT16Scene {
     }
     for (const map of maps) map.dispose()
     this.artwork.dispose()
+    this.env.dispose()
     this.world.clear()
     this.renderer.dispose()
     this.renderer.forceContextLoss()
