@@ -1,7 +1,7 @@
 import {
   BoxGeometry, CanvasTexture, CircleGeometry, CylinderGeometry, Group,
   Color, InstancedMesh, Mesh, MeshBasicMaterial, RingGeometry, MeshStandardMaterial, Object3D, PlaneGeometry,
-  AdditiveBlending, BufferGeometry, Float32BufferAttribute, SphereGeometry, SRGBColorSpace,
+  AdditiveBlending, BufferGeometry, Float32BufferAttribute, RepeatWrapping, SphereGeometry, SRGBColorSpace,
   TextureLoader, type Material, type Raycaster, type Texture,
 } from 'three'
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js'
@@ -121,10 +121,11 @@ function keyboard(base: Group, trackPoint: Group) {
   const legends = new Mesh(legendGeo, new MeshBasicMaterial({
     map, transparent: true, depthWrite: false, toneMapped: false,
   }))
-  const glow = new Mesh(new PlaneGeometry(1, 1), new MeshBasicMaterial({
+  const glowMat = new MeshBasicMaterial({
     color: 0xff6a45, transparent: true, opacity: 0.3, depthWrite: false,
     blending: AdditiveBlending, toneMapped: false,
-  }))
+  })
+  const glow = new Mesh(new PlaneGeometry(1, 1), glowMat)
   glow.rotation.x = -Math.PI / 2
   glow.visible = false
   legends.raycast = () => {}
@@ -237,7 +238,16 @@ function keyboard(base: Group, trackPoint: Group) {
       placeGlow()
     },
   }
-  return { light, rig }
+  /** Fire: warm vermilion spill. Ice: crisp white backlight, hover glow and press rims. */
+  const setIce = (ice: boolean) => {
+    light.color.setHex(ice ? 0x1b1e24 : 0x31221e)
+    light.emissive.setHex(ice ? 0xffffff : 0xffad83)
+    glowMat.color.setHex(ice ? 0xffffff : 0xff6a45)
+    glowMat.opacity = ice ? 0.24 : 0.3
+    accent.setHex(ice ? 0xf2f7ff : 0xff6a45)
+    for (const i of springs.keys()) rim(i, springs.get(i)!.y, pulses.get(i) ?? 0)
+  }
+  return { light, rig, setIce }
 }
 
 // Closed lid as the viewer sees it: u runs left to right, v from the hinge (top) to the front edge.
@@ -246,13 +256,14 @@ const lidX = (u: number) => (u - 0.5) * 6.14
 const lidY = (v: number) => 0.015 + v * 3.97
 
 // Frieren eye geometry in sticker-frieren.webp pixels (512x306), measured from the source art.
-// `iris` = iris + pupil + outline crop, `aperture` = ellipse the eye can show, `lid` = crisp upper lid strip.
+// `aperture` = ellipse the eye can show, `lid` = crisp upper lid strip,
+// `travel` = px between the painted iris and its mirror image (2 x its offset from the aperture centre).
+// The art looks right; the hover look mirrors each eye inside its aperture so she looks fully left.
 const FRIEREN_EYES = [
-  { iris: [233, 246, 273, 266], aperture: [243.5, 254, 29, 10.5], lid: [205, 239, 279, 247] },
-  { iris: [347, 240, 381, 257], aperture: [358, 247, 24, 10], lid: [329, 234, 390, 241] },
+  { aperture: [243.5, 254, 29, 10.5], lid: [205, 239, 279, 247], travel: 15 },
+  { aperture: [358, 247, 24, 10], lid: [329, 234, 390, 241], travel: 7 },
 ] as const
-const FRIEREN_SCLERA = '#f8f8f8'
-const FRIEREN_SHIFT = -9 // px the irises travel as the look swings from right (t=0) to left (t=1)
+const FRIEREN_PUSH = 4 // extra px past the mirror, so the irises settle in the far corners
 
 /** Frieren's sticker drawn on an offscreen canvas so her eyes can glide between two looks. */
 function frierenTexture(url: string) {
@@ -271,14 +282,19 @@ function frierenTexture(url: string) {
     ctx.clearRect(0, 0, canvas.width, canvas.height)
     ctx.drawImage(art, 0, 0)
     if (t > 0) {
-      for (const { iris: [sx, sy, sx1, sy1], aperture: [cx, cy, rx, ry], lid: [lx, ly, lx1, ly1] } of FRIEREN_EYES) {
+      for (const { aperture: [cx, cy, rx, ry], lid: [lx, ly, lx1, ly1], travel } of FRIEREN_EYES) {
+        const x = Math.floor(cx - rx), y = Math.floor(cy - ry)
+        const w = Math.ceil(cx + rx) - x + 1, h = Math.ceil(cy + ry) - y + 1
+        // The mirrored eye starts on top of the painted iris and slides to the far corner as it fades in.
+        const slide = travel * (1 - t) - FRIEREN_PUSH * t
         ctx.save()
         ctx.beginPath()
         ctx.ellipse(cx, cy, rx, ry, 0, 0, Math.PI * 2)
         ctx.clip()
-        ctx.fillStyle = FRIEREN_SCLERA
-        ctx.fillRect(cx - rx, cy - ry, rx * 2, ry * 2)
-        ctx.drawImage(art, sx, sy, sx1 - sx, sy1 - sy, sx + FRIEREN_SHIFT * t, sy, sx1 - sx, sy1 - sy)
+        ctx.globalAlpha = Math.min(1, t * 1.6)
+        ctx.translate(2 * cx + slide, 0)
+        ctx.scale(-1, 1)
+        ctx.drawImage(art, x, y, w, h, x, y, w, h)
         ctx.restore()
         ctx.drawImage(art, lx, ly, lx1 - lx, ly1 - ly, lx, ly, lx1 - lx, ly1 - ly)
       }
@@ -304,13 +320,14 @@ function frierenTexture(url: string) {
 function stickers(lid: Group) {
   const loader = new TextureLoader()
   const specs = [
-    ['crumble-red', '/assets/crumble-red.webp', 0.89, 0.88, 0.55, 0.55],
-    ['crumble-blue', '/assets/crumble-blue.webp', 0.89, 0.15, 0.55, 0.55],
-    ['frieren', '/assets/sticker-frieren.webp', 0.48, 0.50, 0.86, 0.86 * 440 / 736],
+    ['crumble-red', '/assets/crumble-red.webp', 0.89, 0.88, 0.55, 0.55, 0.14],
+    ['crumble-blue', '/assets/crumble-blue.webp', 0.89, 0.15, 0.55, 0.55, 0.14],
+    // Frieren is the lid's centrepiece: larger at rest and grows the most under the pointer.
+    ['frieren', '/assets/sticker-frieren.webp', 0.45, 0.50, 1.3, 1.3 * 306 / 512, 0.3],
   ] as const
   const meshes: Mesh[] = []
   let frieren: ReturnType<typeof frierenTexture> | null = null
-  for (const [id, url, u, v, w, h] of specs) {
+  for (const [id, url, u, v, w, h, grow] of specs) {
     let map: Texture
     if (id === 'frieren') {
       frieren = frierenTexture(url)
@@ -332,6 +349,7 @@ function stickers(lid: Group) {
       restPosition: sticker.position.clone(),
       restScale: sticker.scale.clone(),
       restRotation: sticker.rotation.clone(),
+      hoverScale: grow,
     }
     meshes.push(sticker)
   }
@@ -366,6 +384,66 @@ function batch(group: Group) {
   }
 }
 
+/** Fine horizontal grain for the Ice chassis: drives roughness so highlights streak like brushed aluminium. */
+function brushedGrain() {
+  const canvas = document.createElement('canvas')
+  canvas.width = 512
+  canvas.height = 256
+  const ink = canvas.getContext('2d')!
+  ink.fillStyle = '#8c8c8c'
+  ink.fillRect(0, 0, 512, 256)
+  for (let y = 0; y < 256; y++) {
+    const n = Math.sin(y * 91.7) * 43758.5453
+    const shade = 112 + Math.floor((n - Math.floor(n)) * 64)
+    ink.fillStyle = `rgb(${shade},${shade},${shade})`
+    ink.globalAlpha = 0.55
+    ink.fillRect(0, y, 512, 1)
+  }
+  const map = new CanvasTexture(canvas)
+  map.wrapS = map.wrapT = RepeatWrapping
+  map.repeat.set(1, 6)
+  return map
+}
+
+/** Soft elliptical shadow under the base: in Ice it anchors the silver deck on the pale page. */
+function contactShadow(base: Group) {
+  const canvas = document.createElement('canvas')
+  canvas.width = 256
+  canvas.height = 256
+  const ink = canvas.getContext('2d')!
+  const fade = ink.createRadialGradient(128, 128, 0, 128, 128, 128)
+  fade.addColorStop(0, 'rgba(20,34,54,0.55)')
+  fade.addColorStop(0.55, 'rgba(20,34,54,0.32)')
+  fade.addColorStop(1, 'rgba(20,34,54,0)')
+  ink.fillStyle = fade
+  ink.fillRect(0, 0, 256, 256)
+  const map = new CanvasTexture(canvas)
+  map.colorSpace = SRGBColorSpace
+  const shadow = part(base, new PlaneGeometry(8.4, 5.6), new MeshBasicMaterial({
+    map, transparent: true, depthWrite: false, toneMapped: false,
+  }), 0, -0.19, 0.08)
+  shadow.rotation.x = -Math.PI / 2
+  shadow.renderOrder = -1
+  shadow.raycast = () => {}
+  shadow.visible = false
+  return shadow
+}
+
+type Finish = [color: number, roughness: number, metalness: number]
+const FIRE_FINISH: Record<string, Finish> = {
+  shell: [0x111115, 0.65, 0.12], lidShell: [0x111115, 0.65, 0.12], carbon: [0x18181e, 0.57, 0.12],
+  inset: [0x28282e, 0.52, 0.12], pad: [0x242428, 0.42, 0.12], rubber: [0x080809, 0.93, 0.12],
+  titanium: [0x909096, 0.31, 0.80],
+}
+// Cool anodised silver: the underside and edges run darker than the top faces so the outline
+// always reads against #f4f8fc, while bezel, keys and rubber stay graphite for contrast.
+const ICE_FINISH: Record<string, Finish> = {
+  shell: [0x7d8794, 0.34, 0.9], lidShell: [0xb4bcc6, 0.3, 0.92], carbon: [0xc2c9d2, 0.32, 0.9],
+  inset: [0x9aa3ae, 0.36, 0.85], pad: [0xaeb6c0, 0.24, 0.75], rubber: [0x1a1d22, 0.8, 0.2],
+  titanium: [0xdde3ea, 0.2, 1],
+}
+const BRUSHED = new Set(['lidShell', 'carbon', 'inset'])
+
 export const screenWidth = 5.80
 export const screenHeight = screenWidth / 1.6
 
@@ -374,23 +452,28 @@ export function makeThinkPad(screenMap: CanvasTexture) {
   const lid = new Group()
   const carbon = solid(0x18181e, 0.57)
   const shell = solid(0x111115, 0.65)
+  const lidShell = solid(0x111115, 0.65)
   const rubber = solid(0x080809, 0.93)
   const titanium = solid(0x909096, 0.31, 0.80)
   const inset = solid(0x28282e, 0.52)
+  const pad = solid(0x242428, 0.42)
   const accent = solid(0xff6a45, 0.63)
+  const chassis: Record<string, MeshStandardMaterial> = { shell, lidShell, carbon, inset, pad, rubber, titanium }
+  const grain = brushedGrain()
+  const shadow = contactShadow(base)
   slab(base, shell, 0, -0.012, 0, 6.12, 0.23, 3.95, 0.106)
   slab(base, carbon, 0, 0.105, 0, 6.16, 0.14, 3.98, 0.063)
   slab(base, inset, 0, 0.172, 0.96, 5.89, 0.013, 1.64)
   slab(base, rubber, -0.04, 0.176, -0.66, 5.83, 0.014, 1.69)
   const trackPoint = new Group()
-  const { light: backlight, rig: keys } = keyboard(base, trackPoint)
+  const { light: backlight, rig: keys, setIce: setKeyboardIce } = keyboard(base, trackPoint)
   for (const x of [-2.48, 2.48]) {
     const hinge = part(base, new CylinderGeometry(0.115, 0.115, 0.56, 24), titanium, x, 0.19, -1.82)
     hinge.rotation.z = Math.PI / 2
     for (const z of [-1.48, 1.49]) slab(base, rubber, x, -0.142, z, 0.63, 0.07, 0.21)
   }
   slab(base, titanium, -0.82, 0.183, 1.02, 2.17, 0.018, 1.22)
-  slab(base, solid(0x242428, 0.42), -0.82, 0.195, 1.02, 2.14, 0.018, 1.19)
+  slab(base, pad, -0.82, 0.195, 1.02, 2.14, 0.018, 1.19)
   for (let i = 0; i < 3; i++) {
     const x = -1.55 + i * 0.73
     slab(base, shell, x, 0.207, 0.27, 0.70, 0.063, 0.22)
@@ -398,10 +481,10 @@ export function makeThinkPad(screenMap: CanvasTexture) {
   }
   const nub = part(trackPoint, new SphereGeometry(0.091, 24, 12), accent, nubX, 0.245, nubZ)
   nub.scale.y = 0.53
-  const grain = solid(0xa73221)
+  const nubGrain = solid(0xa73221)
   for (let i = 0; i < 26; i++) {
     const r = 0.074 * Math.sqrt(i / 26), a = i * 2.4
-    part(trackPoint, new SphereGeometry(0.006, 6, 4), grain, nubX + r * Math.cos(a),
+    part(trackPoint, new SphereGeometry(0.006, 6, 4), nubGrain, nubX + r * Math.cos(a),
       0.245 + 0.049 * Math.sqrt(1 - (r / 0.091) ** 2), nubZ + r * Math.sin(a))
   }
   batch(trackPoint)
@@ -419,7 +502,7 @@ export function makeThinkPad(screenMap: CanvasTexture) {
   lid.position.set(0, 0.22, -1.82)
   base.add(lid)
   const cy = 2.0
-  slab(lid, shell, 0, cy, 0, 6.14, 3.97, 0.12, 0.057)
+  slab(lid, lidShell, 0, cy, 0, 6.14, 3.97, 0.12, 0.057)
   slab(lid, rubber, 0, cy, 0.060, 6.04, 3.87, 0.033)
   const display = new MeshBasicMaterial({ map: screenMap, toneMapped: false })
   const screen = part(lid, new PlaneGeometry(screenWidth, screenHeight), display, 0, cy, 0.080)
@@ -431,15 +514,21 @@ export function makeThinkPad(screenMap: CanvasTexture) {
   badge.width = 512
   badge.height = 120
   const ink = badge.getContext('2d')!
-  ink.font = 'italic bold 90px Arial'
-  ink.fillStyle = '#a6a6ab'
-  ink.fillText('ThinkPad', 8, 99)
-  ink.fillStyle = '#ff6a45'
-  ink.shadowBlur = 8
-  ink.shadowColor = '#ff6a45'
-  ink.beginPath()
-  ink.arc(119, 39, 8, 0, 2*Math.PI)
-  ink.fill()
+  // Silver lettering on obsidian (Fire), dark graphite lettering on silver (Ice).
+  const drawBadge = (ice: boolean) => {
+    ink.clearRect(0, 0, badge.width, badge.height)
+    ink.shadowBlur = 0
+    ink.font = 'italic bold 90px Arial'
+    ink.fillStyle = ice ? '#2a3039' : '#a6a6ab'
+    ink.fillText('ThinkPad', 8, 99)
+    ink.fillStyle = '#ff6a45'
+    ink.shadowBlur = 8
+    ink.shadowColor = '#ff6a45'
+    ink.beginPath()
+    ink.arc(119, 39, 8, 0, 2*Math.PI)
+    ink.fill()
+  }
+  drawBadge(false)
   const logo = decal(lid, badge, lidX(0.825), lidY(0.755), -0.064, 1.18, 0.277)
   logo.rotation.set(Math.PI, 0, Math.PI + Math.PI / 6)
   const palmLogo = decal(base, badge, 2.28, 0.185, 1.42, 0.86, 0.202)
@@ -455,10 +544,38 @@ export function makeThinkPad(screenMap: CanvasTexture) {
   nubGlow.emissive.set(0xff6a45)
   nubGlow.emissiveIntensity = 0.25
   trackPoint.traverse(object => { if (object instanceof Mesh && object.material === accent) object.material = nubGlow })
+  const badgeMaps = [logo, palmLogo].map(mesh => (mesh.material as MeshBasicMaterial).map!)
+  let iceOn: boolean | null = null
+  /** Swaps every chassis finish, the keyboard light and the badge ink between Fire and Ice. */
+  const setIce = (ice: boolean) => {
+    if (ice === iceOn) return
+    iceOn = ice
+    for (const [name, mat] of Object.entries(chassis)) {
+      const [color, roughness, metalness] = (ice ? ICE_FINISH : FIRE_FINISH)[name]
+      mat.color.setHex(color)
+      mat.roughness = roughness
+      mat.metalness = metalness
+      mat.envMapIntensity = ice ? 1 : 0
+      const map = ice && BRUSHED.has(name) ? grain : null
+      if (mat.roughnessMap !== map) { mat.roughnessMap = map; mat.needsUpdate = true }
+    }
+    shadow.visible = ice
+    setKeyboardIce(ice)
+    drawBadge(ice)
+    for (const map of badgeMaps) map.needsUpdate = true
+  }
+  /** Reflection probe for the metal finishes; only weighted in while Ice is on. */
+  const setEnvironment = (env: Texture | null) => {
+    for (const mat of Object.values(chassis)) {
+      mat.envMap = env
+      mat.envMapIntensity = iceOn ? 1 : 0
+      mat.needsUpdate = true
+    }
+  }
   return {
-    base, lid, screen, display, backlight, keys, tip, nubGlow,
+    base, lid, screen, display, backlight, keys, tip, nubGlow, setIce, setEnvironment,
     stickers: decals.meshes,
     setFrierenLook: decals.setFrierenLook,
-    disposeStickers: decals.dispose,
+    disposeStickers: () => { decals.dispose(); grain.dispose() },
   }
 }
