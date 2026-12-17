@@ -9,6 +9,8 @@ import {
 const { clamp, degToRad, lerp } = MathUtils
 
 /** Dark Continuum V2 */
+import { FIRE_SURFACE, ICE_SURFACE, observeIceTheme } from './theme'
+
 const C = {
   surface: '#08080A',
   elevated: '#111115',
@@ -126,6 +128,7 @@ export class MusicDeckScene {
   private readonly discCanvas = document.createElement('canvas')
   private readonly discMap: CanvasTexture
   private readonly energyRing: MeshBasicMaterial
+  private readonly stopTheme: () => void
   private readonly dropRing: MeshBasicMaterial
   private readonly led: Mesh<BufferGeometry, MeshBasicMaterial>
   private readonly raycaster = new Raycaster()
@@ -150,7 +153,6 @@ export class MusicDeckScene {
   constructor(private readonly canvas: HTMLCanvasElement) {
     this.renderer = new WebGLRenderer({ canvas, alpha: true, antialias: true })
     this.renderer.outputColorSpace = SRGBColorSpace
-    this.renderer.setClearColor(C.surface, 0)
 
     this.discCanvas.width = this.discCanvas.height = 1024
     this.discMap = new CanvasTexture(this.discCanvas)
@@ -245,16 +247,23 @@ export class MusicDeckScene {
     pitchCap.position.set(2.02, 0.12, 0.9)
     this.world.add(start, pitchSlot, pitchCap)
 
-    this.world.add(new AmbientLight(C.text, 0.85))
+    const ambient = new AmbientLight(C.text, 0.85)
     const key = new DirectionalLight(C.text, 2.4)
     key.position.set(-3, 6, 3)
     const fill = new DirectionalLight(C.gold, 1.1)
     fill.position.set(4, 3, -3)
     const rim = new PointLight(C.accent, 9, 9)
     rim.position.set(-2.6, 1.1, -2)
-    this.world.add(key, fill, rim)
+    this.world.add(ambient, key, fill, rim)
 
     this.resize()
+    this.stopTheme = observeIceTheme(ice => {
+      this.renderer.setClearColor(ice ? ICE_SURFACE : FIRE_SURFACE, 0)
+      ambient.color.set(ice ? '#e1f0ff' : C.text)
+      ambient.intensity = ice ? 1.1 : 0.85
+      fill.color.set(ice ? '#b9e4fa' : C.gold)
+      rim.color.set(ice ? '#42b9f5' : C.accent)
+    })
   }
 
   resize(): void {
@@ -375,6 +384,7 @@ export class MusicDeckScene {
   }
 
   dispose(): void {
+    this.stopTheme()
     const materials = new Set<Material>()
     this.world.traverse((object) => {
       if (!(object instanceof Mesh)) return

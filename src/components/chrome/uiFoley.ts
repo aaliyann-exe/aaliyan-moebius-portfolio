@@ -147,11 +147,26 @@ export const playHoverTick = () => play(VOICES.tick)
 export const playDetent = () => play(VOICES.detent)
 export const playChime = () => play(VOICES.chime)
 
-/** low sine drop; `power` follows the particle shockwave scale (about 0..3.2) */
+/** `power` follows the particle shockwave scale (about 0..3.2). */
 export function playShockwaveThump(power = 1) {
   const p = Number.isFinite(power) ? Math.min(3.2, Math.max(0, power)) : 1
   if (p === 0) return
+  if (document.documentElement.dataset.theme === 'light') {
+    play([
+      { wave: 'sine', from: 145 + p * 18, to: 65, length: 0.14 + p * 0.045, peak: 0.07 + p * 0.027 },
+      { wave: 'noise', from: 3100, to: 1600, length: 0.077 + p * 0.024, peak: 0.046 + p * 0.012 },
+    ])
+    return
+  }
   play([{ wave: 'sine', from: 90 + p * 18, to: 38, length: 0.18 + p * 0.05, peak: 0.1 + p * 0.04 }])
+}
+
+export function playParticleCharge() {
+  if (document.documentElement.dataset.theme === 'light') {
+    play([{ wave: 'sine', from: 620, to: 980, length: 0.24, peak: 0.048 }])
+    return
+  }
+  play([{ wave: 'triangle', from: 70, to: 132, length: 0.22, peak: 0.071 }])
 }
 
 export function foley(kind: FoleyKind) {

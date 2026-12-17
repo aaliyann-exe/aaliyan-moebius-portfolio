@@ -61,16 +61,14 @@ export function generateFormations(count: number) {
     const c = Math.cos(angle), s = Math.sin(angle)
     const scatter = (signed() + signed() + signed()) / 3
     const depth = signed()
-    const band = i % 5
     const grain = random()
     grains.set([grain, random(), random(), random()], i * 4)
 
-    // Folded dust fronts encircle an off-centre pocket of negative space.
-    const radius = 1.73 + band * 0.28 + 0.33 * Math.sin(3 * angle + band * 0.38)
-      + 0.18 * Math.cos(5 * angle) + scatter * (grain < 0.62 ? 0.22 : 1.05 + 0.4 * c)
-    const nx = 1.63 * radius * c
-    nebula.set([1.7 + nx, radius * s * 0.76 + nx * 0.22,
-      0.85 * Math.sin(2 * angle + band * 0.3) + depth * 0.65], offset)
+    // Broad ascending lanes leave room for the foreground text.
+    const altitude = signed() * 4.8
+    const laneX = signed() * 8.4
+    nebula.set([laneX + 0.62 * Math.sin(altitude * 0.52 + laneX), altitude,
+      depth * 2.4 - 0.7], offset)
 
     const x = signed() * 7.5, lane = i % 13
     const course = lane * 0.51 - 3.1
