@@ -546,4 +546,23 @@ h2:hover { color: var(--ds-particle-gold); }
     linear-gradient(90deg, rgb(243 241 236 / 0.07) 1px, transparent 1px);
   background-size: 16px 16px;
 }
+
+/* ── Ice (light) theme ── */
+/* global block: Ice reskin of voxel mode; the strata game canvas keeps its own pixel-art sky */
+:root[data-theme='light'][data-voxel-mode='true'] {
+  --ds-accent: #4d7c0f;
+  --ds-focus: #4d7c0f;
+  --ds-particle-gold: #0e7490;
+  --ds-border: #9fb3c8;
+}
+:root[data-theme='light'][data-voxel-mode='true'] :is(h1, h2, h3):not(.strata *) { text-shadow: 3px 3px 0 rgb(11 22 38 / 0.14); }
+:root[data-theme='light'][data-voxel-mode='true'] :is(button, .cx-btn, .cx-panel, .proximity-card, .card):not(.chip, .strata *) {
+  box-shadow: inset 2px 2px 0 rgb(255 255 255 / 0.8), inset -3px -3px 0 rgb(11 22 38 / 0.18) !important;
+}
+:root[data-theme='light'][data-voxel-mode='true'] body::after {
+  background-image:
+    linear-gradient(rgb(11 22 38 / 0.05) 1px, transparent 1px),
+    linear-gradient(90deg, rgb(11 22 38 / 0.05) 1px, transparent 1px);
+}
+:root[data-theme='light'] .strata { background: var(--ds-scrim); -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px); }
 </style>

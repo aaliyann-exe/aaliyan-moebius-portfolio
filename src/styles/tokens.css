@@ -33,3 +33,47 @@
     --ds-focus: oklch(0.705 0.19 35.1);
   }
 }
+
+/*
+ * Ice (light) theme. Opt-in via html[data-theme='light']; dark/Fire above stays the default.
+ * Measured contrast (WCAG 2.x): text 17.0:1 and muted 6.3:1 on surface; gold 5.0:1;
+ * accent 3.8:1 on surface / 4.1:1 on white (AA large text + UI only).
+ */
+:root[data-theme='light'] {
+  --ds-surface: #f4f8fc;
+  --ds-surface-elevated: #ffffff;
+  --ds-surface-interactive: #e8f1fa;
+  --ds-text: #0b1626;
+  --ds-text-muted: #475d78;
+  --ds-border: #c8dbee;
+  --ds-accent: #0284c7;
+  --ds-on-accent: #ffffff;
+  /* "gold" slot carries the deep glacier ink so it stays legible as text; glint is the bright frost */
+  --ds-particle-gold: #0e7490;
+  --ds-frost-glint: #38bdf8;
+  --ds-focus: #0284c7;
+
+  --ds-glass: rgb(255 255 255 / 0.72);
+  --ds-glass-strong: rgb(255 255 255 / 0.9);
+  --ds-scrim: rgb(228 238 248 / 0.86);
+  --ds-shadow-soft: 0 10px 28px -14px rgb(11 22 38 / 0.22);
+  --ds-shadow-lift: 0 28px 60px -30px rgb(11 22 38 / 0.32);
+  --ds-sheen: rgb(255 255 255 / 0.65);
+  --ds-grid-line: rgb(11 22 38 / 0.06);
+}
+
+@supports (color: oklch(0 0 0)) {
+  :root[data-theme='light'] {
+    --ds-surface: oklch(0.977 0.007 247.9);
+    --ds-surface-elevated: oklch(1 0 0);
+    --ds-surface-interactive: oklch(0.954 0.015 248);
+    --ds-text: oklch(0.199 0.036 257.7);
+    --ds-text-muted: oklch(0.472 0.052 253.9);
+    --ds-border: oklch(0.883 0.033 248.2);
+    --ds-accent: oklch(0.588 0.139 242);
+    --ds-on-accent: oklch(1 0 0);
+    --ds-particle-gold: oklch(0.52 0.094 223.1);
+    --ds-frost-glint: oklch(0.754 0.139 232.7);
+    --ds-focus: oklch(0.588 0.139 242);
+  }
+}

@@ -190,4 +190,11 @@ onUnmounted(() => {
   transition: opacity 180ms var(--ease-out-quint), scale 240ms var(--ease-out-quint);
 }
 .is-lens .lens { opacity: 1; scale: 1; }
+
+/* ── Ice (light) theme ── */
+:root[data-theme='light'] .dot { box-shadow: 0 0 0 1.5px var(--ds-surface-elevated), 0 2px 6px rgb(11 22 38 / 0.25); }
+:root[data-theme='light'] :is(.is-pointer, .is-hole, .is-down) .dot { box-shadow: 0 0 0 1.5px var(--ds-surface-elevated), 0 0 10px 2px color-mix(in srgb, var(--ds-frost-glint) 60%, transparent); }
+:root[data-theme='light'] .is-pointer.kind-heading .dot { box-shadow: 0 0 0 1.5px var(--ds-surface-elevated), 0 0 12px 2px color-mix(in srgb, var(--ds-frost-glint) 55%, transparent); }
+:root[data-theme='light'] .accretion { filter: drop-shadow(0 0 5px var(--ds-frost-glint)); }
+:root[data-theme='light'] .lens { background: var(--ds-glass-strong); box-shadow: var(--ds-shadow-soft); }
 </style>

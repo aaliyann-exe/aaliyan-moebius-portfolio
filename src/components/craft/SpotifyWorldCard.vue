@@ -323,4 +323,9 @@ function rest(): void {
   .sp-btn:hover { translate: 0 0; }
   .sp--live .sp-eq i { animation: none; }
 }
+
+/* ── Ice (light) theme ── */
+:root[data-theme='light'] .sp-head:hover .sp-status { text-shadow: none; }
+:root[data-theme='light'] .sp-art:hover { box-shadow: 0 0 0 1px var(--ds-accent), 0 10px 22px -8px color-mix(in srgb, var(--ds-frost-glint) 55%, transparent); }
+:root[data-theme='light'] .sp-btn:hover { box-shadow: inset 2px 0 0 var(--ds-accent), var(--ds-shadow-soft); }
 </style>

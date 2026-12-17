@@ -494,3 +494,83 @@ html.has-custom-cursor:not(:has(dialog:modal)) * { cursor: none !important; }
     opacity: calc(var(--sec-exit) * 0.9);
   }
 }
+
+/* ── Ice (light) theme: global layer. Dark/Fire rules above are untouched. ── */
+:root[data-theme='light'] {
+  color-scheme: light;
+  scrollbar-color: color-mix(in oklab, var(--ds-accent) 35%, var(--ds-border)) var(--ds-surface);
+}
+:root[data-theme='light'] body {
+  background:
+    radial-gradient(120% 80% at 85% -10%, color-mix(in oklab, var(--ds-frost-glint) 14%, transparent), transparent 60%),
+    radial-gradient(90% 60% at -10% 110%, color-mix(in oklab, var(--ds-accent) 8%, transparent), transparent 65%),
+    var(--ds-surface);
+  background-attachment: fixed;
+  -webkit-font-smoothing: auto;
+}
+:root[data-theme='light'] ::selection {
+  background: color-mix(in oklab, var(--ds-frost-glint) 45%, white);
+  color: var(--ds-text);
+}
+:root[data-theme='light'] ::-webkit-scrollbar-thumb {
+  background: color-mix(in oklab, var(--ds-accent) 35%, var(--ds-border));
+  border-color: var(--ds-surface);
+}
+:root[data-theme='light'] ::-webkit-scrollbar-thumb:hover { background: var(--ds-accent); }
+:root[data-theme='light'] :focus-visible {
+  outline-color: var(--ds-focus);
+  box-shadow: 0 0 0 5px color-mix(in oklab, var(--ds-frost-glint) 28%, transparent);
+}
+
+/* frosted panels */
+:root[data-theme='light'] :is(.cx-panel, .cx-obsidian, .ds-probe, .ds-tab-badge) {
+  background: var(--ds-glass);
+  -webkit-backdrop-filter: blur(14px) saturate(160%);
+  backdrop-filter: blur(14px) saturate(160%);
+  box-shadow: var(--ds-shadow-soft), inset 0 1px 0 var(--ds-sheen);
+}
+:root[data-theme='light'] .cx-panel { border: 1px solid var(--ds-border); }
+:root[data-theme='light'] .cx-btn {
+  border-color: var(--ds-border);
+  background: var(--ds-surface-elevated);
+  box-shadow: 0 1px 0 var(--ds-sheen) inset, 0 4px 12px -8px rgb(11 22 38 / 0.25);
+}
+:root[data-theme='light'] .cx-btn:is(:hover, :focus-visible) { background: var(--ds-surface-interactive); }
+:root[data-theme='light'] .cx-btn[aria-pressed='true'] { background: var(--ds-accent); color: var(--ds-on-accent); }
+
+/* hover primitives: glows read as frost instead of embers */
+:root[data-theme='light'] .hover-rim:is(:hover, :focus-visible) {
+  box-shadow:
+    0 0 0 1px color-mix(in oklab, var(--ds-accent) 45%, transparent),
+    0 10px 24px -14px color-mix(in oklab, var(--ds-accent) 55%, transparent),
+    inset 0 0 18px -8px var(--ds-frost-glint);
+}
+:root[data-theme='light'] .hover-mono-pop:is(:hover, :focus-visible, :focus-within) {
+  text-shadow: 0 0 12px color-mix(in oklab, var(--ds-frost-glint) 60%, transparent);
+}
+:root[data-theme='light'] .hover-sheen::after {
+  background: linear-gradient(105deg, transparent 35%, var(--ds-sheen) 50%, transparent 65%);
+}
+:root[data-theme='light'] .hover-bracket::before { border-color: var(--ds-frost-glint); }
+:root[data-theme='light'] .hover-rail::before { background: linear-gradient(var(--ds-accent), var(--ds-frost-glint)); }
+:root[data-theme='light'] .btn-kinetic::after {
+  background: radial-gradient(90px circle at var(--btn-x) var(--btn-y), rgb(255 255 255 / 0.45), transparent 70%);
+}
+:root[data-theme='light'] .btn-pill-kinetic:is(:hover, :focus-visible) {
+  box-shadow: 0 8px 20px -10px color-mix(in oklab, var(--ds-accent) 70%, transparent);
+}
+:root[data-theme='light'] .proximity-card::before {
+  background: radial-gradient(320px circle at var(--spot-x) var(--spot-y), color-mix(in oklab, var(--ds-frost-glint) 16%, transparent), transparent 65%);
+}
+:root[data-theme='light'] .tactile:hover { filter: brightness(0.97) saturate(1.1); }
+@media (prefers-reduced-motion: no-preference) {
+  :root[data-theme='light'] [data-act='worlds'][data-fx~='enter']::after {
+    background:
+      radial-gradient(circle var(--bloom) at 50% 50dvh, transparent calc(100% - 2px), var(--ds-accent) calc(100% - 1px), transparent 100%),
+      radial-gradient(circle calc(var(--bloom) * 0.66) at 50% 50dvh, transparent calc(100% - 2px), var(--ds-frost-glint) calc(100% - 1px), transparent 100%);
+  }
+}
+
+/* theme swap: useTheme runs it inside a View Transition when available */
+::view-transition-old(root),
+::view-transition-new(root) { animation-duration: 420ms; animation-timing-function: cubic-bezier(0.22, 1, 0.36, 1); }

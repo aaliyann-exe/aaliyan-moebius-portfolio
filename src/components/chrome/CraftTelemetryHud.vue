@@ -197,4 +197,17 @@ dt:hover + dd { color: var(--ds-particle-gold); text-shadow: 0 0 10px color-mix(
 .scrub input:focus-visible { outline: 1px solid var(--ds-focus); outline-offset: 2px; }
 .hud-enter-active, .hud-leave-active { transition: opacity 220ms var(--ease-out-quint), translate 320ms var(--ease-out-quint); }
 .hud-enter-from, .hud-leave-to { opacity: 0; translate: 0.75rem 0; }
+
+/* ── Ice (light) theme ── */
+:root[data-theme='light'] .hud {
+  background: var(--ds-glass-strong);
+  -webkit-backdrop-filter: blur(16px) saturate(170%);
+  backdrop-filter: blur(16px) saturate(170%);
+  box-shadow: var(--ds-shadow-lift), inset 0 1px 0 var(--ds-sheen);
+}
+:root[data-theme='light'] :is(.accent, dd, dt + dd):hover,
+:root[data-theme='light'] dt:hover + dd { text-shadow: none; color: var(--ds-accent); }
+:root[data-theme='light'] .spark:hover polyline { stroke: var(--ds-accent); filter: drop-shadow(0 0 3px var(--ds-frost-glint)); }
+:root[data-theme='light'] .close:is(:hover, :focus-visible) { box-shadow: inset 0 -2px 0 var(--ds-accent), 0 0 10px -4px var(--ds-frost-glint); }
+:root[data-theme='light'] .scrub input:is(:hover, :focus-visible) { filter: drop-shadow(0 0 4px var(--ds-frost-glint)); }
 </style>

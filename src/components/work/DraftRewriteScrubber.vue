@@ -70,17 +70,17 @@ function onKey(event: KeyboardEvent) {
 .arrow { color: var(--ds-accent, #FF6A45); }
 .meta, .label, .readout { font-size: 0.75rem; color: var(--ds-text-muted, #9A989E); font-variant-numeric: tabular-nums; }
 
-.stage { position: relative; display: grid; min-height: 9rem; overflow: hidden; border-radius: 4px; background: var(--ds-bg, #08080A); touch-action: pan-y; }
+.stage { position: relative; display: grid; min-height: 9rem; overflow: hidden; border-radius: 4px; background: var(--ds-surface, #08080A); touch-action: pan-y; }
 .panel { grid-area: 1 / 1; display: grid; align-content: start; gap: 0.5rem; padding: 1rem 1.25rem; }
 .panel p { margin: 0; max-width: 60ch; line-height: 1.55; text-wrap: pretty; }
 .draft { color: var(--ds-text-muted, #9A989E); clip-path: inset(0 calc(100% - var(--split)) 0 0); }
 .draft p { text-decoration: line-through; text-decoration-color: color-mix(in oklab, var(--ds-text-muted, #9A989E) 45%, transparent); }
 .rewrite { background: var(--ds-surface-elevated, #18181E); clip-path: inset(0 0 0 var(--split)); }
-.rewrite .label { color: var(--ds-highlight, #E5C07B); }
+.rewrite .label { color: var(--ds-particle-gold, #E5C07B); }
 
 .divider { position: absolute; inset-block: 0; left: var(--split); width: 0; pointer-events: none; }
 .divider::before { content: ''; position: absolute; inset-block: 0; left: -0.5px; width: 1px; background: var(--ds-accent, #FF6A45); }
-.divider i { position: absolute; top: 50%; left: 0; width: 0.75rem; height: 1.75rem; translate: -50% -50%; border: 1px solid var(--ds-accent, #FF6A45); border-radius: 3px; background: var(--ds-bg, #08080A); transition: scale 160ms cubic-bezier(0.16, 1, 0.3, 1), background-color 160ms ease-out; }
+.divider i { position: absolute; top: 50%; left: 0; width: 0.75rem; height: 1.75rem; translate: -50% -50%; border: 1px solid var(--ds-accent, #FF6A45); border-radius: 3px; background: var(--ds-surface, #08080A); transition: scale 160ms cubic-bezier(0.16, 1, 0.3, 1), background-color 160ms ease-out; }
 .dragging .divider i, .stage:hover .divider i { scale: 1.12; }
 .dragging .divider i { background: var(--ds-accent, #FF6A45); }
 

@@ -134,4 +134,10 @@ const CUT: Record<PersonalWorld['id'], string> = {
 @media (prefers-reduced-motion: reduce) {
   .is-active .reel, .is-active .flow, .is-active .glow, .is-active .mist { animation: none; }
 }
+
+/* ── Ice (light) theme ── */
+/* white die-cut stickers on frost: navy contact shadow keeps the cut edge legible */
+:root[data-theme='light'] .sticker { filter: drop-shadow(0 0 0.5px rgb(11 22 38 / 0.35)) drop-shadow(0 2px 1px rgb(11 22 38 / 0.22)) drop-shadow(0 14px 16px rgb(11 22 38 / 0.18)); }
+:root[data-theme='light'] .sticker:is(:hover, .is-active) { filter: drop-shadow(0 0 0.5px rgb(11 22 38 / 0.35)) drop-shadow(0 2px 1px rgb(11 22 38 / 0.22)) drop-shadow(0 14px 16px rgb(11 22 38 / 0.18)) drop-shadow(0 0 12px color-mix(in srgb, var(--ds-frost-glint) 55%, transparent)); }
+:root[data-theme='light'] .cut { fill: #ffffff; stroke: #ffffff; }
 </style>
