@@ -18,6 +18,18 @@ const state = useContinuumState()
     <div class="absolute inset-0" :style="{ transform: `translateY(${state.scrollProgress * 100}%)` }">
       <span class="pulse" />
       <span class="head" />
+      <!-- Ice trail head; CSS swaps it in for the Fire dot under data-theme="light" -->
+      <svg class="flake" viewBox="-12 -12 24 24" width="18" height="18" focusable="false">
+        <defs>
+          <g id="spine-flake-arm">
+            <path d="M0 0V-10.5M0-4.2L-2.6-6.6M0-4.2L2.6-6.6M0-7.6L-1.8-9.3M0-7.6L1.8-9.3" />
+          </g>
+        </defs>
+        <g class="flake-arms">
+          <use v-for="a in [0, 60, 120, 180, 240, 300]" :key="a" href="#spine-flake-arm" :transform="`rotate(${a})`" />
+          <circle r="1.6" />
+        </g>
+      </svg>
     </div>
     <span class="converge" :class="{ 'is-on': state.scrollProgress > 0.88 }"><i /><i /></span>
     <button
@@ -152,6 +164,18 @@ const state = useContinuumState()
 }
 
 /* ── Ice (light) theme ── */
+.flake { position: absolute; top: -9px; left: -8.5px; display: none; overflow: visible; color: var(--ds-accent); }
+.flake-arms { fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
+.flake-arms circle { fill: var(--ds-surface); }
+:root[data-theme='light'] .head { display: none; }
+:root[data-theme='light'] .flake {
+  display: block;
+  filter: drop-shadow(0 0 3px color-mix(in srgb, var(--ds-frost-glint) 85%, transparent)) drop-shadow(0 0 1px var(--ds-surface));
+}
+@media (prefers-reduced-motion: no-preference) {
+  :root[data-theme='light'] .flake { animation: flake-spin 14s linear infinite; }
+}
+@keyframes flake-spin { to { rotate: 360deg; } }
 :root[data-theme='light'] .tip { box-shadow: var(--ds-shadow-soft); }
 :root[data-theme='light'] .stop:is(:hover, :focus-visible) .tick,
 :root[data-theme='light'] .subtick:hover { background: var(--ds-accent); box-shadow: 0 0 8px var(--ds-frost-glint); }

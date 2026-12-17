@@ -2,7 +2,8 @@
 import { computed, nextTick, onUnmounted, ref, watch, type Component } from 'vue'
 import RippleHeading from '@/components/ui/RippleHeading.vue'
 import { registerTickerCallback, useContinuumState } from '@/composables/useMasterTicker'
-import { ALL_PROJECTS, type UnifiedProject } from '@/data/portfolio'
+import { useTheme } from '@/composables/useTheme'
+import { ALL_PROJECTS, onProjectShotError, projectShot, type UnifiedProject } from '@/data/portfolio'
 import { chamberTransition as flip, flipMorph, EMERGE_MS, endWarp, FADE_MS, getCardRect, host, startWarp, WARP_MS } from './chamberTransition'
 import { rewriteFor } from '@/data/rewrites'
 import DraftRewriteScrubber from './DraftRewriteScrubber.vue'
@@ -26,6 +27,7 @@ const COUNT = ALL_PROJECTS.length
 const total = String(COUNT).padStart(2, '0')
 
 const state = useContinuumState()
+const { theme } = useTheme()
 const index = computed(() => ALL_PROJECTS.findIndex((p) => p.slug === state.selectedProjectSlug))
 const project = computed<UnifiedProject | undefined>(() => ALL_PROJECTS[index.value])
 const neighbour = (step: number) => ALL_PROJECTS[(index.value + step + COUNT) % COUNT]
@@ -366,7 +368,7 @@ onUnmounted(() => {
                     </span>
                   </div>
                   <div class="port" :class="{ xray: view === 'xray' }">
-                    <img :src="`/projects/${project.slug}.webp`" :alt="`${project.title} home page`" width="960" height="600" decoding="async">
+                    <img :src="projectShot(project.slug, theme)" :alt="`${project.title} home page`" width="960" height="600" decoding="async" @error="onProjectShotError($event, project.slug)">
                     <dl v-if="view === 'xray'" class="spec data-text">
                       <div v-for="[term, value] in spec" :key="term"><dt>{{ term }}</dt><dd>{{ value }}</dd></div>
                     </dl>
