@@ -11,6 +11,7 @@ import {
   InstancedMesh,
   Matrix4,
   Mesh,
+  MeshPhysicalMaterial,
   MeshStandardMaterial,
   Quaternion,
   SphereGeometry,
@@ -113,7 +114,9 @@ export function createDonutModel(): WorldModelController {
   const rand = seeded(1337)
 
   const doughMat = track(new MeshStandardMaterial({ vertexColors: true, roughness: 0.75, side: DoubleSide }))
-  const icingMat = track(new MeshStandardMaterial({ color: '#f89cb8', roughness: 0.22, side: DoubleSide }))
+  const icingMat = track(new MeshPhysicalMaterial({
+    color: '#4a2419', roughness: 0.27, clearcoat: 0.68, clearcoatRoughness: 0.18, side: DoubleSide,
+  }))
   const sprinkleMat = track(new MeshStandardMaterial({ roughness: 0.4 }))
   const crumbMat = track(new MeshStandardMaterial({ roughness: 0.7 }))
   const rodGeo = track(new CapsuleGeometry(0.014, 0.055, 2, 6))
@@ -256,6 +259,10 @@ export function createDonutModel(): WorldModelController {
   return {
     id: 'blender',
     group,
+    setIceTheme(ice) {
+      icingMat.color.set(ice ? '#fffaf3' : '#4a2419')
+      icingMat.roughness = ice ? 0.21 : 0.27
+    },
     onClick() {
       if (bites >= 4) return
       if (!reduced) {
