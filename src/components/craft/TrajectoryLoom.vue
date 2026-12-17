@@ -63,6 +63,7 @@ const entries = TIMELINE.map((entry) => ({
 
 // opens on the most recent milestone
 const locked = ref<MilestoneId>('sideline-engineer')
+const lockedCompanion = computed(() => byId(locked.value).companion ?? null)
 const preview = ref<MilestoneId | null>(null)
 const scrubX = ref<number | null>(null)
 const inspected = computed(() => preview.value ?? locked.value)
@@ -253,10 +254,11 @@ const AXIS = [
       <span class="lane lane--eng data-text">Engineering</span>
       <span class="lane lane--uni data-text">Academia</span>
       <span class="gate" aria-hidden="true" />
+      <span class="junction" aria-hidden="true" />
 
       <button
         v-for="(entry, i) in entries" :key="entry.id" type="button" class="node tactile"
-        :class="[`node--${entry.id}`, `node--${entry.track}`]" :style="{ '--x': `${entry.x}%`, '--i': i }" :data-node="entry.id" :data-x="entry.x"
+        :class="[`node--${entry.id}`, `node--${entry.track}`, { 'is-companion': entry.id === lockedCompanion }]" :style="{ '--x': `${entry.x}%`, '--i': i }" :data-node="entry.id" :data-x="entry.x"
         :aria-pressed="locked === entry.id" aria-controls="about-milestone"
         @click="lock(entry.id)" @focus="lock(entry.id)"
         @pointerenter="hover($event, entry.id)" @pointermove="spotlight" @pointerleave="preview = null"
@@ -329,7 +331,7 @@ const AXIS = [
 
 /* narrow: twin vertical rails, one row per milestone */
 .stage { position: relative; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 0.5rem; row-gap: 0.625rem; }
-.rails, .field, .lane, .gate, .axis, .playhead { display: none; }
+.rails, .field, .lane, .gate, .junction, .axis, .playhead { display: none; }
 .m-rail { position: relative; overflow: hidden; width: 2px; margin-left: 0.3rem; justify-self: start; }
 .m-rail--eng { grid-area: 2 / 1 / 6 / 2; background: var(--eng); }
 .m-rail--uni { grid-area: 3 / 2 / 6 / 3; background: var(--uni); }
@@ -349,6 +351,10 @@ const AXIS = [
 .dot::after, .node--sideline-engineer .dot::before { content: ''; position: absolute; inset: -5px; border: 1px solid var(--c); border-radius: 50%; opacity: 0; }
 .node--sideline-engineer .dot::before { inset: -7px; border-style: dashed; opacity: 0.65; }
 .node[aria-pressed='true'] .dot { background: var(--c); }
+.node[aria-pressed='true'].node--academia { box-shadow: 0 0 0 2px var(--c), 0 0 16px color-mix(in srgb, var(--c) 45%, transparent); }
+.node.is-companion { border-color: color-mix(in srgb, var(--c) 70%, transparent); border-style: dashed; box-shadow: 0 0 0 3px color-mix(in srgb, var(--c) 22%, transparent), 0 0 14px color-mix(in srgb, var(--c) 35%, transparent); }
+.node.is-companion .dot { background: color-mix(in srgb, var(--c) 55%, var(--ds-surface-elevated)); }
+.node.is-companion .dot::after { opacity: 0.9; }
 .node--sideline-engineer .dot { border-radius: 2px; rotate: 45deg; }
 .tag { display: grid; gap: 0.1rem; min-width: 0; }
 .when { color: var(--c); }
@@ -425,6 +431,13 @@ const AXIS = [
   .trunk { stroke: var(--uni); }
   .trunk--fine { stroke-width: 1px !important; opacity: 0.55; }
   .rail { opacity: 0.35; }
+  .rail--uni { opacity: 0.75; stroke-width: 2.5px; }
+  .junction {
+    display: block; position: absolute; z-index: 2; left: 56%; top: 72%; width: 0.875rem; height: 0.875rem; translate: -50% -50%;
+    border-radius: 50%; border: 2px solid var(--ds-particle-gold); background: var(--ds-surface-elevated); pointer-events: none;
+    box-shadow: 0 0 0 4px color-mix(in srgb, var(--uni) 28%, transparent), 0 0 12px color-mix(in srgb, var(--ds-particle-gold) 60%, transparent);
+  }
+  .is-par .junction { background: var(--ds-particle-gold); }
   .rail--eng { stroke: var(--eng); }
   .rail--uni { stroke: var(--uni); }
   .is-eng .rail--eng, .is-par .rail--uni { opacity: 1; }
@@ -459,7 +472,11 @@ const AXIS = [
     gap: 0.4rem; padding: 0.4rem; text-align: center;
   }
   .node--engineering { top: 30%; flex-direction: column-reverse; translate: -50% calc(-100% + var(--pin)); }
-  .node--academia { top: 72%; translate: -50% calc(-1 * var(--pin)); }
+  .node--academia { top: 72%; translate: -50% calc(-1 * var(--pin)); min-width: 11rem; min-height: 3.5rem; border-color: color-mix(in srgb, var(--uni) 45%, var(--ds-border)); }
+  .node--academia .tag { border-color: color-mix(in srgb, var(--uni) 55%, var(--ds-border)); background: color-mix(in srgb, var(--uni) 10%, rgb(17 17 21 / 0.92)); }
+  .node--academia .name { color: var(--ds-text); font-weight: 600; }
+  .node--academia:is(:hover, :focus-visible) { border-color: var(--ds-particle-gold); box-shadow: 0 0 0 2px color-mix(in srgb, var(--ds-particle-gold) 55%, transparent); }
+  .node--academia:focus-visible { outline: 2px solid var(--ds-particle-gold); outline-offset: 2px; }
   .node--origin { top: 51%; width: 9.5rem; align-items: flex-start; text-align: left; translate: calc(-1 * var(--pin)) calc(-1 * var(--pin)); }
   .when { display: none; }
   /* keeps the playhead from striking through labels */

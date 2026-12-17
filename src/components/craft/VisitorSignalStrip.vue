@@ -58,7 +58,10 @@ onUnmounted(() => { window.clearTimeout(reset); window.clearTimeout(cooldown) })
 <template>
   <section class="ledger" aria-label="Signal Ledger">
     <div class="signal" tabindex="0">
-      <span class="serial">Signal number</span>
+      <span class="label-group">
+        <span class="serial">Site Visits</span>
+        <span class="hint">Total visits · Send a pulse to ripple the starfield</span>
+      </span>
       <span class="sr-only">{{ count ?? 'unavailable' }}</span>
       <span class="meter" aria-hidden="true">
         <span v-for="(digit, i) in digits" :key="digits.length - i" class="window" :class="{ hiddenReel: count === null }">
@@ -92,6 +95,9 @@ onUnmounted(() => { window.clearTimeout(reset); window.clearTimeout(cooldown) })
 .signal, .meter { display: inline-flex; align-items: center; }
 .signal { gap: .75rem; }
 .serial { font: italic 1.125rem var(--ds-font-display); color: var(--ds-text); }
+.label-group { display: inline-flex; flex-direction: column; gap: .125rem; }
+.hint { font-size: .75rem; line-height: 1.3; color: var(--ds-text-muted); max-width: 22ch; }
+.signal:is(:hover, :focus-visible) .hint { color: var(--ds-particle-gold); }
 .meter { position: relative; font: 500 1.5rem/1 var(--ds-font-mono); font-variant-numeric: tabular-nums; color: var(--ds-text); }
 .window { display: block; overflow: hidden; height: 1em; }
 .window:last-of-type { color: var(--ds-accent); }

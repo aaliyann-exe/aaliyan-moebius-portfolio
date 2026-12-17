@@ -2,7 +2,7 @@ import {
   BoxGeometry, CanvasTexture, CircleGeometry, CylinderGeometry, Group,
   Color, InstancedMesh, Mesh, MeshBasicMaterial, RingGeometry, MeshStandardMaterial, Object3D, PlaneGeometry,
   AdditiveBlending, BufferGeometry, Float32BufferAttribute, SphereGeometry, SRGBColorSpace,
-  TextureLoader, type Material, type Raycaster,
+  TextureLoader, type Material, type Raycaster, type Texture,
 } from 'three'
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
@@ -245,23 +245,100 @@ function keyboard(base: Group, trackPoint: Group) {
 const lidX = (u: number) => (u - 0.5) * 6.14
 const lidY = (v: number) => 0.015 + v * 3.97
 
+// Frieren eye geometry in sticker-frieren.webp pixels (512x306), measured from the source art.
+// `iris` = iris + pupil + outline crop, `aperture` = ellipse the eye can show, `lid` = crisp upper lid strip.
+const FRIEREN_EYES = [
+  { iris: [233, 246, 273, 266], aperture: [243.5, 254, 29, 10.5], lid: [205, 239, 279, 247] },
+  { iris: [347, 240, 381, 257], aperture: [358, 247, 24, 10], lid: [329, 234, 390, 241] },
+] as const
+const FRIEREN_SCLERA = '#f8f8f8'
+const FRIEREN_SHIFT = -9 // px the irises travel as the look swings from right (t=0) to left (t=1)
+
+/** Frieren's sticker drawn on an offscreen canvas so her eyes can glide between two looks. */
+function frierenTexture(url: string) {
+  const canvas = document.createElement('canvas')
+  canvas.width = 512
+  canvas.height = 306
+  const ctx = canvas.getContext('2d')!
+  const map = new CanvasTexture(canvas)
+  map.colorSpace = SRGBColorSpace
+  map.anisotropy = 4
+  const art = new Image()
+  let ready = false
+  let alive = true
+  let drawn = -1
+  const paint = (t: number) => {
+    ctx.clearRect(0, 0, canvas.width, canvas.height)
+    ctx.drawImage(art, 0, 0)
+    if (t > 0) {
+      for (const { iris: [sx, sy, sx1, sy1], aperture: [cx, cy, rx, ry], lid: [lx, ly, lx1, ly1] } of FRIEREN_EYES) {
+        ctx.save()
+        ctx.beginPath()
+        ctx.ellipse(cx, cy, rx, ry, 0, 0, Math.PI * 2)
+        ctx.clip()
+        ctx.fillStyle = FRIEREN_SCLERA
+        ctx.fillRect(cx - rx, cy - ry, rx * 2, ry * 2)
+        ctx.drawImage(art, sx, sy, sx1 - sx, sy1 - sy, sx + FRIEREN_SHIFT * t, sy, sx1 - sx, sy1 - sy)
+        ctx.restore()
+        ctx.drawImage(art, lx, ly, lx1 - lx, ly1 - ly, lx, ly, lx1 - lx, ly1 - ly)
+      }
+    }
+    map.needsUpdate = true
+  }
+  let want = 0
+  art.onload = () => { ready = true; paint(want); drawn = want }
+  art.src = url
+  return {
+    map,
+    /** Redraws only while the look is actually moving. */
+    look(t: number) {
+      want = Math.min(1, Math.max(0, t))
+      if (!ready || !alive || Math.abs(want - drawn) < 0.003) return
+      drawn = want
+      paint(want)
+    },
+    dispose() { alive = false; art.onload = null; map.dispose() },
+  }
+}
+
 function stickers(lid: Group) {
   const loader = new TextureLoader()
   const specs = [
-    ['/assets/crumble-red.webp', 0.89, 0.88, 0.55, 0.55],
-    ['/assets/crumble-blue.webp', 0.89, 0.15, 0.55, 0.55],
-    ['/assets/sticker-frieren.webp', 0.48, 0.50, 0.86, 0.86 * 440 / 736],
+    ['crumble-red', '/assets/crumble-red.webp', 0.89, 0.88, 0.55, 0.55],
+    ['crumble-blue', '/assets/crumble-blue.webp', 0.89, 0.15, 0.55, 0.55],
+    ['frieren', '/assets/sticker-frieren.webp', 0.48, 0.50, 0.86, 0.86 * 440 / 736],
   ] as const
-  for (const [url, u, v, w, h] of specs) {
-    const map = loader.load(url)
-    map.colorSpace = SRGBColorSpace
-    map.anisotropy = 4
+  const meshes: Mesh[] = []
+  let frieren: ReturnType<typeof frierenTexture> | null = null
+  for (const [id, url, u, v, w, h] of specs) {
+    let map: Texture
+    if (id === 'frieren') {
+      frieren = frierenTexture(url)
+      map = frieren.map
+    } else {
+      map = loader.load(url)
+      map.colorSpace = SRGBColorSpace
+      map.anisotropy = 4
+    }
     const sticker = part(lid, new PlaneGeometry(w, h), new MeshStandardMaterial({
-      map, color: 0xbdbdbd, transparent: true, depthWrite: false, roughness: 0.48, metalness: 0,
+      map, color: 0xbdbdbd, transparent: true, depthWrite: false, roughness: 0.92, metalness: 0,
       polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2,
     }), lidX(u), lidY(v), -0.066)
     // Turned a half turn in plane to match the lid placement.
     sticker.rotation.set(Math.PI, 0, Math.PI)
+    sticker.userData = {
+      isSticker: true,
+      stickerId: id,
+      restPosition: sticker.position.clone(),
+      restScale: sticker.scale.clone(),
+      restRotation: sticker.rotation.clone(),
+    }
+    meshes.push(sticker)
+  }
+  return {
+    meshes,
+    setFrierenLook: (t: number) => frieren?.look(t),
+    dispose: () => frieren?.dispose(),
   }
 }
 
@@ -367,7 +444,7 @@ export function makeThinkPad(screenMap: CanvasTexture) {
   logo.rotation.set(Math.PI, 0, Math.PI + Math.PI / 6)
   const palmLogo = decal(base, badge, 2.28, 0.185, 1.42, 0.86, 0.202)
   palmLogo.rotation.set(-Math.PI/2, 0, 0.14)
-  stickers(lid)
+  const decals = stickers(lid)
   batch(base)
   batch(lid)
   // world anchor and emissive for the TrackPoint conduit
@@ -378,5 +455,10 @@ export function makeThinkPad(screenMap: CanvasTexture) {
   nubGlow.emissive.set(0xff6a45)
   nubGlow.emissiveIntensity = 0.25
   trackPoint.traverse(object => { if (object instanceof Mesh && object.material === accent) object.material = nubGlow })
-  return { base, lid, screen, display, backlight, keys, tip, nubGlow }
+  return {
+    base, lid, screen, display, backlight, keys, tip, nubGlow,
+    stickers: decals.meshes,
+    setFrierenLook: decals.setFrierenLook,
+    disposeStickers: decals.dispose,
+  }
 }

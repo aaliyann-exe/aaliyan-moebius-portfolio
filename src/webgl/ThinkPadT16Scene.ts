@@ -1,5 +1,5 @@
 import {
-  AmbientLight, CanvasTexture, DirectionalLight, LinearFilter, MathUtils, Mesh,
+  AmbientLight, CanvasTexture, DirectionalLight, HemisphereLight, LinearFilter, MathUtils, Mesh,
   PerspectiveCamera, PointLight, Raycaster, Scene, SRGBColorSpace, Vector2, Vector3, WebGLRenderer,
   type Material, type Texture,
 } from 'three'
@@ -362,6 +362,9 @@ export class ThinkPadT16Scene {
   private typable = false
   private opened = 0
   private readonly tip = new Vector3()
+  /** Per-sticker hover springs: h is 0 (rest) .. 1 (lifted); the target is 1 while hovered. */
+  private readonly lift: { h: number, v: number, goal: number }[] = []
+  private frierenAt = -1
   /** TrackPoint in canvas px, plus lid travel 0..1; refreshed by render(). */
   readonly nub = { x: 0, y: 0, visible: false }
 
@@ -370,14 +373,16 @@ export class ThinkPadT16Scene {
     this.renderer.setClearColor(0x08080a, 0)
     this.artwork = heroDisplay()
     this.model = makeThinkPad(this.artwork.map)
-    this.world.add(this.model.base, new AmbientLight(0xffefe2, 0.92))
-    const key = new DirectionalLight(0xffeee2, 2.1)
+    this.world.add(this.model.base, new AmbientLight(0xffefe2, 0.7), new HemisphereLight(0xfff2e6, 0x1c1b24, 0.45))
+    const key = new DirectionalLight(0xffeee2, 1.45)
     key.position.set(-3, 6, 4)
-    const rim = new DirectionalLight(0xe1e7f4, 2.6)
+    const rim = new DirectionalLight(0xe1e7f4, 1.1)
     rim.position.set(3, 4, -4)
-    const edge = new PointLight(0xff6a45, 15, 12)
+    const edge = new PointLight(0xff6a45, 5, 12)
     edge.position.set(-4, 1.4, -2)
     this.world.add(key, rim, edge)
+    this.frierenAt = this.model.stickers.findIndex(m => m.userData.stickerId === 'frieren')
+    this.model.stickers.forEach(() => this.lift.push({ h: 0, v: 0, goal: 0 }))
     this.resize()
   }
 
@@ -402,6 +407,18 @@ export class ThinkPadT16Scene {
     if (!this.typable) return null
     this.ray.setFromCamera(this.ndc.set(x, y), this.camera)
     return this.model.keys.hit(this.ray, this.model.lid)
+  }
+
+  /** Sticker index under the pointer (canvas NDC), or -1. Lid geometry in front of a sticker hides it. */
+  stickerAt(x: number, y: number): number {
+    this.ray.setFromCamera(this.ndc.set(x, y), this.camera)
+    const found = this.ray.intersectObject(this.model.lid, true)[0]
+    return found ? this.model.stickers.indexOf(found.object as Mesh) : -1
+  }
+
+  /** Lifts the sticker at `index` (or none for -1); the rest spring home. */
+  hoverSticker(index: number) {
+    this.lift.forEach((s, i) => { s.goal = i === index ? 1 : 0 })
   }
 
   hover(key: number | null): string {
@@ -443,6 +460,7 @@ export class ThinkPadT16Scene {
     this.opened = opening
     this.typable = opening > 0.25 && zoom < 0.6
     this.model.keys.update(dt)
+    this.updateStickers(dt)
 
     const damp = 1 - Math.exp(-Math.min(dt, 100) * 0.009)
     this.tiltX = lerp(this.tiltX, nx, damp)
@@ -470,7 +488,27 @@ export class ThinkPadT16Scene {
     this.renderer.render(this.world, this.camera)
   }
 
+  private updateStickers(dtMs: number) {
+    const step = Math.min(dtMs, 48) / 1000
+    this.model.stickers.forEach((mesh, i) => {
+      const s = this.lift[i]
+      if (!s || (s.goal === s.h && s.v === 0)) return
+      // slightly under-damped spring, integrated in three sub-steps
+      for (let n = 0; n < 3; n++) {
+        s.v += (240 * (s.goal - s.h) - 24 * s.v) * step / 3
+        s.h += s.v * step / 3
+      }
+      if (Math.abs(s.goal - s.h) < 0.0005 && Math.abs(s.v) < 0.005) { s.h = s.goal; s.v = 0 }
+      const { restPosition, restScale } = mesh.userData
+      // the lid's outward face is local -Z
+      mesh.position.copy(restPosition).z -= 0.085 * s.h
+      mesh.scale.copy(restScale).multiplyScalar(1 + 0.14 * s.h)
+      if (i === this.frierenAt) this.model.setFrierenLook(Math.min(1, Math.max(0, s.h)))
+    })
+  }
+
   dispose() {
+    this.model.disposeStickers()
     const materials = new Set<Material>()
     const maps = new Set<Texture>()
     this.world.traverse(object => {

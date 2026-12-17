@@ -285,9 +285,19 @@ onUnmounted(() => {
 .cat-avatar img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
 .cat-avatar .cat-hover { opacity: 0; scale: 0.92; }
 .badge:hover .cat-hover, .badge:focus-visible .cat-hover, .cat-avatar:hover .cat-hover { opacity: 1; scale: 1; }
+.cat-avatar::before { content: ''; position: absolute; inset: 0; z-index: 1; pointer-events: none; border-radius: inherit; opacity: 0; box-shadow: inset 0 0 10px color-mix(in srgb, var(--ds-particle-gold) 55%, transparent); }
+.cat-avatar::after { content: ''; position: absolute; inset: 0; z-index: 2; pointer-events: none; border-radius: inherit; opacity: 0; background: linear-gradient(115deg, transparent 35%, color-mix(in srgb, var(--ds-particle-gold) 70%, white) 50%, transparent 65%); background-size: 250% 100%; background-position: 130% 0; mix-blend-mode: soft-light; }
+.badge:is(:hover, :focus-visible) .cat-avatar { box-shadow: 0 0 0 1px var(--ds-particle-gold), 0 0 12px color-mix(in srgb, var(--ds-particle-gold) 45%, transparent); }
+.badge:is(:hover, :focus-visible) .cat-avatar::before { opacity: 1; }
 @media (prefers-reduced-motion: no-preference) {
   .cat-avatar img { transition: opacity 260ms var(--ease-out-quint), scale 260ms var(--ease-out-quint); }
+  .cat-avatar { transition: transform 420ms cubic-bezier(0.34, 1.56, 0.64, 1), box-shadow 260ms var(--ease-out-quint); }
+  .cat-avatar::before { transition: opacity 260ms var(--ease-out-quint); }
+  .badge:is(:hover, :focus-visible) .cat-avatar { transform: translateY(-2px) scale(1.08); animation: cat-wiggle 640ms ease-in-out 1; }
+  .badge:is(:hover, :focus-visible) .cat-avatar::after { opacity: 1; animation: cat-sheen 760ms ease-out 1 forwards; }
 }
+@keyframes cat-wiggle { 0% { rotate: 0deg; } 25% { rotate: -4deg; } 55% { rotate: 4deg; } 80% { rotate: -2deg; } 100% { rotate: 0deg; } }
+@keyframes cat-sheen { from { background-position: 130% 0; } to { background-position: -30% 0; } }
 .numeral { min-width: 2.2em; text-align: left; color: var(--ds-text); }
 
 .marker {

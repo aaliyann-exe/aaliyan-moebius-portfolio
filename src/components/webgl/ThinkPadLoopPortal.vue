@@ -55,6 +55,7 @@ function handoff() {
 }
 
 let hovered: number | null = null
+let stickerHovered = false
 let audio: AudioContext | null = null
 
 function setHover(key: number | null) {
@@ -62,8 +63,29 @@ function setHover(key: number | null) {
   const label = scene.value?.hover(key) ?? ''
   hovered = key
   // keeps the particle field's hold gesture off the keycaps
-  portalRef.value?.toggleAttribute('data-no-blackhole', key !== null)
-  setCursor(key === null ? 'default' : 'pointer', label)
+  portalRef.value?.toggleAttribute('data-no-blackhole', key !== null || stickerHovered)
+  setCursor(key === null && !stickerHovered ? 'default' : 'pointer', label)
+}
+
+// Stickers lift and scale under the pointer; no label, the cursor alone marks them.
+function setSticker(index: number) {
+  const on = index >= 0
+  scene.value?.hoverSticker(index)
+  if (on === stickerHovered) return
+  stickerHovered = on
+  portalRef.value?.toggleAttribute('data-no-blackhole', on || hovered !== null)
+  if (hovered === null) setCursor(on ? 'pointer' : 'default', '')
+}
+
+function stickerUnder(event: PointerEvent): number {
+  const surface = canvas.value
+  if (!visible || still.value || !scene.value || !surface) return -1
+  if (!(event.target instanceof Node) || !portalRef.value?.contains(event.target)) return -1
+  const box = surface.getBoundingClientRect()
+  return scene.value.stickerAt(
+    ((event.clientX - box.left) / box.width) * 2 - 1,
+    1 - ((event.clientY - box.top) / box.height) * 2,
+  )
 }
 
 /** physical key `code` -> caps currently held by it */
@@ -247,7 +269,15 @@ function click() {
 }
 
 function pointerMove(event: PointerEvent) {
-  if (event.pointerType !== 'touch') setHover(keyUnder(event))
+  if (event.pointerType === 'touch') return
+  const key = keyUnder(event)
+  setHover(key)
+  setSticker(key === null ? stickerUnder(event) : -1)
+}
+
+function pointerLeave() {
+  setHover(null)
+  setSticker(-1)
 }
 
 function pointerDown(event: PointerEvent) {
@@ -293,6 +323,7 @@ async function activate() {
 
 function releaseScene() {
   setHover(null)
+  setSticker(-1)
   releaseKeys()
   terminalFocus = false
   clearHandoff()
@@ -341,6 +372,7 @@ onMounted(() => {
       off = undefined
       clearHandoff()
       setHover(null)
+      setSticker(-1)
       releaseKeys()
       blurTerminal()
     }
@@ -351,6 +383,7 @@ onMounted(() => {
   // passive window listeners: the stage never captures wheel or scroll
   window.addEventListener('pointermove', pointerMove, { passive: true })
   window.addEventListener('pointerdown', pointerDown, { passive: true })
+  document.documentElement.addEventListener('pointerleave', pointerLeave)
   window.addEventListener('keydown', keyDown)
   window.addEventListener('keyup', keyUp)
   window.addEventListener('blur', releaseKeys)
@@ -364,6 +397,7 @@ onUnmounted(() => {
   size?.disconnect()
   window.removeEventListener('pointermove', pointerMove)
   window.removeEventListener('pointerdown', pointerDown)
+  document.documentElement.removeEventListener('pointerleave', pointerLeave)
   window.removeEventListener('keydown', keyDown)
   window.removeEventListener('keyup', keyUp)
   window.removeEventListener('blur', releaseKeys)
@@ -400,7 +434,6 @@ onUnmounted(() => {
 .studio {
   pointer-events: none;
   opacity: var(--scene-alpha, 1);
-  background: radial-gradient(ellipse at 48% 55%, #242125df, #08080ad9 76%);
 }
 .studio canvas { display: block; }
 .conduit { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; overflow: visible; opacity: 0; }

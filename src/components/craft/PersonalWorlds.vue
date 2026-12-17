@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, markRaw, nextTick, onMounted, onUnmounted, ref, shallowRef, watch } from 'vue'
+import { markRaw, onMounted, onUnmounted, ref, shallowRef, watch } from 'vue'
 import RippleHeading from '@/components/ui/RippleHeading.vue'
 import { PERSONAL_WORLDS, type PersonalWorld } from '@/data/portfolio'
 import { registerTickerCallback, useContinuumState } from '@/composables/useMasterTicker'
@@ -44,77 +44,14 @@ const root = ref<HTMLElement | null>(null)
 const stage = ref<HTMLElement | null>(null)
 const canvas = ref<HTMLCanvasElement | null>(null)
 const medallion = ref<HTMLElement | null>(null)
-const card = ref<HTMLElement | null>(null)
 const webglCanvas = ref<HTMLCanvasElement | null>(null)
 const scene = shallowRef<PersonalWorldsScene | null>(null)
 /** bumped on release: a force-lost context cannot be reused, so the canvas is replaced */
 const canvasKey = ref(0)
-const selected = ref<WorldId | null>(null)
 const hovered = ref<WorldId | null>(null)
 const gameOpen = ref(false)
-const cardPos = ref<Record<string, string>>({})
-const scrollLock = (locked: boolean) => window.dispatchEvent(new CustomEvent('continuum:scroll-lock', { detail: { locked, source: 'world-dialog', inertApp: false } }))
-const world = computed(() => PERSONAL_WORLDS.find((w) => w.id === selected.value) ?? null)
 
-/* ---------- popover ---------- */
 const stickerButton = (id: WorldId) => stage.value?.querySelector<HTMLButtonElement>(`[data-world="${id}"]`)
-
-function placeCard() {
-  const host = stage.value
-  const slot = slots.find((s) => s.id === selected.value)
-  if (!host || !slot) return
-  const width = Math.min(320, host.clientWidth - 24)
-  const { lx: centreX, ly: centreY } = slot
-  const left = Math.min(Math.max(12, centreX - width / 2), host.clientWidth - width - 12)
-  const reach = slot.hh + 8
-  const labelRoom = 26
-  const below = centreY < host.clientHeight / 2
-  cardPos.value = {
-    width: `${width}px`,
-    left: `${left}px`,
-    ...(below ? { top: `${centreY + reach + labelRoom}px` } : { bottom: `${host.clientHeight - centreY + reach}px` }),
-  }
-}
-
-async function pick(id: WorldId) {
-  if (selected.value === id) return closeCard()
-  selected.value = id
-  placeCard()
-  await nextTick()
-  card.value?.focus({ preventScroll: true })
-}
-
-function closeCard(restoreFocus = true) {
-  const id = selected.value
-  if (!id) return
-  selected.value = null
-  if (restoreFocus) stickerButton(id)?.focus({ preventScroll: true })
-}
-
-function onDialogKey(event: KeyboardEvent) {
-  if (event.key === 'Escape') { event.preventDefault(); closeCard(); return }
-  if (event.key !== 'Tab' || !card.value) return
-  const items = Array.from(card.value.querySelectorAll<HTMLElement>('button, a[href]'))
-  const first = items[0]
-  const last = items[items.length - 1]
-  const active = document.activeElement
-  const outside = !card.value.contains(active)
-  if (event.shiftKey && (outside || active === first || active === card.value)) { event.preventDefault(); last?.focus() }
-  else if (!event.shiftKey && (outside || active === last)) { event.preventDefault(); first?.focus() }
-}
-
-// flush sync so the lock is released before focus is handed back or the sandbox opens
-watch(() => selected.value !== null, (open) => {
-  scrollLock(open)
-  if (open) window.addEventListener('keydown', onDialogKey)
-  else window.removeEventListener('keydown', onDialogKey)
-}, { flush: 'sync' })
-
-function onOutside(event: PointerEvent) {
-  const target = event.target as Element
-  if (!selected.value || card.value?.contains(target) || target.closest('[data-world]')) return
-  closeCard(false)
-}
 
 /* ---------- 3D tilt ---------- */
 function tilt(event: PointerEvent) {
@@ -145,7 +82,6 @@ function onExplode() {
   }
   // let the debris read before the sandbox covers it
   boomTimer = window.setTimeout(() => {
-    selected.value = null
     gameOpen.value = true
   }, state.isReducedMotion ? 0 : 650)
 }
@@ -155,9 +91,8 @@ function poke(id: World3DId) {
   // the two toys that keep their state, remembered across a scene release
   if (scene.value && id === 'anime') machinePlush = !machinePlush
   if (scene.value && id === 'blender') donutBites = (donutBites + 1) % 4
-  if (id !== GAME_ID) void pick(id)
   // without WebGL there is no block to blow up
-  else if (!scene.value) gameOpen.value = true
+  if (id === GAME_ID && !scene.value) gameOpen.value = true
 }
 
 function hold(id: World3DId, holding: boolean) {
@@ -168,8 +103,6 @@ function holdKey(id: World3DId, event: KeyboardEvent) {
   if (id !== 'coffee' || (event.key !== ' ' && event.key !== 'Enter')) return
   event.preventDefault()
   hold(id, event.type === 'keydown')
-  // preventDefault swallowed the native click
-  if (event.type === 'keyup') void pick(id)
 }
 
 function hoverToy(id: World3DId, event: PointerEvent) {
@@ -206,6 +139,54 @@ function toOrbit(x: number, y: number) {
   return { radius: Math.hypot(u, v), angle: Math.atan2(v, u) }
 }
 
+/* ---------- dual-zone magnet ---------- */
+/** orbit radius (fraction of the stage half-extents) where the outer pull starts; the ring the models rest inside */
+const OUTER_START = 0.96
+/** extra radius over which the pull saturates */
+const OUTER_SPAN = 0.3
+const clamp01 = (v: number) => Math.min(1, Math.max(0, v))
+
+/** toys: hard stop just off the photo, plus a repelling band beyond it */
+function innerBand(slot: Slot) {
+  const hard = centre.r + slot.hw * 0.8
+  return { hard, soft: hard + Math.max(48, slot.hw * 1.1) }
+}
+
+/** 0..1 how hard a (raw, unresisted) position pushes into the inner band / out past the outer threshold */
+function pressure(slot: Slot, x: number, y: number) {
+  let squeeze = 0
+  if (isToy(slot.id)) {
+    const { hard, soft } = innerBand(slot)
+    squeeze = clamp01((soft - Math.hypot(x - centre.x, y - centre.y)) / (soft - hard))
+  }
+  return { squeeze, stretch: clamp01((toOrbit(x, y).radius - OUTER_START) / OUTER_SPAN) }
+}
+
+/** the pointer's target, bent by the two fields: progressive resistance near the photo, rubber-band pull far out */
+function resist(slot: Slot, x: number, y: number) {
+  if (isToy(slot.id)) {
+    const { hard, soft } = innerBand(slot)
+    const dx = x - centre.x
+    const dy = y - centre.y
+    const d = Math.hypot(dx, dy) || 0.001
+    if (d < soft) {
+      // penetration saturates below the hard stop: each extra px costs more pointer travel
+      const reach = (soft - hard) * 0.92
+      const eff = soft - reach * (1 - Math.exp(-(soft - d) / reach))
+      x = centre.x + (dx / d) * eff
+      y = centre.y + (dy / d) * eff
+    }
+  }
+  const o = toOrbit(x, y)
+  if (o.radius > OUTER_START) {
+    const r = OUTER_START + OUTER_SPAN * (1 - Math.exp(-(o.radius - OUTER_START) / OUTER_SPAN))
+    const { ax, ay } = axes()
+    x = centre.x + Math.cos(o.angle) * r * ax
+    y = centre.y + Math.sin(o.angle) * r * ay
+  }
+  return { x, y }
+}
+
 /** inside the stage (label included); toys also stay off the photo, which would hide their canvas */
 function contain(slot: Slot, x: number, y: number) {
   if (isToy(slot.id)) {
@@ -239,12 +220,19 @@ function contain(slot: Slot, x: number, y: number) {
 /** advances each orbit and moves slot + 3D model to the same live centre */
 function place(time: number, dt: number) {
   const still = state.isReducedMotion
+  tensionLive = false
   const { ax, ay } = axes()
   for (const slot of slots) {
     const orbit = orbits.get(slot.id)!
     const dragged = drag?.moved && drag.id === slot.id
     if (!dragged) {
-      if (!still && slot.id !== 'music' && slot.id !== hovered.value && slot.id !== selected.value && drag?.id !== slot.id) orbit.angle += ORBIT_SPEED * dt
+      // released inside a field: the magnets ease it back to the ring (inner push-out, outer pull-in)
+      let target = orbit.radius
+      const e = Math.hypot(Math.cos(orbit.angle) * ax, Math.sin(orbit.angle) * ay) || 1
+      target = Math.min(target, OUTER_START)
+      if (isToy(slot.id)) target = Math.max(target, innerBand(slot).soft / e)
+      if (dt && Math.abs(target - orbit.radius) > 0.0005) orbit.radius += (target - orbit.radius) * (1 - Math.exp(-dt * 5))
+      if (!still && slot.id !== 'music' && slot.id !== hovered.value && drag?.id !== slot.id) orbit.angle += ORBIT_SPEED * dt
       slot.x = centre.x + Math.cos(orbit.angle) * orbit.radius * ax
       slot.y = centre.y + Math.sin(orbit.angle) * orbit.radius * ay
     }
@@ -254,6 +242,14 @@ function place(time: number, dt: number) {
     slot.lx = live.x
     slot.ly = live.y
     slot.el.style.translate = `${(live.x - slot.bx).toFixed(2)}px ${(live.y - slot.by).toFixed(2)}px`
+    // tension follows the raw pointer while dragging, the live position afterwards
+    const want = dragged ? slot.press : pressure(slot, slot.x, slot.y)
+    const k = dt ? 1 - Math.exp(-dt * 12) : 1
+    const squeeze = slot.squeeze + (want.squeeze - slot.squeeze) * k
+    const stretch = slot.stretch + (want.stretch - slot.stretch) * k
+    if (Math.abs(squeeze - slot.squeeze) > 1e-4 || Math.abs(stretch - slot.stretch) > 1e-4 || squeeze > 0.001 || stretch > 0.001) tensionLive = true
+    slot.squeeze = squeeze
+    slot.stretch = stretch
     if (isToy(slot.id)) scene.value?.setSlotRect(slot.id, live.x, live.y, slot.hw * 2)
   }
 }
@@ -262,7 +258,7 @@ function onSlotDown(id: WorldId, event: PointerEvent) {
   suppressClick = false
   const target = event.target as Element
   const slot = slots.find((s) => s.id === id)
-  if (drag || !slot || event.button !== 0 || target.closest('.slot--music .name--button, a, .sp-btn')) return
+  if (drag || !slot || event.button !== 0 || target.closest('a, .sp-btn')) return
   drag = { id, pointerId: event.pointerId, target, px: event.clientX, py: event.clientY, x: slot.lx, y: slot.ly, moved: false, dx: 0, dy: 0, dirty: false }
   window.addEventListener('pointermove', onDragMove, { passive: true })
   window.addEventListener('pointerup', onDragEnd)
@@ -292,9 +288,11 @@ function flushDrag() {
   drag.dirty = false
   const slot = slots.find((s) => s.id === drag!.id)
   if (!slot) return
-  Object.assign(slot, contain(slot, drag.x + drag.dx, drag.y + drag.dy))
+  const want = { x: drag.x + drag.dx, y: drag.y + drag.dy }
+  slot.press = pressure(slot, want.x, want.y)
+  const bent = resist(slot, want.x, want.y)
+  Object.assign(slot, contain(slot, bent.x, bent.y))
   place(lastTime, 0)
-  if (selected.value === slot.id) placeCard()
   if (state.isReducedMotion) { shape(0); draw(0, 0) }
 }
 
@@ -352,9 +350,12 @@ const rings = [1.22, 1.55, 1.95].map((scale) => ({ scale, line: line(RING_POINTS
 const sparks: { x: number; y: number; vx: number; vy: number; life: number; color: string }[] = []
 
 /** (bx, by) CSS centre, (x, y) orbit anchor, (lx, ly) live centre after float and clamping */
-interface Slot { id: WorldId; el: HTMLElement; bx: number; by: number; x: number; y: number; lx: number; ly: number; hw: number; hh: number; phase: number }
+interface Pressure { squeeze: number; stretch: number }
+interface Slot { id: WorldId; el: HTMLElement; bx: number; by: number; x: number; y: number; lx: number; ly: number; hw: number; hh: number; phase: number; press: Pressure; squeeze: number; stretch: number }
 let slots: Slot[] = []
 let lastTime = 0
+/** a slot's squeeze/stretch is non-zero or still changing; keeps the static field redrawing under reduced motion */
+let tensionLive = false
 let ctx: CanvasRenderingContext2D | null = null
 let width = 0
 let height = 0
@@ -386,7 +387,7 @@ function measure() {
     // offsets ignore translate/transform: the music slot is centred by transform, the rest by margin
     const bx = slot.offsetLeft + (id === 'music' ? 0 : hw)
     const by = slot.offsetTop + (id === 'music' ? 0 : hh)
-    return { id, el: slot, bx, by, x: bx, y: by, lx: bx, ly: by, hw, hh, phase: SPOTS[id][4] }
+    return { id, el: slot, bx, by, x: bx, y: by, lx: bx, ly: by, hw, hh, phase: SPOTS[id][4], press: { squeeze: 0, stretch: 0 }, squeeze: 0, stretch: 0 }
   })
   // user placements survive resizes, but not a switch between the wide and narrow layouts
   const isNarrow = window.matchMedia('(max-width: 640px)').matches
@@ -397,7 +398,6 @@ function measure() {
   }
   scene.value?.resize(width, height)
   place(lastTime, 0)
-  placeCard()
   draw(0, 0)
 }
 
@@ -414,20 +414,27 @@ function shape(time: number) {
     const len = Math.hypot(ex - sx, ey - sy) || 1
     const px = -(ey - sy) / len
     const py = (ex - sx) / len
+    const { squeeze, stretch } = slot
+    // inner repulsion: strands buckle out, ripple faster and shimmer; outer attraction: they pull straight and tremble finely
+    const freq = 9 * (1 + squeeze * 1.1 + stretch * 1.6)
+    const amp = (5 + squeeze * 8) * (1 - stretch * 0.88)
+    const bow = (1 + squeeze * 1.4) * (1 - stretch * 0.92)
+    const rate = 1.6 + squeeze * 4 + stretch * 2
     beam.strands.forEach((strand, k) => {
       for (let i = 0; i < strand.n; i++) {
         const t = i / (strand.n - 1)
         const env = Math.sin(Math.PI * t)
-        const wave = still ? 0 : Math.sin(t * 9 - time * 1.6 + slot.phase + k * 2) * 5
-        const off = env * (STRANDS[k].bow + wave)
+        const wave = still ? 0 : Math.sin(t * freq - time * rate + slot.phase + k * 2) * amp + Math.sin(time * 44 + i * 1.7 + k) * (squeeze * 1.6 + stretch * 0.9)
+        const off = env * (STRANDS[k].bow * bow + wave)
         strand.rx[i] = sx + (ex - sx) * t + px * off
         strand.ry[i] = sy + (ey - sy) * t + py * off
       }
     })
   }
+  const squeezed = slots.reduce((m, s) => Math.max(m, s.squeeze), 0)
   for (const ring of rings) {
     const l = ring.line
-    const pulse = still ? 0 : Math.sin(time * 1.4 - ring.scale * 4) * 4
+    const pulse = (still ? 0 : Math.sin(time * 1.4 - ring.scale * 4) * (4 + squeezed * 6)) - squeezed * centre.r * 0.05 * ring.scale
     for (let i = 0; i < l.n; i++) {
       const a = (i / l.n) * Math.PI * 2
       l.rx[i] = centre.x + Math.cos(a) * (centre.r * ring.scale + pulse)
@@ -437,14 +444,15 @@ function shape(time: number) {
 }
 
 /** damped springs + neighbour coupling (the ripple) + radial cursor repulsion */
-function simulate(l: Line, dt: number, cursor: { x: number; y: number } | null) {
+function simulate(l: Line, dt: number, cursor: { x: number; y: number } | null, tension = 0) {
   const damp = Math.pow(0.9, dt)
   for (let i = 0; i < l.n; i++) {
     if (!l.closed && (i === 0 || i === l.n - 1)) continue
     const a = (i - 1 + l.n) % l.n
     const b = (i + 1) % l.n
-    let ax = -0.035 * l.dx[i] + 0.22 * (l.dx[a] + l.dx[b] - 2 * l.dx[i])
-    let ay = -0.035 * l.dy[i] + 0.22 * (l.dy[a] + l.dy[b] - 2 * l.dy[i])
+    const k = 0.035 + tension * 0.07
+    let ax = -k * l.dx[i] + 0.22 * (l.dx[a] + l.dx[b] - 2 * l.dx[i])
+    let ay = -k * l.dy[i] + 0.22 * (l.dy[a] + l.dy[b] - 2 * l.dy[i])
     if (cursor) {
       const x = l.rx[i] + l.dx[i] - cursor.x
       const y = l.ry[i] + l.dy[i] - cursor.y
@@ -490,6 +498,12 @@ function trace(l: Line, move = true, reverse = false) {
   if (l.closed) ctx.closePath()
 }
 
+const blend = (from: string, to: string, t: number) => {
+  const a = from.split(',').map(Number)
+  const b = to.split(',').map(Number)
+  return a.map((v, i) => Math.round(v + (b[i] - v) * t)).join(', ')
+}
+
 function draw(time: number, dt: number) {
   const c = ctx
   if (!c) return
@@ -502,20 +516,28 @@ function draw(time: number, dt: number) {
     c.stroke()
   })
   beams.forEach((beam, b) => {
-    const hot = beam.id === hovered.value || beam.id === selected.value
     const [first, , last] = beam.strands
     c.beginPath()
     trace(first)
     trace(last, false, true)
-    c.fillStyle = `rgba(${b % 2 ? VERMILION : GOLD}, ${hot ? 0.12 : 0.04})`
+    const hot = beam.id === hovered.value
+    const slot = slots.find((s) => s.id === beam.id)
+    const squeeze = slot?.squeeze ?? 0
+    const stretch = slot?.stretch ?? 0
+    c.fillStyle = `rgba(${blend(b % 2 ? VERMILION : GOLD, stretch > 0 ? VERMILION : PAPER, Math.max(stretch, squeeze * 0.5))}, ${(hot ? 0.12 : 0.04) + squeeze * 0.08 + stretch * 0.12})`
     c.fill()
     beam.strands.forEach((strand, k) => {
       const s = STRANDS[k]
+      // repelled strands flare cold and shimmer; stretched ones run taut in warm gold to vermilion with a glow
+      const shimmer = time ? Math.sin(time * 22 + k * 2 + b) * squeeze * 0.22 : 0
+      const rgb = blend(blend(s.color, PAPER, squeeze * 0.6), k === 1 ? GOLD : VERMILION, stretch * 0.9)
       c.beginPath()
       trace(strand)
-      c.strokeStyle = `rgba(${s.color}, ${hot ? Math.min(1, s.alpha + 0.35) : s.alpha})`
-      c.lineWidth = hot ? s.width + 0.6 : s.width
+      c.strokeStyle = `rgba(${rgb}, ${clamp01((hot ? Math.min(1, s.alpha + 0.35) : s.alpha) + shimmer + stretch * 0.4)})`
+      c.lineWidth = (hot ? s.width + 0.6 : s.width) + squeeze * 0.7 + stretch * 0.9
+      if (stretch > 0.05) { c.shadowColor = `rgba(${VERMILION}, ${(stretch * 0.9).toFixed(3)})`; c.shadowBlur = 5 + stretch * 12 }
       c.stroke()
+      c.shadowBlur = 0
     })
     if (state.isReducedMotion || !dt) return
     // travelling signal pulses, centre outwards
@@ -554,7 +576,12 @@ function frame(time: number, deltaMs: number) {
   lastTime = time
   place(time, Math.min(deltaMs, 100) / 1000)
   scene.value?.render(time, deltaMs / 1000, state.isReducedMotion)
-  if (!el || !ctx || state.isReducedMotion) return
+  if (state.isReducedMotion) {
+    // static field: redraw only while a magnet is bending it
+    if (tensionLive && ctx) { shape(0); draw(0, 0) }
+    return
+  }
+  if (!el || !ctx) return
   const dt = Math.min(deltaMs, 32) / 16.67
   let cursor: { x: number; y: number } | null = null
   if (state.pointer.active) {
@@ -568,8 +595,10 @@ function frame(time: number, deltaMs: number) {
   shape(time)
   for (const ring of rings) simulate(ring.line, dt, cursor)
   for (const beam of beams) {
+    const slot = slots.find((s) => s.id === beam.id)
+    const tension = slot ? Math.max(slot.squeeze, slot.stretch) : 0
     for (const strand of beam.strands) {
-      simulate(strand, dt, cursor)
+      simulate(strand, dt, cursor, tension)
       if (cursor) spark(strand, cursor, speed)
     }
   }
@@ -592,7 +621,7 @@ function refresh() {
 }
 
 watch(() => state.isReducedMotion, settle)
-watch([hovered, selected], () => { if (state.isReducedMotion) draw(0, 0) })
+watch(hovered, () => { if (state.isReducedMotion) draw(0, 0) })
 
 let sceneObserver: IntersectionObserver | null = null
 
@@ -666,7 +695,6 @@ onMounted(() => {
   const player = stage.value?.querySelector('.slot--music')
   if (player) resizer.observe(player)
   unregister = registerTickerCallback(frame)
-  document.addEventListener('pointerdown', onOutside)
 })
 
 onUnmounted(() => {
@@ -674,12 +702,9 @@ onUnmounted(() => {
   unregister?.()
   window.clearTimeout(releaseTimer)
   resizer?.disconnect()
-  document.removeEventListener('pointerdown', onOutside)
   window.clearTimeout(boomTimer)
   stopDragListeners()
   sceneObserver?.disconnect()
-  if (selected.value) scrollLock(false)
-  window.removeEventListener('keydown', onDialogKey)
   webglCanvas.value?.removeEventListener('webglcontextlost', onContextLost)
   scene.value?.dispose()
   scene.value = null
@@ -698,8 +723,10 @@ onUnmounted(() => {
 
       <figure ref="medallion" class="medallion" @pointermove="tilt" @pointerleave="untilt">
         <span class="pulse" aria-hidden="true" /><span class="pulse pulse--late" aria-hidden="true" />
+        <span class="paper" aria-hidden="true"><span class="sheet" /></span>
+        <p class="masthead" aria-hidden="true"><span>Est. 2007</span></p>
         <div class="frame">
-          <img src="/portraits/childhood-cutout.png" alt="Childhood photo of Aaliyan wearing a white 2012 Spain soccer t-shirt" width="430" height="707" loading="lazy" decoding="async">
+          <img src="/portraits/childhood-cutout.png" alt="Childhood photo of Aaliyan wearing a white 2007 Spain soccer t-shirt" width="430" height="707" loading="lazy" decoding="async">
         </div>
         <figcaption>Where it started</figcaption>
       </figure>
@@ -713,7 +740,7 @@ onUnmounted(() => {
           <template v-if="isToy(w.id)">
             <button
               type="button" class="chip toy" :aria-label="`${w.name}: ${TOYS[w.id]}`" :data-world="w.id"
-              :aria-haspopup="w.id === GAME_ID ? undefined : 'dialog'" :aria-expanded="w.id === GAME_ID ? undefined : selected === w.id"
+             
               @click="poke(w.id)"
               @pointerdown="hold(w.id, true)" @pointerup="hold(w.id, false)" @pointercancel="leaveToy(w.id)"
               @pointerenter="hoverToy(w.id, $event)" @pointermove="hoverToy(w.id, $event)" @pointerleave="leaveToy(w.id)"
@@ -728,34 +755,10 @@ onUnmounted(() => {
             <div class="player" @pointerenter="hovered = w.id" @pointerleave="hovered = null" @focusin="hovered = w.id" @focusout="hovered = null">
               <SpotifyWorldCard />
             </div>
-            <button
-              type="button" class="name name--button" :data-world="w.id" aria-haspopup="dialog"
-              :aria-expanded="selected === w.id" :aria-label="`About ${w.name}`" @click="pick(w.id)"
-              @pointerenter="hovered = w.id" @pointerleave="hovered = null" @focus="hovered = w.id" @blur="hovered = null"
-            >{{ w.name }}</button>
+            <span class="name name--label">{{ w.name }}</span>
           </template>
         </li>
       </ul>
-
-      <Transition name="card">
-        <div
-          v-if="world" :key="world.id" ref="card" class="card" :style="cardPos"
-          role="dialog" aria-modal="true" tabindex="-1" aria-labelledby="world-card-title"
-        >
-          <div class="card-head">
-            <h3 id="world-card-title" class="m-0 font-display text-3xl">{{ world.name }}</h3>
-            <button type="button" class="cx-btn close" aria-label="Close" @click="closeCard()">x</button>
-          </div>
-          <p class="m-0 text-lg text-gold">{{ world.line }}</p>
-          <p class="m-0 text-muted">{{ world.detail }}</p>
-          <div v-if="world.id === 'music'" class="deck-row">
-            <button type="button" class="cx-btn interactive-chip deck" :aria-pressed="state.audio.playing" @click="state.audio.togglePlay()">
-              {{ state.audio.playing ? 'Pause Lo-Fi Deck' : 'Play Lo-Fi Deck' }}
-            </button>
-            <span class="bars" :class="{ 'is-playing': state.audio.playing }" aria-hidden="true"><i v-for="n in 7" :key="n" :style="{ '--n': n }" /></span>
-          </div>
-        </div>
-      </Transition>
     </div>
 
     <VoxelEasterEgg v-model:open="gameOpen" :line="game.line" :detail="game.detail" />
@@ -769,41 +772,75 @@ onUnmounted(() => {
 .field, .worlds-3d { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
 
 .medallion {
+  --ink: #231f1a; --news-hi: #e8dec8; --news-lo: #d2c19e;
+  --grain: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .3 0 0 0 0 .21 0 0 0 0 .1 0 0 0 .6 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+  --fibre: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='220' height='220'%3E%3Cfilter id='f'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.012 .5' numOctaves='3' seed='7' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .35 0 0 0 0 .24 0 0 0 0 .1 0 0 0 .42 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23f)'/%3E%3C/svg%3E");
+  --halftone: radial-gradient(circle at 50% 50%, rgb(35 31 26 / 0.34) 0 0.85px, transparent 1.35px);
   position: absolute; left: 50%; top: 50%; width: clamp(8.75rem, 18vw, 13.5rem); aspect-ratio: 2 / 3; margin: 0; translate: -50% -50%;
-  display: flex; flex-direction: column; padding: 0.5rem; border-radius: 0.35rem; background: #f6efe2;
-  box-shadow: inset 0 0 0 1px rgb(36 27 18 / 0.18), inset 0 0 24px rgb(120 82 36 / 0.18), 0 2px 3px rgb(0 0 0 / 0.35), 0 10px 18px rgb(0 0 0 / 0.35), 0 28px 48px rgb(0 0 0 / 0.5);
+  display: flex; flex-direction: column; padding: 0.7rem 0.65rem 0.6rem; color: var(--ink);
   transform: rotateX(var(--rx, 0deg)) rotateY(var(--ry, 0deg)) rotateZ(-1.5deg); transform-style: preserve-3d;
   transition: transform 240ms var(--ease-out-quint);
 }
-.frame {
-  position: relative; flex: 1; min-height: 0; overflow: hidden; border: 3px double #3a2a18;
-  background: radial-gradient(ellipse at 50% 38%, #fbf6ea 0%, #f1e6d0 62%, #dfcba6 100%);
+/* the clipping: shadow lives on the unclipped wrapper, the torn outline on the sheet inside it */
+.paper { position: absolute; inset: 0; pointer-events: none; filter: drop-shadow(0 2px 2px rgb(0 0 0 / 0.4)) drop-shadow(0 12px 14px rgb(0 0 0 / 0.38)) drop-shadow(0 26px 34px rgb(0 0 0 / 0.42)); }
+.sheet {
+  position: absolute; inset: 0; display: block;
+  background:
+    radial-gradient(ellipse at 12% 8%, rgb(120 80 30 / 0.22), transparent 38%),
+    radial-gradient(ellipse at 92% 94%, rgb(110 72 26 / 0.28), transparent 42%),
+    radial-gradient(circle at 78% 22%, rgb(150 104 44 / 0.14) 0 6%, transparent 7%),
+    var(--halftone) 0 0 / 4px 4px,
+    var(--halftone) 2px 2px / 4px 4px,
+    var(--grain),
+    var(--fibre),
+    linear-gradient(162deg, var(--news-hi) 0%, #ddd0b3 52%, var(--news-lo) 100%);
+  background-blend-mode: normal, normal, normal, soft-light, soft-light, multiply, multiply, normal;
+  box-shadow: inset 0 0 0 1px rgb(35 31 26 / 0.22), inset 0 0 16px rgb(96 62 22 / 0.5), inset 0 0 3px rgb(60 38 14 / 0.6);
+  clip-path: polygon(0% 3px, 5% 0, 9% 2px, 15% 0, 21% 3px, 26% 1px, 33% 0, 38% 3px, 46% 1px, 53% 0, 58% 2px, 66% 0, 72% 3px, 79% 1px, 86% 0, 92% 3px, 97% 1px, 100% 4px, calc(100% - 2px) 11%, 100% 17%, calc(100% - 3px) 25%, calc(100% - 1px) 34%, 100% 43%, calc(100% - 2px) 52%, 100% 61%, calc(100% - 3px) 70%, calc(100% - 1px) 80%, 100% 88%, calc(100% - 2px) 94%, 100% calc(100% - 3px), 94% calc(100% - 1px), 88% 100%, 81% calc(100% - 3px), 74% calc(100% - 1px), 67% 100%, 60% calc(100% - 2px), 52% calc(100% - 4px), 45% calc(100% - 1px), 37% 100%, 30% calc(100% - 3px), 22% calc(100% - 1px), 14% 100%, 8% calc(100% - 2px), 0% calc(100% - 1px), 3px 91%, 0% 83%, 2px 74%, 0% 64%, 3px 55%, 1px 46%, 0% 36%, 2px 27%, 0% 17%, 3px 9%);
 }
-.frame img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; object-position: bottom center; filter: sepia(0.18) contrast(1.05) saturate(0.92) drop-shadow(0 3px 6px rgb(58 42 24 / 0.38)); }
+/* faint centre fold: a dark valley with a pale lip */
+.medallion::after {
+  content: ''; position: absolute; inset: 0; z-index: 2; pointer-events: none; mix-blend-mode: multiply;
+  background:
+    linear-gradient(180deg, transparent 49.2%, rgb(35 31 26 / 0.22) 49.8%, rgb(255 250 235 / 0.55) 50.3%, transparent 51%),
+    linear-gradient(90deg, transparent 49.6%, rgb(35 31 26 / 0.1) 50%, transparent 50.5%);
+}
+.masthead {
+  position: relative; z-index: 1; display: flex; align-items: center; gap: 0.35rem; margin: 0 0 0.35rem; padding: 0.12rem 0;
+  border-block: 1px solid var(--ink); box-shadow: 0 2px 0 -1px rgb(35 31 26 / 0.7); color: var(--ink);
+  font-family: var(--ds-font-mono); font-size: 0.5625rem; letter-spacing: 0.22em; text-transform: uppercase; line-height: 1;
+}
+.masthead::before, .masthead::after { content: ''; flex: 1; height: 1px; background: var(--ink); opacity: 0.7; }
+.masthead span { text-indent: 0.22em; font-variant-numeric: tabular-nums; }
+.frame {
+  position: relative; z-index: 1; flex: 1; min-height: 0; overflow: hidden; border: 3px double var(--ink);
+  background: radial-gradient(ellipse at 50% 38%, #eee3cb 0%, #e0d2b2 62%, #cfbd96 100%);
+}
+.frame::before { content: ''; position: absolute; inset: 0; z-index: 1; pointer-events: none; background: var(--halftone) 0 0 / 3px 3px, var(--grain); mix-blend-mode: multiply; opacity: 0.5; }
+.frame img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; object-position: bottom center; mix-blend-mode: multiply; filter: grayscale(0.55) sepia(0.6) contrast(1.12) brightness(0.96) drop-shadow(0 2px 3px rgb(35 31 26 / 0.35)); }
 /* hover vocabulary: hairline draws, rim light, sheen, press */
 .intro { position: relative; }
 .intro::after { content: ''; width: min(12rem, 40%); height: 1px; margin-inline: auto; background: linear-gradient(90deg, transparent, var(--ds-accent), var(--ds-particle-gold), transparent); scale: 0 1; opacity: 0.8; }
 .intro:hover::after, .intro:focus-within::after { scale: 1 1; }
-.medallion { transition: transform 240ms var(--ease-out-quint), scale 220ms var(--ease-out-quint), box-shadow 240ms var(--ease-out-quint); }
-.medallion:hover {
-  box-shadow: inset 0 0 0 1px rgb(36 27 18 / 0.18), inset 0 0 24px rgb(120 82 36 / 0.18), 0 0 0 1px color-mix(in srgb, var(--ds-particle-gold) 70%, transparent), 0 10px 18px rgb(0 0 0 / 0.35), 0 28px 56px rgb(255 106 69 / 0.22);
-}
+.medallion { transition: transform 240ms var(--ease-out-quint), scale 220ms var(--ease-out-quint); }
+.paper { transition: filter 240ms var(--ease-out-quint); }
+.medallion:hover .paper { filter: drop-shadow(0 0 1px color-mix(in srgb, var(--ds-particle-gold) 80%, transparent)) drop-shadow(0 12px 14px rgb(0 0 0 / 0.38)) drop-shadow(0 26px 40px rgb(255 106 69 / 0.26)); }
 .medallion:active { scale: 0.97; }
 .frame { transition: border-color 200ms var(--ease-out-quint); }
-.frame::after { content: ''; position: absolute; inset: 0; pointer-events: none; opacity: 0; translate: -100% 0; background: linear-gradient(105deg, transparent 38%, rgb(255 255 255 / 0.28) 50%, transparent 62%); }
+.frame::after { content: ''; position: absolute; inset: 0; z-index: 2; pointer-events: none; opacity: 0; translate: -100% 0; background: linear-gradient(105deg, transparent 38%, rgb(255 246 220 / 0.32) 50%, transparent 62%); }
 .medallion:hover .frame { border-color: #7a4a1c; }
 .medallion:hover .frame::after { opacity: 1; translate: 100% 0; }
-figcaption { position: relative; transition: color 180ms var(--ease-out-quint); }
+figcaption { position: relative; z-index: 1; transition: color 180ms var(--ease-out-quint); }
 figcaption::before { content: ''; position: absolute; left: 0; right: 0; top: -1px; height: 1px; background: var(--ds-accent); scale: 0 1; transform-origin: left; }
 .medallion:hover figcaption { color: #8a2f14; }
 .medallion:hover figcaption::before { scale: 1 1; }
 .pulse { position: absolute; inset: -0.75rem; border-radius: 0.35rem; border: 1px solid var(--ds-particle-gold); opacity: 0.25; animation: pulse 3.6s var(--ease-out-quint) infinite; pointer-events: none; }
 .pulse--late { border-color: var(--ds-accent); animation-delay: 1.8s; }
 figcaption {
-  display: grid; justify-items: center; gap: 0.1rem; padding: 0.4rem 0.1rem 0; border-top: 1px solid rgb(36 27 18 / 0.55); margin-top: 0.4rem;
-  color: #241b12; font-family: var(--ds-font-display); font-size: clamp(0.85rem, 1.4vw, 1.1rem); line-height: 1.1; text-align: center; text-wrap: balance;
+  display: grid; justify-items: center; gap: 0.1rem; padding: 0.4rem 0.1rem 0; border-top: 2px solid var(--ink); margin-top: 0.4rem;
+  color: var(--ink); font-family: var(--ds-font-display); font-size: clamp(0.85rem, 1.4vw, 1.1rem); line-height: 1.1; text-align: center; text-wrap: balance;
 }
-figcaption::after { content: '2012' / ''; font-family: var(--ds-font-mono); font-size: 0.625rem; letter-spacing: 0.3em; text-indent: 0.3em; font-variant-numeric: tabular-nums; }
+figcaption::after { content: '2007' / ''; font-family: var(--ds-font-mono); font-size: 0.625rem; letter-spacing: 0.3em; text-indent: 0.3em; font-variant-numeric: tabular-nums; }
 
 .stickers { margin: 0; padding: 0; list-style: none; }
 .slot { --size: clamp(5.75rem, 14vw, 11rem); position: absolute; left: var(--x); top: var(--y); width: var(--size); height: var(--size); margin: calc(var(--size) / -2) 0 0 calc(var(--size) / -2); touch-action: none; user-select: none; cursor: grab; }
@@ -828,14 +865,11 @@ figcaption::after { content: '2012' / ''; font-family: var(--ds-font-mono); font
 /* soft radial sheen that seats each model on the obsidian */
 .toy::before { content: ''; position: absolute; inset: -18%; border-radius: 50%; pointer-events: none; background: radial-gradient(circle at 42% 38%, rgb(229 192 123 / 0.13), rgb(255 106 69 / 0.06) 42%, transparent 68%); }
 .name { transition: border-color 180ms var(--ease-out-quint), color 180ms var(--ease-out-quint), box-shadow 180ms var(--ease-out-quint), background-color 180ms; }
+.name--label { border: 1px solid var(--ds-border); color: var(--ds-text); line-height: 1.5rem; }
 .name--toy { pointer-events: auto; border: 1px solid var(--ds-border); line-height: 1.5rem; }
-.toy:is(:hover, :focus-visible) .name--toy, .toy[aria-expanded='true'] .name--toy { border-color: var(--ds-accent); color: var(--ds-particle-gold); box-shadow: 0 0 0 1px color-mix(in srgb, var(--ds-accent) 40%, transparent), 0 6px 14px rgb(0 0 0 / 0.4); }
-.name--button { pointer-events: auto; min-height: 1.75rem; border: 1px solid var(--ds-border); color: var(--ds-text); cursor: pointer; }
-.name--button:is(:hover, :focus-visible), .name--button[aria-expanded='true'] { border-color: var(--ds-accent); color: var(--ds-particle-gold); background: var(--ds-surface-interactive); box-shadow: 0 0 0 1px color-mix(in srgb, var(--ds-accent) 40%, transparent), 0 6px 14px rgb(0 0 0 / 0.4); }
-.name--button:active { scale: 0.97; }
+.toy:is(:hover, :focus-visible) .name--toy { border-color: var(--ds-accent); color: var(--ds-particle-gold); box-shadow: 0 0 0 1px color-mix(in srgb, var(--ds-accent) 40%, transparent), 0 6px 14px rgb(0 0 0 / 0.4); }
 .player { transition: scale 200ms var(--ease-out-quint), filter 200ms var(--ease-out-quint); }
 .player:hover :deep(.sp-card), .player:focus-within :deep(.sp-card) { border-color: color-mix(in srgb, var(--ds-accent) 65%, var(--ds-border)); box-shadow: 0 0 0 1px color-mix(in srgb, var(--ds-particle-gold) 35%, transparent), 0 14px 28px rgb(0 0 0 / 0.45); }
-.name--button:focus-visible { outline: 2px solid var(--ds-focus); outline-offset: 2px; }
 /* the player is wider than a sticker: its own box, kept inside the left edge */
 .slot--music {
   width: clamp(14.5rem, 22vw, 17.5rem); height: auto; margin: 0; transform: translate(-50%, -50%);
@@ -847,35 +881,8 @@ figcaption::after { content: '2012' / ''; font-family: var(--ds-font-mono); font
 .player :deep(.sp-card) { gap: 0.75rem; padding: 0.875rem; }
 .player :deep(.sp-art) { width: 4rem; height: 4rem; }
 
-.card {
-  position: absolute; z-index: 3; display: grid; gap: 0.6rem; padding: 1.1rem 1.25rem 1.25rem;
-  border: 1px solid var(--ds-border); border-top: 3px solid var(--ds-accent); border-radius: 0.5rem;
-  background: var(--ds-surface-elevated); box-shadow: 0 24px 48px rgb(0 0 0 / 0.6);
-}
-.card-head { display: flex; align-items: center; justify-content: space-between; gap: 1rem; }
-.close { min-width: 2.75rem; padding: 0; }
-.card { transition: border-color 200ms var(--ease-out-quint), box-shadow 200ms var(--ease-out-quint); }
-.card:hover { border-color: color-mix(in srgb, var(--ds-accent) 50%, var(--ds-border)); box-shadow: inset 2px 0 0 var(--ds-accent), 0 24px 48px rgb(0 0 0 / 0.6); }
-.card-head h3 { transition: color 180ms var(--ease-out-quint); }
-.card:hover .card-head h3 { color: var(--ds-accent); }
-.card :is(p) { transition: color 180ms var(--ease-out-quint); }
-.card p.text-muted:hover { color: var(--ds-text); }
-.card p.text-gold:hover { color: var(--ds-accent); }
-.bars { transition: filter 180ms var(--ease-out-quint); }
-.bars:hover { filter: brightness(1.3); }
-.bars i { transition: background-color 180ms var(--ease-out-quint); }
-.bars:hover i { background: var(--ds-accent); }
-.deck:is(:hover, :focus-visible) { border-color: var(--ds-particle-gold); }
-.deck-row { display: flex; flex-wrap: wrap; align-items: center; gap: 1rem; }
-.deck { border-color: var(--ds-accent); }
-.bars { display: flex; align-items: flex-end; gap: 3px; height: 1.75rem; }
-.bars i { width: 4px; height: 100%; background: var(--ds-particle-gold); transform: scaleY(0.2); transform-origin: bottom; }
-.bars.is-playing i { animation: bar calc(420ms + var(--n) * 70ms) ease-in-out infinite alternate; }
-.card-enter-active, .card-leave-active { transition: opacity 180ms var(--ease-out-quint), scale 180ms var(--ease-out-quint); }
-.card-enter-from, .card-leave-to { opacity: 0; scale: 0.96; }
 
 @keyframes pulse { from { scale: 0.98; opacity: 0.55; } to { scale: 1.3; opacity: 0; } }
-@keyframes bar { to { transform: scaleY(1); } }
 
 @media (max-width: 640px) {
   .worlds { min-height: 100dvh; padding-bottom: 6rem; }
@@ -888,10 +895,9 @@ figcaption::after { content: '2012' / ''; font-family: var(--ds-font-mono); font
   .stage { min-height: 36rem; }
 }
 @media (prefers-reduced-motion: reduce) {
-  .pulse, .bars.is-playing i { animation: none; }
-  .bars.is-playing i { transform: scaleY(0.7); }
-  .die, .medallion { transition: none; }
-  .chip:active, .name--button:active, .medallion:active { scale: 1; }
+  .pulse { animation: none; }
+  .die, .medallion, .paper { transition: none; }
+  .chip:active, .medallion:active { scale: 1; }
   .toy:is(:hover, :focus-visible)::before, .medallion:hover .frame::after { scale: 1; translate: 0 0; }
   .medallion:hover .frame::after { opacity: 0; }
   .intro::after, figcaption::before { transition: none; }
@@ -900,6 +906,5 @@ figcaption::after { content: '2012' / ''; font-family: var(--ds-font-mono); font
   .intro::after, figcaption::before { transition: scale 380ms var(--ease-out-expo); }
   .frame::after { transition: translate 800ms var(--ease-out-expo), opacity 200ms; }
   .player:active { scale: 0.99; }
-  .close:active, .deck:active { scale: 0.97; }
 }
 </style>

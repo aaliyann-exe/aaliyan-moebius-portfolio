@@ -122,6 +122,87 @@ withDefaults(defineProps<{
           <path class="fx boost" d="M7 20v3M12 19v5M17 20v3" />
           <g class="c1"><path class="a" d="M12 4 21 19H3Z" /></g>
         </template>
+
+        <template v-else-if="name === 'cpp'">
+          <g class="c1"><path class="a" d="M7 3h10l5 9-5 9H7l-5-9Z" /></g>
+          <g class="c2"><path class="b" d="M8 12h4M10 10v4M14 12h4M16 10v4" /></g>
+        </template>
+
+        <template v-else-if="name === 'sql'">
+          <g class="c1"><ellipse class="a" cx="12" cy="6" rx="8" ry="3" /></g>
+          <g class="c2"><path class="b" d="M4 6v12c0 1.700 3.600 3 8 3s8-1.300 8-3V6M4 12c0 1.700 3.600 3 8 3s8-1.300 8-3" /></g>
+        </template>
+
+        <template v-else-if="name === 'php'">
+          <g class="c1"><ellipse class="a" cx="12" cy="12" rx="10" ry="6.500" /></g>
+          <g class="c2"><path class="b" d="M6 9v6M6 9h1.500a1.500 1.500 0 0 1 0 3H6M13 9v6M13 9h1.500a1.500 1.500 0 0 1 0 3H13" /></g>
+        </template>
+
+        <template v-else-if="name === 'nextjs'">
+          <circle class="d" cx="12" cy="12" r="10" />
+          <g class="c1"><path class="a" pathLength="100" d="M9 16V8l6.500 9" /></g>
+          <g class="c2"><path class="b" d="M15.500 8v4" /></g>
+        </template>
+
+        <template v-else-if="name === 'nodejs'">
+          <g class="c1"><path class="a" d="M12 2l8.500 5v10L12 22l-8.500-5V7Z" /></g>
+          <g class="c2"><circle class="b" cx="12" cy="12" r="2.500" /></g>
+        </template>
+
+        <template v-else-if="name === 'rest'">
+          <g class="c1"><path class="a" d="M3 8h16m-4-4 4 4-4 4" /></g>
+          <g class="c2"><path class="b" d="M21 16H5m4-4-4 4 4 4" /></g>
+        </template>
+
+        <template v-else-if="name === 'git'">
+          <path class="d" pathLength="100" d="M6 7v10M18 11c0 3-3 4-6 4s-6 0-6 2" />
+          <g class="c1"><g class="a"><circle cx="6" cy="5" r="2" /><circle cx="6" cy="19" r="2" /><circle cx="18" cy="9" r="2" /></g></g>
+        </template>
+
+        <template v-else-if="name === 'glsl'">
+          <g class="c1"><rect class="b" x="3" y="4" width="18" height="16" rx="2" /></g>
+          <g class="c2"><path class="a" pathLength="100" d="M5 14c2-6 4-6 7 0s5 6 7 0" /></g>
+        </template>
+
+        <template v-else-if="name === 'figma'">
+          <g class="c1"><g class="a"><path d="M8 3h4v6H8a3 3 0 0 1 0-6ZM12 3h4a3 3 0 0 1 0 6h-4Z" /></g></g>
+          <g class="c2"><g class="b"><path d="M8 9h4v6H8a3 3 0 0 1 0-6Z" /><circle cx="15" cy="12" r="3" /></g></g>
+          <g class="c3"><path class="d" d="M8 15h4v3a3 3 0 1 1-4-2.800Z" /></g>
+        </template>
+
+        <template v-else-if="name === 'devtools'">
+          <g class="c1"><rect class="b" x="3" y="4" width="18" height="16" rx="2" /></g>
+          <path class="d" d="M3 9h18" />
+          <g class="c2"><path class="a" d="M10 12l7 3-3 1-1 3Z" /></g>
+        </template>
+
+        <template v-else-if="name === 'seo'">
+          <path class="d" d="M3.500 16a9 9 0 1 1 17 0" />
+          <g class="c1"><path class="a" d="M12 12l5-5" /></g>
+          <g class="c2"><circle class="b" cx="12" cy="12" r="1.500" /></g>
+          <path class="fx" d="M7 20h10" />
+        </template>
+
+        <template v-else-if="name === 'docker'">
+          <g class="c1"><g class="a"><rect x="5" y="8" width="3.500" height="3.500" /><rect x="9.500" y="8" width="3.500" height="3.500" /><rect x="14" y="8" width="3.500" height="3.500" /><rect x="9.500" y="4" width="3.500" height="3.500" /></g></g>
+          <g class="c2"><path class="b" d="M2 12.500h19c0 5-4 8-9 8s-10-3-10-8Z" /></g>
+        </template>
+
+        <template v-else-if="name === 'linux'">
+          <g class="c1"><rect class="d" x="2" y="4" width="20" height="16" rx="2" /></g>
+          <g class="c2"><path class="a" d="M6 9l3 3-3 3" /></g>
+          <path class="b" d="M12 15h5" />
+        </template>
+
+        <template v-else-if="name === 'github'">
+          <circle class="d" pathLength="100" cx="12" cy="12" r="10" />
+          <g class="c1"><path class="a" d="M10 8l6 4-6 4Z" /></g>
+        </template>
+
+        <template v-else-if="name === 'cloudflare'">
+          <g class="c1"><path class="a" d="M7 18a4.500 4.500 0 0 1-.5-9A6 6 0 0 1 18 10a4 4 0 0 1-.5 8Z" /></g>
+          <g class="c2"><path class="b" d="M9 21h6" /></g>
+        </template>
       </svg>
     </span>
   </span>
@@ -258,6 +339,96 @@ svg g, svg path, svg circle, svg rect { transform-box: view-box; transform-origi
   .ti--vercel.is-live .trail { animation: pulse 0.3s linear infinite alternate; }
   .ti--vercel .go .c1 { animation: launch 800ms var(--ease-out-quint); }
   .ti--vercel .go .boost { animation: dash 800ms linear; }
+
+  /* cpp: hex turns, plus marks pulse */
+  .ti--cpp.is-live .a { animation: spin 3.2s linear infinite; }
+  .ti--cpp.is-live .b { animation: pulse 0.6s ease-in-out infinite alternate; }
+  .ti--cpp .go .c1 { animation: snap 500ms var(--ease-out-expo); }
+  .ti--cpp .go .c2 { animation: slam 500ms var(--ease-out-expo); }
+
+  /* sql: row set bobs, bands blip */
+  .ti--sql.is-live .a { animation: hop 0.9s var(--ease-out-quint) infinite; }
+  .ti--sql.is-live .b { animation: pulse 0.9s ease-in-out infinite alternate; }
+  .ti--sql .go .c1 { animation: squash 500ms var(--ease-out-quint); }
+  .ti--sql .go .c2 { animation: grow 450ms var(--ease-out-expo); }
+
+  /* php: oval tilts, glyphs blink */
+  .ti--php.is-live .a { animation: mask-l 1.8s ease-in-out infinite; }
+  .ti--php.is-live .b { animation: pulse 0.7s ease-in-out infinite alternate; }
+  .ti--php .go .c1 { animation: coin 700ms var(--ease-out-quint); }
+  .ti--php .go .c2 { animation: pop 380ms var(--ease-out-expo); }
+
+  /* nextjs: ring pulses, N draws through */
+  .ti--nextjs.is-live .d { animation: pulse 1s ease-in-out infinite alternate; }
+  .ti--nextjs.is-live .a { stroke-dasharray: 70 30; animation: wind 1.2s linear infinite; }
+  .ti--nextjs .go .c1 { animation: gust 600ms var(--ease-out-quint); }
+  .ti--nextjs .go .c2 { animation: pop 380ms var(--ease-out-expo); }
+
+  /* nodejs: hex turns, core beats */
+  .ti--nodejs.is-live .a { animation: spin 3.6s linear infinite; }
+  .ti--nodejs.is-live .b { animation: pulse 0.6s ease-in-out infinite alternate; }
+  .ti--nodejs .go .c1 { animation: tumble 800ms var(--ease-out-expo); }
+  .ti--nodejs .go .c2 { animation: pop 380ms var(--ease-out-expo); }
+
+  /* rest: request out, response back */
+  .ti--rest.is-live .a { animation: ship-r 1s ease-in-out infinite; }
+  .ti--rest.is-live .b { animation: ship-l 1s ease-in-out 0.5s infinite; }
+  .ti--rest .go .c1 { animation: fly 500ms var(--ease-out-expo) both; }
+  .ti--rest .go .c2 { animation: gust 600ms var(--ease-out-quint); }
+
+  /* git: branch traces, commits pulse */
+  .ti--git.is-live .d { stroke-dasharray: 70 30; animation: wind 1.2s linear infinite; }
+  .ti--git.is-live .a { animation: pulse 0.7s ease-in-out infinite alternate; }
+  .ti--git .go .c1 { animation: pop 380ms var(--ease-out-expo); }
+
+  /* glsl: wave runs, frame breathes */
+  .ti--glsl.is-live .a { stroke-dasharray: 70 30; animation: wind 1.2s linear infinite; }
+  .ti--glsl.is-live .b { animation: pulse 1.2s ease-in-out infinite alternate; }
+  .ti--glsl .go .c1 { animation: snap 500ms var(--ease-out-expo); }
+  .ti--glsl .go .c2 { animation: boing 700ms linear; }
+
+  /* figma: shapes stagger into place */
+  .ti--figma.is-live .a { animation: slide 1.8s var(--ease-out-expo) infinite; }
+  .ti--figma.is-live .b { animation: slide 1.8s var(--ease-out-expo) 0.15s infinite; }
+  .ti--figma.is-live .d { animation: slide 1.8s var(--ease-out-expo) 0.3s infinite; }
+  .ti--figma .go .c1 { animation: fly 500ms var(--ease-out-expo) both; }
+  .ti--figma .go .c2 { animation: fly 500ms var(--ease-out-expo) 80ms both; }
+  .ti--figma .go .c3 { animation: fly 500ms var(--ease-out-expo) 160ms both; }
+
+  /* devtools: cursor inspects, header lights */
+  .ti--devtools.is-live .a { animation: probe 1.6s ease-in-out infinite; }
+  .ti--devtools.is-live .d { animation: pulse 0.8s ease-in-out infinite alternate; }
+  .ti--devtools .go .c1 { animation: snap 500ms var(--ease-out-expo); }
+  .ti--devtools .go .c2 { animation: pop 380ms var(--ease-out-expo); }
+
+  /* seo: needle sweeps to green */
+  .ti--seo.is-live .a { animation: needle 1.8s var(--ease-out-expo) infinite; }
+  .ti--seo.is-live .b { animation: pulse 0.9s ease-in-out infinite alternate; }
+  .ti--seo .go .c1 { animation: needle 700ms var(--ease-out-expo); }
+  .ti--seo .go .c2 { animation: pop 380ms var(--ease-out-expo); }
+
+  /* docker: containers hop, hull floats */
+  .ti--docker.is-live .a { animation: hop 0.9s var(--ease-out-quint) infinite; }
+  .ti--docker.is-live .b { animation: hover-lift 1.3s ease-in-out infinite; }
+  .ti--docker .go .c1 { animation: drop 450ms var(--ease-out-expo) both; }
+  .ti--docker .go .c2 { animation: squash 500ms var(--ease-out-quint); }
+
+  /* linux: prompt nudges, cursor blinks */
+  .ti--linux.is-live .a { animation: slide 1s var(--ease-out-expo) infinite; }
+  .ti--linux.is-live .b { animation: pulse 0.45s steps(2) infinite alternate; }
+  .ti--linux .go .c1 { animation: snap 500ms var(--ease-out-expo); }
+  .ti--linux .go .c2 { animation: pop 380ms var(--ease-out-expo); }
+
+  /* github: pipeline ring runs, play nudges */
+  .ti--github.is-live .d { stroke-dasharray: 70 30; animation: wind 1.2s linear infinite; }
+  .ti--github.is-live .a { animation: slide 1.2s var(--ease-out-expo) infinite; }
+  .ti--github .go .c1 { animation: launch 800ms var(--ease-out-quint); }
+
+  /* cloudflare: cloud lifts, shadow line pulses */
+  .ti--cloudflare.is-live .a { animation: hover-lift 1.3s ease-in-out infinite; }
+  .ti--cloudflare.is-live .b { animation: pulse 0.65s ease-in-out infinite alternate; }
+  .ti--cloudflare .go .c1 { animation: squash 500ms var(--ease-out-quint); }
+  .ti--cloudflare .go .c2 { animation: fling 600ms var(--ease-out-expo); }
 }
 
 @keyframes pulse { from { opacity: 0.3; } to { opacity: 1; } }
@@ -309,4 +480,8 @@ svg g, svg path, svg circle, svg rect { transform-box: view-box; transform-origi
 @keyframes bow-r { 40% { transform: translate(3px, -2px) rotate(28deg); stroke: #6fdc97; } }
 @keyframes hover-lift { 50% { transform: translateY(-3px); } }
 @keyframes launch { 0% { transform: none; } 15% { transform: translateY(2px) scaleY(0.85); } 50% { transform: translateY(-16px) scaleY(1.2); opacity: 0; } 51% { transform: translateY(10px); opacity: 0; } }
+@keyframes ship-r { 50% { transform: translateX(3px); } }
+@keyframes ship-l { 50% { transform: translateX(-3px); } }
+@keyframes probe { 0%, 100% { transform: none; } 35% { transform: translate(4px, -4px); } 70% { transform: translate(-2px, 3px); } }
+@keyframes needle { 0% { transform: rotate(-80deg); } 60% { transform: rotate(20deg); } 100% { transform: none; } }
 </style>

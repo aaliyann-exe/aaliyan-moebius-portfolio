@@ -213,12 +213,8 @@ onUnmounted(() => {
 .groups-host { container-type: inline-size; min-width: 0; }
 .groups { display: flex; flex-wrap: wrap; align-content: start; gap: 1.25rem 0.75rem; }
 .group { flex: 1 0 100%; min-width: 0; }
-.tiles { display: grid; grid-template-columns: repeat(min(var(--count), 3), minmax(0, 1fr)); gap: 0.5rem; }
-/* wide: a six-track composition (6 / 2 + 3 / 5 + 1), so no row is left ragged */
-@container (min-width: 42rem) {
-  .group { flex: var(--count) 1 calc(var(--count) * (100% - 3.75rem) / 6); }
-  .tiles { grid-template-columns: repeat(var(--count), minmax(0, 1fr)); }
-}
+/* auto-fill keeps tiles >= 5.5rem at any width, so 9-item groups wrap cleanly */
+.tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(5.5rem, 100%), 1fr)); gap: 0.5rem; }
 .slot { display: grid; min-width: 0; }
 .tile {
   display: grid; justify-items: start; align-content: space-between; gap: 0.75rem;
