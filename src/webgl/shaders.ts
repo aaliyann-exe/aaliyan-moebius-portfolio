@@ -37,6 +37,15 @@ vec3 blueFlame(float heat) {
 }
 `
 
+const smokeMotion = /* glsl */ `
+vec2 smokeTorus(float age, float energy, float heldCharge) {
+  float travel = 0.64 * age + 0.06 * (1.0 - exp(-6.0 * age));
+  float radius = waveStart(heldCharge, 0.0) + travel * (5.8 + 4.5 * energy);
+  float tube = 0.22 + 0.23 * energy + 0.50 * age;
+  return vec2(radius, tube);
+}
+`
+
 export const vertexShader = /* glsl */ `
 attribute vec3 filaments;
 attribute vec3 constellations;
@@ -56,7 +65,9 @@ varying vec4 dust;
 varying vec3 streak;
 varying float tier;
 varying float freeze;
+varying vec2 smokeDust;
 ${waveMotion}
+${smokeMotion}
 
 vec3 gradient(vec3 cell) {
   vec3 h = fract(cell * vec3(0.1031, 0.1030, 0.0973));
@@ -140,6 +151,7 @@ void main() {
   float flash = 0.0;
   tier = 0.0;
   freeze = 0.0;
+  smokeDust = vec2(0.0);
   float gust = 0.0;
   vec2 gustDirection = vec2(0.0);
   for (int i = 0; i < 3; ++i) {
@@ -150,36 +162,58 @@ void main() {
     float power = waves[i].w;
     float energy = waveEnergy(power);
     float heldCharge = releaseHold[i].y;
-    float speed = waveSpeed(waves[i].xy, energy, ice);
-    float initialRadius = waveStart(heldCharge, ice);
-    float front = (r - initialRadius - age * speed) / waveWidth(age, energy, ice);
-    float pulse = exp(-6.0 * front * front) * waveFade(age, energy) * min(power, 1.0);
+    float smokeWeight = heldCharge > 0.0 ? 1.0 - ice : 0.0;
     vec2 outward = radial / max(r, 0.001);
     vec2 crosswind = vec2(-outward.y, outward.x);
-    float sweptTime = age - max(r - initialRadius, 0.0) / speed;
-    float wakeGust = smoothstep(-0.035, 0.13, sweptTime) * (1.0 - smoothstep(0.13, 0.62, sweptTime));
-    wakeGust *= (1.0 - smoothstep(0.93 + energy * 0.23, 1.62, age)) * min(power, 1.0);
-    float squall = 0.55 + 0.45 * sin(phase * 2.0 + r * 1.2);
-    vec2 blow = outward * (0.27 + squall * 0.87) + crosswind * (grain.w - 0.21) * 1.44;
-    push += outward * pulse * mix(0.3, 0.49, ice) * (1.0 + energy);
-    push += wakeGust * mix(0.24, 1.15, ice) * (1.0 + energy) * blow;
-    float emberKick = (1.0 - ice) * wakeGust * smoothstep(0.72, 1.0, grain.x);
-    push += (outward * (1.0 + grain.z) + crosswind * (grain.w - 0.5)) * emberKick * 1.2;
-
-    float scatter = 0.0;
-    if (heldCharge > 0.0) {
-      vec2 start = focusGrain(radial, heldCharge, releaseHold[i].x);
-      float echo = 1.0 - smoothstep(0.03, 0.88, age);
-      float cluster = 1.0 - smoothstep(1.8, 5.3, r);
-      scatter = age * echo * cluster * heldCharge;
-      vec2 launch = normalize(start + 0.01 * vec2(cos(phase), sin(phase)));
-      push += (start - radial) * echo + launch * scatter * speed * (0.55 + grain.w);
-      freeze = max(freeze, smoothstep(0.52, 1.0, heldCharge) * echo * cluster);
+    if (smokeWeight > 0.0 && grain.x < 0.38) {
+      vec2 torus = smokeTorus(age, energy, heldCharge);
+      float rim = 1.0 - smoothstep(0.40, 2.5, abs(r - torus.x) / torus.y);
+      float captured = heldCharge * (1.0 - smoothstep(0.5, 2.9, r));
+      float fadeOut = waveFade(age, energy) * min(power, 1.0);
+      float carried = max(rim * 0.70, captured) * fadeOut;
+      float ember = step(0.89, grain.w);
+      float roll = phase + age * (8.0 + grain.z * 6.0) - releaseHold[i].x;
+      float shed = age * (grain.z - 0.48 + ember * 0.72) * (1.45 + energy);
+      float loft = sin(roll) * torus.y * 0.72 + age * (0.18 + grain.w * 0.85);
+      vec2 launch = normalize(radial + 0.01 * vec2(cos(phase), sin(phase)));
+      vec2 ashPosition = launch * (torus.x + cos(roll) * torus.y * 0.86 + shed);
+      ashPosition += crosswind * (grain.w - 0.5) * age * 1.25 + vec2(0.0, loft * 0.48);
+      push += (ashPosition - radial) * carried * smokeWeight;
+      p.z += loft * carried * smokeWeight;
+      smokeDust = max(smokeDust, carried * vec2(1.0, ember * (1.0 - smoothstep(0.22, 0.92, age))));
     }
-    gust += pulse + wakeGust * 0.65;
-    gustDirection += blow * (pulse + wakeGust);
-    flash += pulse + wakeGust * 0.4 + scatter * 3.0 + emberKick;
-    tier = max(tier, 0.63 * pulse + scatter);
+
+    float ripple = 1.0 - smokeWeight;
+    if (ripple > 0.0) {
+      float speed = waveSpeed(waves[i].xy, energy, ice);
+      float initialRadius = waveStart(heldCharge, ice);
+      float front = (r - initialRadius - age * speed) / waveWidth(age, energy, ice);
+      float pulse = exp(-6.0 * front * front) * waveFade(age, energy) * min(power, 1.0);
+      float sweptTime = age - max(r - initialRadius, 0.0) / speed;
+      float wakeGust = smoothstep(-0.035, 0.13, sweptTime) * (1.0 - smoothstep(0.13, 0.62, sweptTime));
+      wakeGust *= (1.0 - smoothstep(0.93 + energy * 0.23, 1.62, age)) * min(power, 1.0);
+      float squall = 0.55 + 0.45 * sin(phase * 2.0 + r * 1.2);
+      vec2 blow = outward * (0.27 + squall * 0.87) + crosswind * (grain.w - 0.21) * 1.44;
+      push += outward * pulse * mix(0.3, 0.49, ice) * (1.0 + energy) * ripple;
+      push += wakeGust * mix(0.24, 1.15, ice) * (1.0 + energy) * blow * ripple;
+      float emberKick = (1.0 - ice) * wakeGust * smoothstep(0.72, 1.0, grain.x);
+      push += (outward * (1.0 + grain.z) + crosswind * (grain.w - 0.5)) * emberKick * 1.2 * ripple;
+
+      float scatter = 0.0;
+      if (heldCharge > 0.0) {
+        vec2 start = focusGrain(radial, heldCharge, releaseHold[i].x);
+        float echo = 1.0 - smoothstep(0.03, 0.88, age);
+        float cluster = 1.0 - smoothstep(1.8, 5.3, r);
+        scatter = age * echo * cluster * heldCharge;
+        vec2 launch = normalize(start + 0.01 * vec2(cos(phase), sin(phase)));
+        push += ((start - radial) * echo + launch * scatter * speed * (0.55 + grain.w)) * ripple;
+        freeze = max(freeze, smoothstep(0.52, 1.0, heldCharge) * echo * cluster * ripple);
+      }
+      gust += (pulse + wakeGust * 0.65) * ripple;
+      gustDirection += blow * (pulse + wakeGust) * ripple;
+      flash += (pulse + wakeGust * 0.4 + scatter * 3.0 + emberKick) * ripple;
+      tier = max(tier, (0.63 * pulse + scatter) * ripple);
+    }
   }
   if (charge > 0.0) {
     vec2 radial = plane - well;
@@ -188,6 +222,7 @@ void main() {
     flash += charge * gathered * (0.65 + 0.55 * grain.w);
     tier = max(tier, 0.84 * charge * gathered);
     freeze = max(freeze, smoothstep(0.52, 1.0, charge) * gathered);
+    smokeDust *= 1.0 - charge * gathered;
   }
   p.xy = (plane + push) * ((cameraDistance - p.z) / cameraDistance);
 
@@ -198,6 +233,9 @@ void main() {
   float size = (mix(2.6 + grain.z * 3.3, 7.4 + grain.z * 6.2, ice)
     + glint * mix(3.9, 6.0, ice) + min(flash, 1.0) * 2.6) * focus;
   float elongation = mix(1.22 + grain.w * 0.85 + weights[1] * abs(scrollSpeed) * 1.8, 1.0, ice);
+  float soot = smokeDust.x * (1.0 - ice);
+  size = mix(size, (2.2 + grain.z * 2.4) * focus, soot);
+  elongation = mix(elongation, 1.13, soot);
   vec2 direction = normalize(mix(vec2(0.28 + flow.x * 0.26, 1.0) + gustDirection * gust,
     vec2(cos(phase + spin), sin(phase + spin)), ice));
   streak = vec3(direction, elongation);
@@ -215,6 +253,7 @@ uniform float ice, warmth;
 varying vec4 dust;
 varying vec3 streak;
 varying float tier, freeze;
+varying vec2 smokeDust;
 ${palette}
 
 float crystal(vec2 q) {
@@ -240,9 +279,15 @@ void main() {
   thermal = mix(thermal, fireTier(tier), dust.z);
   thermal = mix(thermal, vec3(1.0, 0.86, 0.56), core * dust.w * (1.0 - tier) * 0.55);
   thermal = mix(thermal, blueFlame(0.34 + 0.65 * core), freeze);
+  float soot = smokeDust.x;
+  float hotSpeck = smokeDust.y;
+  vec3 ash = mix(vec3(0.036, 0.031, 0.028), vec3(0.15, 0.12, 0.093), core);
+  thermal = mix(thermal, ash, smoothstep(0.0, 0.55, soot));
+  thermal = mix(thermal, vec3(0.94, 0.28, 0.052), smoothstep(0.0, 0.65, hotSpeck) * core);
   vec3 frozen = iceTier(0.12 + dust.x * 0.48 + dust.z * 0.20);
   frozen = mix(frozen, vec3(0.69, 0.91, 1.0), core * dust.w * 0.48);
   float opacity = mix(ember * dust.y, flake * dust.y * 1.48, ice) + mix(ember, flake, ice) * dust.z * 0.56;
+  opacity += core * (soot * 0.24 + hotSpeck * 0.44) * (1.0 - ice);
   gl_FragColor = vec4(mix(thermal, frozen, ice), min(1.0, opacity));
   #include <colorspace_fragment>
 }
@@ -254,17 +299,20 @@ uniform vec2 releaseHold[3];
 uniform float ice;
 varying float band, gain, age, energy;
 varying vec2 heading;
+varying float fireGain;
 ${waveMotion}
 void main() {
   vec4 wave = waves[gl_InstanceID];
   age = wave.z;
   energy = waveEnergy(wave.w);
   gain = waveFade(age, energy) * min(wave.w, 1.0);
-  if (gain <= 0.0) {
+  float heldCharge = releaseHold[gl_InstanceID].y;
+  fireGain = heldCharge <= 0.0 ? 1.0 : 0.0;
+  if (gain <= 0.0 || (fireGain == 0.0 && ice == 0.0)) {
     gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
     return;
   }
-  float radius = waveStart(releaseHold[gl_InstanceID].y, ice) + age * waveSpeed(wave.xy, energy, ice);
+  float radius = waveStart(heldCharge, ice) + age * waveSpeed(wave.xy, energy, ice);
   band = (length(position.xy) - 0.95) * 20.0;
   heading = normalize(position.xy);
   vec2 xy = wave.xy + heading * max(0.0, radius + band * waveWidth(age, energy, ice));
@@ -294,13 +342,14 @@ export const ringFragment = /* glsl */ `
 uniform float ice;
 varying float band, gain, age, energy;
 varying vec2 heading;
+varying float fireGain;
 ${turbulenceField}
 void main() {
   float angle = atan(heading.y, heading.x);
   vec2 unit = normalize(heading);
   float alpha = 0.0;
   vec3 color = vec3(0.0);
-  if (ice < 1.0) {
+  if (ice < 1.0 && fireGain > 0.0) {
     vec2 flame = unit * (11.0 - band * 2.5) + band * vec2(2.8, -4.1);
     float turbulence = grainNoise(flame + vec2(-age * 7.0, age * 3.0));
     float detail = grainNoise(flame * 2.15 + vec2(age * 5.0, -age * 8.0));
@@ -330,10 +379,112 @@ void main() {
     vec3 frost = mix(vec3(0.034, 0.22, 0.43), vec3(0.51, 0.79, 0.95), ribbons * 0.7 + spray * 0.3);
     float frostAlpha = crest * (0.38 + 0.35 * gusts) + ribbons * 0.49 + spray * 0.32;
     frostAlpha += 0.18 * trace(offset + 0.23, 0.73) * gusts;
-    color = mix(color, frost, ice);
+    color = mix(color, frost, fireGain > 0.0 ? ice : 1.0);
     alpha = mix(alpha, frostAlpha, ice);
   }
   gl_FragColor = vec4(color, alpha * gain * (1.0 - smoothstep(0.87, 1.0, abs(band))));
+  #include <colorspace_fragment>
+}
+`
+
+export const smokeVertex = /* glsl */ `
+uniform vec4 waves[3];
+uniform vec2 releaseHold[3];
+uniform float cameraDistance, ice;
+varying vec2 local, origin, torus;
+varying float age, gain;
+${waveMotion}
+${smokeMotion}
+void main() {
+  vec4 wave = waves[gl_InstanceID];
+  age = wave.z;
+  origin = wave.xy;
+  float energy = waveEnergy(wave.w);
+  float heldCharge = releaseHold[gl_InstanceID].y;
+  gain = heldCharge > 0.0 ? waveFade(age, energy) * min(wave.w, 1.0) * (1.0 - ice) : 0.0;
+  if (gain <= 0.0) {
+    gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
+    return;
+  }
+
+  torus = smokeTorus(age, energy, heldCharge);
+  float depth = torus.y * 1.35;
+  float spread = torus.y * 1.72;
+  // Expand the proxy annulus to cover the nearest slice under perspective.
+  float padding = (length(origin) + torus.x + spread) * depth / max(cameraDistance - depth, 0.1);
+  float radius = mix(max(0.0, torus.x - spread - padding), torus.x + spread + padding,
+    (length(position.xy) - 0.9) * 10.0);
+  local = normalize(position.xy) * radius;
+  gl_Position = projectionMatrix * modelViewMatrix * vec4(origin + local, 0.0, 1.0);
+}
+`
+
+export const smokeFragment = /* glsl */ `
+uniform float cameraDistance;
+varying vec2 local, origin, torus;
+varying float age, gain;
+
+float volumeNoise(vec3 p) {
+  vec3 cell = floor(p);
+  vec3 f = fract(p);
+  f = f * f * (3.0 - 2.0 * f);
+  float key = dot(cell, vec3(1.0, 57.0, 113.0));
+  vec4 z0 = fract((key + vec4(0.0, 1.0, 57.0, 58.0)) * 0.1031);
+  vec4 z1 = fract(z0 + 0.6503);
+  z0 = fract(z0 * (z0 + 33.33) * (z0 + 33.33));
+  z1 = fract(z1 * (z1 + 33.33) * (z1 + 33.33));
+  vec4 corners = mix(z0, z1, f.z);
+  return mix(mix(corners.x, corners.y, f.x), mix(corners.z, corners.w, f.x), f.y);
+}
+
+void main() {
+  vec2 raySlope = (origin + local) / cameraDistance;
+  float depth = torus.y * 1.35;
+  float distanceFromRing = abs(length(local) - torus.x);
+  if (distanceFromRing > torus.y * 1.72 + depth * length(raySlope)) discard;
+
+  float stepSize = 2.0 * depth / float(SMOKE_STEPS);
+  float opticalStep = stepSize * length(vec3(raySlope, 1.0)) / torus.y;
+  float jitter = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))) - 0.5;
+  vec2 heading = normalize(local + vec2(0.00001, 0.0));
+  float angle = atan(heading.y, heading.x);
+  float bulge = volumeNoise(vec3(heading * 3.6, 5.0 + age * 0.65));
+  float lobe = (bulge - 0.5) * 0.30 + sin(angle * 9.0 + age * 3.0) * 0.075
+    + cos(angle * 17.0 - age * 4.0) * 0.045;
+  float rise = sin(angle * 6.0 - age * 2.0) * 0.16;
+  float cooling = 1.0 - smoothstep(0.06, 0.76, age);
+  vec4 accumulated = vec4(0.0);
+
+  // Integrate extinction and lit density from the camera-facing slice to the far edge.
+  for (int i = 0; i < SMOKE_STEPS; ++i) {
+    float z = depth - (float(i) + 0.5 + 0.28 * jitter) * stepSize;
+    vec2 slice = local - raySlope * z;
+    vec2 tube = vec2((length(slice) - torus.x) / torus.y - lobe, z / torus.y - rise);
+    float section = length(tube * vec2(0.95, 1.18)) / mix(0.76, 1.0, bulge);
+    if (section > 1.36) continue;
+
+    // Roll the turbulence around the torus cross-section as the ring expands.
+    float turn = age * 10.0 + section * 2.6 + lobe * 4.0;
+    vec2 rolled = mat2(cos(turn), sin(turn), -sin(turn), cos(turn)) * tube;
+    vec2 around = slice / max(length(slice), 0.0001);
+    vec3 field = vec3(around * (4.7 + torus.x * 0.82) + rolled.x * vec2(2.8, -2.2), rolled.y * 2.7);
+    float clouds = volumeNoise(field + vec3(0.0, 0.0, age * 0.42));
+    float wisps = volumeNoise(field * 2.35 + vec3(13.0, 7.0, -age * 0.9));
+    float billow = 1.0 - smoothstep(0.35, 1.30, section + (0.48 - clouds) * 0.54);
+    billow *= 1.0 - smoothstep(1.12, 1.35, section);
+    float curl = smoothstep(0.26, 0.79, clouds * 0.75 + wisps * 0.25);
+    float density = billow * mix(0.18, 1.42, curl);
+
+    float light = smoothstep(0.15, 0.92, clouds * 0.64 + wisps * 0.14 + tube.y * 0.28);
+    vec3 ash = mix(vec3(0.015, 0.013, 0.013), vec3(0.15, 0.134, 0.114), light);
+    float inner = smoothstep(0.07, 0.87, -tube.x) * (1.0 - smoothstep(-0.57, 0.38, tube.y));
+    vec3 color = ash + vec3(0.23, 0.065, 0.012) * inner * cooling * (0.22 + curl * 0.78);
+    float opacity = 1.0 - exp(-density * opticalStep * 2.65);
+    accumulated += (1.0 - accumulated.a) * opacity * vec4(color, 1.0);
+    if (accumulated.a > 0.98) break;
+  }
+
+  gl_FragColor = vec4(accumulated.rgb / max(accumulated.a, 0.0001), accumulated.a * gain);
   #include <colorspace_fragment>
 }
 `
