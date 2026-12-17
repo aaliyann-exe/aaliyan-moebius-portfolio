@@ -435,12 +435,12 @@ onUnmounted(() => {
   pointer-events: none;
   opacity: var(--scene-alpha, 1);
 }
-.studio canvas { display: block; }
+.studio canvas { display: block; background: transparent; }
 .conduit { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; overflow: visible; opacity: 0; }
-.conduit path { fill: none; stroke: var(--ds-accent); stroke-linecap: round; stroke-dasharray: 1 1; stroke-dashoffset: 1; }
+.conduit path { fill: none; stroke: var(--portal-accent, var(--ds-accent)); stroke-linecap: round; stroke-dasharray: 1 1; stroke-dashoffset: 1; }
 .conduit .halo { stroke-width: 7; opacity: 0.18; }
 .conduit .core { stroke-width: 1.5; }
-.conduit circle { fill: var(--ds-accent); filter: drop-shadow(0 0 6px var(--ds-accent)); }
+.conduit circle { fill: var(--portal-accent, var(--ds-accent)); filter: drop-shadow(0 0 6px var(--portal-accent, var(--ds-accent))); }
 .still-portal { display: grid; place-items: center; padding: 1.25rem; }
 .still-panel {
   width: min(100%, 38rem);
@@ -454,7 +454,10 @@ onUnmounted(() => {
   border-top-color: var(--ds-text-muted);
   background: var(--ds-surface);
 }
-.return { min-height: 44px; color: var(--ds-text); border-bottom: 1px solid var(--ds-accent); }
+.return { min-height: 44px; color: var(--ds-text); border-bottom: 1px solid var(--portal-accent, var(--ds-accent)); }
+html[data-theme='light'] .portal-stage { --portal-accent: #0284c7; }
+html[data-theme='light'] .still-panel { background: #f4f8fc; border-color: #c8dbee; }
+html[data-theme='light'] .return { color: #0b1626; }
 :global([data-loop-clone].thinkpad-overlap) { overflow: visible; pointer-events: none; }
 :global([data-loop-clone].thinkpad-overlap > :first-child) {
   transform: translateY(var(--loop-rise, 0px));

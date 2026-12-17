@@ -3,7 +3,7 @@ import { ScrollTrigger } from 'gsap/ScrollTrigger'
 import Lenis from 'lenis'
 import { reactive } from 'vue'
 import { ACTS, type ActId } from '@/data/portfolio'
-import { playShockwaveThump } from '@/components/chrome/uiFoley'
+import { playParticleCharge, playShockwaveThump } from '@/components/chrome/uiFoley'
 
 export type CursorMode = 'default' | 'pointer' | 'lens' | 'hidden'
 export type FormationName = 'nebula' | 'filaments' | 'constellations' | 'frequency' | 'timeline' | 'aperture'
@@ -85,7 +85,8 @@ const COARSE_QUERY = '(pointer: coarse)'
 const MAX_POWER = 3.2
 /** hold this long before the pull starts, so a click stays a click */
 const HOLD_DELAY_MS = 180
-const HOLD_RAMP_MS = 1600
+const FULL_CHARGE_MS = 2400
+const TOUCH_SLOP_PX = 10
 /** longest frame step handed to Lenis readers and callbacks, so a stalled tab does not jump */
 const MAX_DELTA_MS = 50
 /** px per 60fps frame that reads as full velocity */
@@ -214,25 +215,30 @@ export function selectProject(slug: string | null): void {
   state.selectedProjectSlug = slug
 }
 
-/** ms the primary pointer has been held on open space; null when not holding */
-let held: number | null = null
+let held: { id: number; started: number; x: number; y: number } | null = null
+
+function holdStrength(elapsed: number): number {
+  return Math.min(1, Math.max(0, (elapsed - HOLD_DELAY_MS) / (FULL_CHARGE_MS - HOLD_DELAY_MS)))
+}
 
 function endHold(release: boolean): void {
   if (held === null) return
+  const strength = holdStrength(performance.now() - held.started)
   held = null
   const controls = state.particleControls
-  if (release) triggerShockwave(state.pointer.nx, state.pointer.ny, 1 + (MAX_POWER - 1) * controls.blackholeStrength)
+  if (release) triggerShockwave(state.pointer.nx, state.pointer.ny, 1 + (MAX_POWER - 1) * strength)
   controls.blackholeActive = false
   controls.blackholeStrength = 0
 }
 
-function rampHold(deltaMs: number): void {
-  if (held === null) return
-  held += deltaMs
-  if (held < HOLD_DELAY_MS) return
+function rampHold(): void {
+  if (held === null || state.isReducedMotion) return
+  const elapsed = performance.now() - held.started
+  if (elapsed < HOLD_DELAY_MS) return
   const controls = state.particleControls
+  if (!controls.blackholeActive) playParticleCharge()
   controls.blackholeActive = true
-  controls.blackholeStrength = Math.min(1, (held - HOLD_DELAY_MS) / HOLD_RAMP_MS)
+  controls.blackholeStrength = holdStrength(elapsed)
   // written every held frame, so mutate instead of allocating
   controls.blackholeOrigin.x = state.pointer.nx
   controls.blackholeOrigin.y = state.pointer.ny
@@ -287,7 +293,7 @@ function tick(time: number, deltaMs: number): void {
   deltaMs = Math.min(deltaMs, MAX_DELTA_MS)
   lenis?.raf(time * 1000)
   readScroll(deltaMs)
-  rampHold(deltaMs)
+  rampHold()
   callbacks.forEach((fn) => fn(time, deltaMs))
 }
 
@@ -310,6 +316,7 @@ export function initMasterTicker(): void {
   let pending = 0
 
   const onPreferenceChange = () => {
+    if (state.isReducedMotion !== reducedQuery.matches) endHold(false)
     state.isReducedMotion = reducedQuery.matches
     state.isCoarsePointer = coarseQuery.matches
     createLenis()
@@ -318,6 +325,9 @@ export function initMasterTicker(): void {
     pending = window.setTimeout(() => ScrollTrigger.refresh(), 120)
   }
   const onPointer = (event: PointerEvent) => {
+    if (!event.isPrimary || (held && event.pointerId !== held.id)) return
+    if (held && event.pointerType === 'touch'
+      && Math.hypot(event.clientX - held.x, event.clientY - held.y) > TOUCH_SLOP_PX) endHold(false)
     const p = state.pointer
     p.x = event.clientX
     p.y = event.clientY
@@ -334,19 +344,28 @@ export function initMasterTicker(): void {
     }
   }
   const onHoldStart = (event: PointerEvent) => {
-    if (!event.isPrimary || event.button !== 0 || state.isReducedMotion) return
+    if (!event.isPrimary || event.button !== 0 || held) return
     if (event.composedPath().some((node) => node instanceof Element && node.matches(INTERACTIVE))) return
-    held = 0
+    if (state.isReducedMotion) {
+      triggerShockwave()
+      return
+    }
+    held = { id: event.pointerId, started: performance.now(), x: event.clientX, y: event.clientY }
   }
   const onPointerEnd = (event: PointerEvent) => {
+    if (!event.isPrimary || (held && event.pointerId !== held.id)) return
+    if (held && event.type === 'pointerup') onPointer(event)
     endHold(event.type === 'pointerup')
     state.pointer.down = false
     if (event.type === 'pointercancel' || event.pointerType === 'touch') state.pointer.active = false
   }
-  const onBlur = () => endHold(false)
+  const onBlur = () => {
+    endHold(false)
+    state.pointer.active = state.pointer.down = false
+  }
   const onVisibility = () => {
     if (document.hidden) {
-      endHold(false)
+      onBlur()
       lenis?.stop()
       gsap.ticker.sleep()
       return
@@ -357,10 +376,8 @@ export function initMasterTicker(): void {
     if (scrollLocks.size === 0) lenis?.start()
     gsap.ticker.wake()
   }
-  const onPointerLeave = () => {
-    endHold(false)
-    state.pointer.active = false
-    state.pointer.down = false
+  const onPointerLeave = (event: PointerEvent) => {
+    if (event.isPrimary && (!held || event.pointerId === held.id)) onBlur()
   }
   const resizeObserver = new ResizeObserver(() => {
     measure()
@@ -407,7 +424,7 @@ export function initMasterTicker(): void {
     scrollLocks.clear()
     inertLocks.clear()
     applyScrollLock()
-    endHold(false)
+    onBlur()
     window.removeEventListener('pointerup', onPointerEnd)
     window.removeEventListener('pointercancel', onPointerEnd)
     document.documentElement.removeEventListener('pointerleave', onPointerLeave)

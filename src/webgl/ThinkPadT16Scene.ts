@@ -5,6 +5,7 @@ import {
 } from 'three'
 import { ACTS, PORTRAITS, PROFILE } from '@/data/portfolio'
 import { makeThinkPad, screenHeight, screenWidth } from './ThinkPadT16Model'
+import { FIRE_SURFACE, ICE_SURFACE, observeIceTheme } from './theme'
 
 const { degToRad, lerp, smoothstep } = MathUtils
 
@@ -348,6 +349,7 @@ export class ThinkPadT16Scene {
   private readonly world = new Scene()
   private readonly camera = new PerspectiveCamera(33, 1, 0.04, 80)
   private readonly renderer: WebGLRenderer
+  private readonly stopTheme: () => void
   private readonly artwork: ReturnType<typeof heroDisplay>
   private readonly model: ReturnType<typeof makeThinkPad>
   private readonly center = new Vector3()
@@ -370,10 +372,11 @@ export class ThinkPadT16Scene {
 
   constructor(private readonly canvas: HTMLCanvasElement, context: WebGL2RenderingContext) {
     this.renderer = new WebGLRenderer({ canvas, context, alpha: true, antialias: true })
-    this.renderer.setClearColor(0x08080a, 0)
     this.artwork = heroDisplay()
     this.model = makeThinkPad(this.artwork.map)
-    this.world.add(this.model.base, new AmbientLight(0xffefe2, 0.7), new HemisphereLight(0xfff2e6, 0x1c1b24, 0.45))
+    const ambient = new AmbientLight(0xffefe2, 0.7)
+    const sky = new HemisphereLight(0xfff2e6, 0x1c1b24, 0.45)
+    this.world.add(this.model.base, ambient, sky)
     const key = new DirectionalLight(0xffeee2, 1.45)
     key.position.set(-3, 6, 4)
     const rim = new DirectionalLight(0xe1e7f4, 1.1)
@@ -384,6 +387,15 @@ export class ThinkPadT16Scene {
     this.frierenAt = this.model.stickers.findIndex(m => m.userData.stickerId === 'frieren')
     this.model.stickers.forEach(() => this.lift.push({ h: 0, v: 0, goal: 0 }))
     this.resize()
+    this.stopTheme = observeIceTheme(ice => {
+      this.renderer.setClearColor(ice ? ICE_SURFACE : FIRE_SURFACE, 0)
+      ambient.color.setHex(ice ? 0xe1f0ff : 0xffefe2)
+      ambient.intensity = ice ? 0.9 : 0.7
+      sky.color.setHex(ice ? 0xf4f8fc : 0xfff2e6)
+      sky.groundColor.setHex(ice ? 0x536e8a : 0x1c1b24)
+      key.color.setHex(ice ? 0xf6fbff : 0xffeee2)
+      edge.color.setHex(ice ? 0x59bfff : 0xff6a45)
+    })
   }
 
   resize() {
@@ -508,6 +520,7 @@ export class ThinkPadT16Scene {
   }
 
   dispose() {
+    this.stopTheme()
     this.model.disposeStickers()
     const materials = new Set<Material>()
     const maps = new Set<Texture>()
