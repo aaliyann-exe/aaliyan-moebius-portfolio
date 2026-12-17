@@ -15,7 +15,7 @@ const isLowTier = () => (navigator.hardwareConcurrency || 8) <= 4 || window.matc
 const halfFov = Math.tan(20 * Math.PI / 180)
 const damp = (rate: number, dt: number) => 1 - Math.exp(-rate * dt)
 
-const isWaveVisible = (wave: Vector4) => wave.z < 1.6
+const isWaveVisible = (wave: Vector4) => wave.w > 0 && wave.z < 1.65
 
 function createUniforms() {
   return {
@@ -23,11 +23,12 @@ function createUniforms() {
     ice: { value: Number(isIceTheme()) }, drift: { value: 0 }, warmth: { value: 0 },
     clockTime: { value: 0 }, scrollSpeed: { value: 0 }, cameraDistance: { value: pose(0) },
     aspectScale: { value: 1 }, pixelRatio: { value: 1 }, viewHeight: { value: 1 },
+    halfView: { value: new Vector2() },
     turbulence: { value: 1 }, vortex: { value: 0 }, radius: { value: 1 }, presence: { value: 0 },
     cursor: { value: new Vector2() }, wake: { value: new Vector2() }, velocity: { value: new Vector2() },
     well: { value: new Vector2() }, charge: { value: 0 }, spin: { value: 0 }, stillGlow: { value: 0 },
     waves: { value: Array.from({ length: 3 }, () => new Vector4(0, 0, 4, 0)) },
-    releaseSpin: { value: new Float32Array(3) },
+    releaseHold: { value: Array.from({ length: 3 }, () => new Vector2()) },
   }
 }
 
@@ -58,6 +59,7 @@ export class ParticleContinuumEngine {
   private readonly previousWeights = new Float32Array(6)
   private readonly target = new Vector2()
   private readonly movement = new Vector2()
+  private readonly waveOrigins = Array.from({ length: 3 }, () => new Vector2())
   private override: FormationName | null = null
   private transition = 1
   private tracking = false
@@ -87,9 +89,9 @@ export class ParticleContinuumEngine {
       const points = new Points(this.geometry, this.material)
       points.frustumCulled = false
       this.rings.frustumCulled = false
-      this.rings.renderOrder = 1
       this.core.frustumCulled = false
-      this.core.renderOrder = 2
+      this.core.renderOrder = 1
+      points.renderOrder = 2
       this.scene.add(points, this.rings, this.core)
       this.resize()
       this.stopTheme = observeIceTheme(ice => { this.iceTarget = Number(ice) })
@@ -187,20 +189,29 @@ export class ParticleContinuumEngine {
     u.cursor.value.copy(this.target)
     u.wake.value.lerp(this.target, damp(5, dt))
 
-    for (const wave of u.waves.value) wave.z = Math.min(4, wave.z + dt)
+    const halfHeight = u.cameraDistance.value * halfFov
+    u.halfView.value.set(halfHeight * this.camera.aspect, halfHeight)
     if (controls.shockwaveSeq !== this.lastSeq) {
       const wave = u.waves.value[this.waveIndex]
-      this.project(wave, controls.shockwaveOrigin.x, controls.shockwaveOrigin.y)
+      this.waveOrigins[this.waveIndex].set(controls.shockwaveOrigin.x, controls.shockwaveOrigin.y)
       wave.z = 0
       wave.w = controls.shockwavePower
-      u.releaseSpin.value[this.waveIndex] = u.spin.value
+      u.releaseHold.value[this.waveIndex].set(u.spin.value, controls.blackholeActive ? 0 : u.charge.value)
       this.waveIndex = (this.waveIndex + 1) % u.waves.value.length
       this.lastSeq = controls.shockwaveSeq
+    }
+    for (let i = 0; i < u.waves.value.length; i++) {
+      const wave = u.waves.value[i]
+      if (!isWaveVisible(wave)) continue
+      wave.z += dt
+      const origin = this.waveOrigins[i]
+      this.project(wave, origin.x, origin.y)
     }
     u.charge.value = controls.blackholeActive ? controls.blackholeStrength : 0
     if (controls.blackholeActive) {
       this.project(u.well.value, controls.blackholeOrigin.x, controls.blackholeOrigin.y)
-      u.spin.value += dt * (2 + 8 * u.charge.value)
+      const speed = 3.0 + 3.0 * u.charge.value + u.ice.value * 6.0
+      u.spin.value += dt * speed
     } else {
       u.spin.value = 0
     }

@@ -1,6 +1,6 @@
 /** Zero-asset UI micro-foley. Owns the AudioContext shared with the Lo-Fi player; silent until enabled. */
 
-import { ref } from 'vue'
+import { ref, watch } from 'vue'
 
 export type FoleyKind = 'tick' | 'snap' | 'detent' | 'chime' | 'whoosh' | 'key'
 
@@ -36,6 +36,16 @@ let shared: AudioContext | null = null
 let noise: AudioBuffer | null = null
 let lastAt = 0
 const holders = new Set<symbol>()
+let particleOutput: GainNode | null = null
+let particleHold: {
+  tone: OscillatorNode
+  texture: AudioBufferSourceNode
+  filter: BiquadFilterNode
+  toneLevel: GainNode
+  level: GainNode
+  charge: number
+  ice: boolean
+} | null = null
 
 /** call from a click or key press the first time so the context may start */
 export function getAudioContext(): AudioContext {
@@ -94,6 +104,15 @@ function ready(): AudioContext | null {
   return null
 }
 
+function noiseBuffer(ctx: AudioContext): AudioBuffer {
+  if (!noise) {
+    noise = ctx.createBuffer(1, Math.floor(ctx.sampleRate * 0.3), ctx.sampleRate)
+    const data = noise.getChannelData(0)
+    for (let i = 0; i < data.length; i++) data[i] = Math.random() * 2 - 1
+  }
+  return noise
+}
+
 function voice(ctx: AudioContext, spec: Voice) {
   const at = ctx.currentTime + (spec.delay ?? 0)
   const end = at + spec.length
@@ -106,13 +125,8 @@ function voice(ctx: AudioContext, spec: Voice) {
   let filter: BiquadFilterNode | null = null
   let pitch: AudioParam
   if (spec.wave === 'noise') {
-    if (!noise) {
-      noise = ctx.createBuffer(1, Math.floor(ctx.sampleRate * 0.3), ctx.sampleRate)
-      const data = noise.getChannelData(0)
-      for (let i = 0; i < data.length; i++) data[i] = Math.random() * 2 - 1
-    }
     const node = ctx.createBufferSource()
-    node.buffer = noise
+    node.buffer = noiseBuffer(ctx)
     filter = ctx.createBiquadFilter()
     filter.type = 'bandpass'
     node.connect(filter).connect(gain)
@@ -161,12 +175,74 @@ export function playShockwaveThump(power = 1) {
   play([{ wave: 'sine', from: 90 + p * 18, to: 38, length: 0.18 + p * 0.05, peak: 0.1 + p * 0.04 }])
 }
 
-export function playParticleCharge() {
-  if (document.documentElement.dataset.theme === 'light') {
-    play([{ wave: 'sine', from: 620, to: 980, length: 0.24, peak: 0.048 }])
+export function stopParticleHold(immediate = false) {
+  if (immediate) {
+    particleOutput?.disconnect()
+    particleOutput = null
+  }
+  const hold = particleHold
+  if (!hold) return
+  particleHold = null
+  const { tone, texture, filter, toneLevel, level } = hold
+  const at = tone.context.currentTime
+  const disconnect = () => {
+    tone.disconnect()
+    texture.disconnect()
+    filter.disconnect()
+    toneLevel.disconnect()
+    level.disconnect()
+  }
+  if (immediate || tone.context.state !== 'running') {
+    disconnect()
+    tone.stop(at)
+    texture.stop(at)
     return
   }
-  play([{ wave: 'triangle', from: 70, to: 132, length: 0.22, peak: 0.071 }])
+  level.gain.setTargetAtTime(0, at, 0.012)
+  texture.onended = disconnect
+  tone.stop(at + 0.07)
+  texture.stop(at + 0.07)
+}
+
+export function updateParticleHold(charge: number) {
+  if (!sfxEnabled.value || reducedMotion.value || document.hidden || shared?.state !== 'running') return
+  const ctx = shared
+  const ice = document.documentElement.dataset.theme === 'light'
+  const at = ctx.currentTime
+  if (!particleHold) {
+    if (!particleOutput || particleOutput.context !== ctx) {
+      particleOutput = ctx.createGain()
+      particleOutput.connect(ctx.destination)
+    }
+    const tone = ctx.createOscillator()
+    const texture = ctx.createBufferSource()
+    const filter = ctx.createBiquadFilter()
+    const toneLevel = ctx.createGain()
+    const level = ctx.createGain()
+    texture.buffer = noiseBuffer(ctx)
+    texture.loop = true
+    filter.type = 'bandpass'
+    filter.Q.value = 0.9
+    tone.frequency.value = ice ? 660 : 68
+    toneLevel.gain.value = ice ? 0.07 : 0.18
+    filter.frequency.value = ice ? 2200 : 690
+    level.gain.value = 0
+    tone.connect(toneLevel).connect(level)
+    texture.connect(filter).connect(level)
+    level.connect(particleOutput)
+    tone.start(at)
+    texture.start(at)
+    particleHold = { tone, texture, filter, toneLevel, level, charge: -1, ice }
+  }
+  const hold = particleHold
+  const change = Math.abs(hold.charge - charge)
+  if (hold.ice === ice && (change === 0 || (change < 0.025 && charge < 1))) return
+  hold.charge = charge
+  hold.ice = ice
+  hold.level.gain.setTargetAtTime(0.009 + 0.021 * charge, at, 0.045)
+  hold.tone.frequency.setTargetAtTime(ice ? 660 + 230 * charge : 68 + 30 * charge, at, 0.08)
+  hold.toneLevel.gain.setTargetAtTime(ice ? 0.07 : 0.18, at, 0.06)
+  hold.filter.frequency.setTargetAtTime(ice ? 2200 + 520 * charge : 690 + 330 * charge, at, 0.08)
 }
 
 export function foley(kind: FoleyKind) {
@@ -181,10 +257,15 @@ function onFoley(event: Event) {
 const onMotionChange = (event: MediaQueryListEvent) => { reducedMotion.value = event.matches }
 
 if (typeof window !== 'undefined') {
+  const unwatch = watch([sfxEnabled, reducedMotion], ([enabled, reduced]) => {
+    if (!enabled || reduced) stopParticleHold(true)
+  }, { flush: 'sync' })
   window.addEventListener('continuum:foley', onFoley)
   window.addEventListener('aaliyan:toggle-sfx', toggleSfx)
   reducedQuery?.addEventListener('change', onMotionChange)
   import.meta.hot?.dispose(() => {
+    unwatch()
+    stopParticleHold(true)
     window.removeEventListener('continuum:foley', onFoley)
     window.removeEventListener('aaliyan:toggle-sfx', toggleSfx)
     reducedQuery?.removeEventListener('change', onMotionChange)

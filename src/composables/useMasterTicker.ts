@@ -3,7 +3,7 @@ import { ScrollTrigger } from 'gsap/ScrollTrigger'
 import Lenis from 'lenis'
 import { reactive } from 'vue'
 import { ACTS, type ActId } from '@/data/portfolio'
-import { playParticleCharge, playShockwaveThump } from '@/components/chrome/uiFoley'
+import { playShockwaveThump, stopParticleHold, updateParticleHold } from '@/components/chrome/uiFoley'
 
 export type CursorMode = 'default' | 'pointer' | 'lens' | 'hidden'
 export type FormationName = 'nebula' | 'filaments' | 'constellations' | 'frequency' | 'timeline' | 'aperture'
@@ -225,6 +225,7 @@ function endHold(release: boolean): void {
   if (held === null) return
   const strength = holdStrength(performance.now() - held.started)
   held = null
+  stopParticleHold()
   const controls = state.particleControls
   if (release) triggerShockwave(state.pointer.nx, state.pointer.ny, 1 + (MAX_POWER - 1) * strength)
   controls.blackholeActive = false
@@ -236,9 +237,10 @@ function rampHold(): void {
   const elapsed = performance.now() - held.started
   if (elapsed < HOLD_DELAY_MS) return
   const controls = state.particleControls
-  if (!controls.blackholeActive) playParticleCharge()
   controls.blackholeActive = true
   controls.blackholeStrength = holdStrength(elapsed)
+  if (controls.paused) stopParticleHold()
+  else updateParticleHold(controls.blackholeStrength)
   // written every held frame, so mutate instead of allocating
   controls.blackholeOrigin.x = state.pointer.nx
   controls.blackholeOrigin.y = state.pointer.ny
