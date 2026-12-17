@@ -2,7 +2,6 @@
 import { computed, markRaw, onMounted, onUnmounted, shallowRef, watch } from 'vue'
 import { registerTickerCallback, useContinuumState } from '@/composables/useMasterTicker'
 import { ParticleContinuumEngine } from '@/webgl/ParticleContinuumEngine'
-import { playShockwaveThump } from '@/components/chrome/uiFoley'
 import { ACTS } from '@/data/portfolio'
 
 const props = withDefaults(defineProps<{ formationOverride?: number | null; warmthBias?: number }>(), {
@@ -32,7 +31,6 @@ const setWarmthBias = (bias: number) => engine.value?.setWarmthBias(bias)
 defineExpose({ setFormationOverride, setWarmthBias })
 watch(() => props.formationOverride, setFormationOverride)
 watch(() => props.warmthBias, setWarmthBias)
-watch(() => state.particleControls.shockwaveSeq, () => playShockwaveThump(state.particleControls.shockwavePower))
 
 function setAvailable(active: boolean) {
   visible.value = state.particleControls.webglActive = active
@@ -144,19 +142,27 @@ onUnmounted(() => {
 .continuum-surface.ready { visibility: visible; }
 .nebula-fallback {
   background:
-    radial-gradient(ellipse at 65% 48%, transparent 13%, #e5c07b0c 22%, #ff6a4510 26%, transparent 44%),
-    radial-gradient(ellipse at 37% 80%, #ff6a450b, transparent 38%),
+    radial-gradient(1.4px 2.8px at 23% 61%, #ff5b3d91, transparent),
+    radial-gradient(1.6px 2.5px at 77% 34%, #ffc66f86, transparent),
+    radial-gradient(ellipse at 64% 85%, #42191378, transparent 55%),
     #08080a;
+  background-size: 109px 149px, 151px 127px, auto, auto;
 }
 .nebula-fallback::after {
   content: '';
   position: absolute;
   inset: 0;
-  background-image:
-    radial-gradient(1.2px 1.2px at 23% 61%, #f3f1ec99, transparent),
-    radial-gradient(1.5px 1.5px at 77% 34%, #ff6a45aa, transparent),
-    radial-gradient(1.7px 1.7px at 37% 81%, #e5c07b99, transparent);
-  background-size: 83px 117px, 139px 101px, 173px 157px;
-  mask-image: radial-gradient(ellipse at 65% 48%, #08080a26 9%, #08080a 36%, #08080a66 81%);
+  opacity: 0;
+  transition: opacity 460ms ease;
+  background:
+    radial-gradient(2px 2px at 47% 61%, #8dbbd780, transparent),
+    radial-gradient(1.6px 1.6px at 31% 25%, #64a7ca7a, transparent),
+    radial-gradient(ellipse at 66% 81%, #daebf8, transparent 58%),
+    #f4f8fc;
+  background-size: 109px 137px, 173px 153px, auto, auto;
+}
+html[data-theme='light'] .nebula-fallback::after { opacity: 1; }
+@media (prefers-reduced-motion: reduce) {
+  .nebula-fallback::after { transition: none; }
 }
 </style>

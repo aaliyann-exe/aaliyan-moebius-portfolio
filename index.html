@@ -1,10 +1,23 @@
 <!doctype html>
-<html lang="en" style="background-color: #08080a">
+<html lang="en" data-theme="dark" style="background-color: #08080a">
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <meta name="color-scheme" content="dark" />
+    <meta name="color-scheme" content="dark light" />
     <meta name="theme-color" content="#08080A" />
+    <script>
+      (function () {
+        var t = 'dark'
+        try { t = localStorage.getItem('aaliyan:theme') || 'dark' } catch (e) {}
+        if (t !== 'light') t = 'dark'
+        var r = document.documentElement, c = t === 'light' ? '#F4F8FC' : '#08080A'
+        r.dataset.theme = t
+        r.style.colorScheme = t
+        r.style.backgroundColor = c
+        var m = document.querySelector('meta[name="theme-color"]')
+        if (m) m.setAttribute('content', c)
+      })()
+    </script>
     <title>Aaliyan Amjad — I build web pages that stay readable.</title>
     <meta name="description" content="I build web pages that stay readable. First-semester CS student at Air University." />
     <link rel="canonical" href="https://aaliyan.vercel.app/" />
@@ -49,10 +62,10 @@
       <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Newsreader:opsz,wght@6..72,300..800&text=J&display=swap" />
     </noscript>
   </head>
-  <body style="margin: 0; background-color: #08080a">
+  <body style="margin: 0; background-color: inherit">
     <div id="app"></div>
     <noscript>
-      <main style="max-width: 40rem; margin: 0 auto; padding: 4rem 1.25rem; color: #f3f1ec; font-family: system-ui, sans-serif">
+      <main style="max-width: 40rem; margin: 0 auto; padding: 4rem 1.25rem; color: var(--ds-text, #f3f1ec); font-family: system-ui, sans-serif">
         <h1>Aaliyan Amjad</h1>
         <p>I build web pages that stay readable. First-semester CS student at Air University and Software Engineer at Sideline Technologies (PVT) LTD.</p>
         <p>This portfolio needs JavaScript to show the projects.</p>

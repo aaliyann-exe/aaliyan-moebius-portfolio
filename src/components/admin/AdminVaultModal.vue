@@ -217,4 +217,19 @@ form,form label { display:grid; gap:.4rem } form { gap:1rem } .toolbar { margin:
 @media (prefers-reduced-motion: no-preference) {
   .vault :is(button:enabled, select):active { scale: .97; }
 }
+
+/* ── Ice (light) theme ── */
+:root[data-theme='light'] .vault {
+  color-scheme: light; color: var(--ds-text); background: var(--ds-glass-strong); border-color: var(--ds-border);
+  -webkit-backdrop-filter: blur(20px) saturate(180%); backdrop-filter: blur(20px) saturate(180%);
+  box-shadow: var(--ds-shadow-lift);
+}
+:root[data-theme='light'] .vault:is(:hover, :focus-within) { border-color: var(--ds-accent); }
+:root[data-theme='light'] .vault::backdrop { background: rgb(228 238 248 / 0.86); -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px); }
+:root[data-theme='light'] :where(button, select, input:not([type=checkbox])) { border-color: #9fb3c8; color: var(--ds-text); background: var(--ds-surface-elevated); }
+:root[data-theme='light'] .primary { background: var(--ds-accent); border-color: var(--ds-accent); color: var(--ds-on-accent); }
+:root[data-theme='light'] input[type=checkbox] { accent-color: var(--ds-accent); }
+:root[data-theme='light'] .vault :deep(:focus-visible) { outline-color: var(--ds-focus); }
+:root[data-theme='light'] .error { color: #b45309; }
+:root[data-theme='light'] .now-form p { color: var(--ds-text-muted); }
 </style>

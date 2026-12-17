@@ -13,6 +13,7 @@ import { createDonutModel } from './DonutModel'
 import { createPerfumeModel } from './PerfumeModel'
 import { createPlushModel } from './PlushModel'
 import { createTntModel } from './TntModel'
+import { FIRE_SURFACE, ICE_SURFACE, observeIceTheme } from '../theme'
 import type { World3DId, WorldModelController, WorldModelFrameState } from './types'
 
 /** narrow lens: near-orthographic, no visible perspective distortion */
@@ -37,15 +38,22 @@ interface Entry {
   state: WorldModelFrameState
 }
 
-/** Dark Continuum rig: warm gold key, vermilion back rim, cool obsidian fill */
-function studio(scene: Scene): void {
+function studio(scene: Scene): (ice: boolean) => void {
   const key = new DirectionalLight('#e5c07b', 2.7)
   key.position.set(-2.5, 3, 4)
   const fill = new DirectionalLight('#4a5270', 1.1)
   fill.position.set(3, 0.2, 2.5)
   const rim = new DirectionalLight('#ff6a45', 3.2)
   rim.position.set(2.2, 1.6, -2.6)
-  scene.add(new HemisphereLight('#d8d2e0', '#121016', 0.9), key, fill, rim)
+  const sky = new HemisphereLight('#d8d2e0', '#121016', 0.9)
+  scene.add(sky, key, fill, rim)
+  return ice => {
+    key.color.set(ice ? '#eef8ff' : '#e5c07b')
+    fill.color.set(ice ? '#8eb5d4' : '#4a5270')
+    rim.color.set(ice ? '#64c7fb' : '#ff6a45')
+    sky.color.set(ice ? '#dceeff' : '#d8d2e0')
+    sky.groundColor.set(ice ? '#566d86' : '#121016')
+  }
 }
 
 /** the donut ships its own flat lights; drop them so it shares the rig */
@@ -57,6 +65,7 @@ function unlight(root: Object3D): void {
 
 export class PersonalWorldsScene {
   private readonly renderer: WebGLRenderer
+  private readonly stopTheme: () => void
   private readonly entries = new Map<World3DId, Entry>()
   private readonly observer: IntersectionObserver
   private visible = false
@@ -68,15 +77,15 @@ export class PersonalWorldsScene {
   constructor(canvas: HTMLCanvasElement, onExplode?: () => void, lite = false) {
     this.maxDpr = lite ? 1.25 : 1.5
     this.renderer = new WebGLRenderer({ canvas, alpha: true, antialias: !lite })
-    this.renderer.setClearColor(0x000000, 0)
     this.renderer.autoClear = false
 
     const models = [createPerfumeModel(), createCoffeeModel(), createDonutModel(), createTntModel(onExplode), createPlushModel()]
+    const studios: Array<(ice: boolean) => void> = []
     for (const model of models) {
       const { extent, y } = FIT[model.id]
       const scene = new Scene()
       unlight(model.group)
-      studio(scene)
+      studios.push(studio(scene))
       scene.add(model.group)
       const distance = (extent * PAD) / 2 / Math.tan(MathUtils.degToRad(FOV / 2))
       const camera = new PerspectiveCamera(FOV, 1, 0.1, distance + 10)
@@ -94,6 +103,10 @@ export class PersonalWorldsScene {
       this.visible = entries[entries.length - 1].isIntersecting
     })
     this.observer.observe(canvas)
+    this.stopTheme = observeIceTheme(ice => {
+      this.renderer.setClearColor(ice ? ICE_SURFACE : FIRE_SURFACE, 0)
+      for (const update of studios) update(ice)
+    })
   }
 
   /** slot centre and edge in CSS px, relative to the canvas top-left */
@@ -157,6 +170,7 @@ export class PersonalWorldsScene {
   }
 
   dispose(): void {
+    this.stopTheme()
     for (const { model, scene } of this.entries.values()) {
       model.dispose()
       scene.clear()

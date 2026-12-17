@@ -25,3 +25,7 @@ html.ds-wireframe body :is(a[href], button, input, select, textarea, summary, [r
 .ds-probe { padding: 0.3rem 0.5rem; font-size: 0.75rem; }
 .ds-probe strong { color: var(--ds-accent); }
 .ds-tab-badge { padding: 0 0.25rem; font-size: 0.6875rem; color: var(--ds-accent); }
+
+html.ds-wireframe[data-theme='light'] body :where(div, section, article, header, footer, nav, main, aside, ul, ol, li, figure, p, h1, h2, h3, h4, dl, form, img, video, canvas, svg) {
+  outline-color: color-mix(in oklab, var(--ds-accent) 30%, var(--ds-border));
+}

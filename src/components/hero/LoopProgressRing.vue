@@ -152,4 +152,14 @@ function advance() {
   .entry::before { transition: none; }
   .dial:focus-visible { translate: none; }
 }
+
+/* ── Ice (light) theme ── */
+:root[data-theme='light'] .menu {
+  background: var(--ds-glass-strong);
+  -webkit-backdrop-filter: blur(16px) saturate(170%);
+  backdrop-filter: blur(16px) saturate(170%);
+  box-shadow: var(--ds-shadow-lift);
+}
+:root[data-theme='light'] .dial:is(:hover, :focus-visible) { box-shadow: 0 0 0 1px color-mix(in srgb, var(--ds-accent) 40%, transparent), inset 0 0 18px -8px var(--ds-frost-glint); }
+:root[data-theme='light'] .dial:is(:hover, :focus-visible) .data-text { text-shadow: none; }
 </style>

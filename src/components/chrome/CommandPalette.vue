@@ -3,9 +3,12 @@ import { computed, nextTick, onUnmounted, ref, watch } from 'vue'
 import { DialogContent, DialogDescription, DialogOverlay, DialogPortal, DialogRoot, DialogTitle } from 'reka-ui'
 import { useCraftInspector } from '@/composables/useCraftInspector'
 import { scrollToAct, selectProject } from '@/composables/useMasterTicker'
+import { useTheme } from '@/composables/useTheme'
 import { ACTS, CLIENT_PROJECTS, FLAGSHIP_PROJECTS, PROFILE } from '@/data/portfolio'
 
-interface Command { id: string; group: string; label: string; hint?: string; run: () => void }
+interface Command { id: string; group: string; label: string; hint?: string; keywords?: string; run: () => void }
+
+const { isLight, toggleTheme } = useTheme()
 
 const inspector = useCraftInspector()
 const query = ref('')
@@ -42,6 +45,12 @@ const commands: Command[] = [
   { id: 'wireframe', group: 'Inspector', label: 'Toggle Wireframe', hint: 'X', run: () => { inspector.wireframeMode = !inspector.wireframeMode } },
   { id: 'contrast', group: 'Inspector', label: 'Toggle Contrast Probe', run: () => { inspector.contrastProbeMode = !inspector.contrastProbeMode } },
   { id: 'tabs', group: 'Inspector', label: 'Toggle Tab Order', run: () => { inspector.tabOrderMode = !inspector.tabOrderMode } },
+  {
+    id: 'theme', group: 'Theme', keywords: 'theme mode light dark fire ice toggle appearance colour color',
+    get label() { return isLight.value ? 'Switch to Fire theme (dark)' : 'Switch to Ice theme (light)' },
+    get hint() { return isLight.value ? 'Ice → Fire' : 'Fire → Ice' },
+    run: toggleTheme,
+  },
   { id: 'lofi', group: 'Audio', label: 'Toggle Lo-fi', run: () => emit('aaliyan:toggle-lofi') },
   { id: 'sfx', group: 'Audio', label: 'Toggle Sound Effects', run: () => emit('aaliyan:toggle-sfx') },
   { id: 'email', group: 'Links', label: 'Copy Email', hint: PROFILE.email, run: copyEmail },
@@ -53,7 +62,7 @@ const commands: Command[] = [
 
 const results = computed(() => {
   const words = query.value.toLowerCase().split(/\s+/).filter(Boolean)
-  return commands.filter((c) => words.every((word) => `${c.group} ${c.label} ${c.hint ?? ''}`.toLowerCase().includes(word)))
+  return commands.filter((c) => words.every((word) => `${c.group} ${c.label} ${c.hint ?? ''} ${c.keywords ?? ''}`.toLowerCase().includes(word)))
 })
 
 function run(command: Command | undefined) {
@@ -160,4 +169,20 @@ onUnmounted(() => {
   .palette-row:active { scale: none; }
 }
 .palette-empty { margin: 0; padding: 0.85rem 1rem; color: var(--ds-text-muted); }
+
+/* ── Ice (light) theme ── */
+:root[data-theme='light'] .palette-overlay {
+  background: var(--ds-scrim);
+  -webkit-backdrop-filter: blur(6px);
+  backdrop-filter: blur(6px);
+}
+:root[data-theme='light'] .palette {
+  background: var(--ds-glass-strong);
+  -webkit-backdrop-filter: blur(22px) saturate(180%);
+  backdrop-filter: blur(22px) saturate(180%);
+  box-shadow: var(--ds-shadow-lift), inset 0 1px 0 var(--ds-sheen);
+}
+:root[data-theme='light'] .palette:hover { box-shadow: var(--ds-shadow-lift), 0 0 0 1px color-mix(in srgb, var(--ds-accent) 30%, transparent), inset 0 0 28px -16px var(--ds-frost-glint); }
+:root[data-theme='light'] .palette-row:is(:hover, [aria-selected='true']) > :nth-child(2),
+:root[data-theme='light'] .palette-row:is(:hover, [aria-selected='true']) .palette-hint { text-shadow: none; }
 </style>

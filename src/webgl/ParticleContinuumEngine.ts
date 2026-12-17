@@ -1,14 +1,16 @@
 import {
-  AdditiveBlending, BufferAttribute, BufferGeometry, Color, InstancedMesh, PerspectiveCamera, Points, RingGeometry,
+  BufferAttribute, BufferGeometry, Color, InstancedMesh, Mesh, PerspectiveCamera, PlaneGeometry, Points, RingGeometry,
   Scene, ShaderMaterial, Vector2, Vector4, WebGLRenderer,
 } from 'three'
 import type { ContinuumState, FormationName } from '@/composables/useMasterTicker'
 import { attractor, formationNames, generateFormations, pose } from './formations'
-import { fragmentShader, ringFragment, ringVertex, vertexShader } from './shaders'
+import { chargeFragment, chargeVertex, fragmentShader, ringFragment, ringVertex, vertexShader } from './shaders'
+import { FIRE_SURFACE, ICE_SURFACE, isIceTheme, observeIceTheme } from './theme'
 
 const fullCount = 8_192
 const lowCount = 2_048
-const whiteHex = '#F3F1EC'
+const fireSurface = new Color(FIRE_SURFACE).convertLinearToSRGB()
+const iceSurface = new Color(ICE_SURFACE).convertLinearToSRGB()
 const isLowTier = () => (navigator.hardwareConcurrency || 8) <= 4 || window.matchMedia('(pointer: coarse)').matches
 const halfFov = Math.tan(20 * Math.PI / 180)
 const damp = (rate: number, dt: number) => 1 - Math.exp(-rate * dt)
@@ -18,13 +20,12 @@ const isWaveVisible = (wave: Vector4) => wave.z < 1.6
 function createUniforms() {
   return {
     weights: { value: new Float32Array(attractor(0)) },
-    alabaster: { value: new Color('#F3F1EC') }, vermilion: { value: new Color('#FF6A45') },
-    gold: { value: new Color('#E5C07B') },
+    ice: { value: Number(isIceTheme()) }, drift: { value: 0 }, warmth: { value: 0 },
     clockTime: { value: 0 }, scrollSpeed: { value: 0 }, cameraDistance: { value: pose(0) },
     aspectScale: { value: 1 }, pixelRatio: { value: 1 }, viewHeight: { value: 1 },
     turbulence: { value: 1 }, vortex: { value: 0 }, radius: { value: 1 }, presence: { value: 0 },
     cursor: { value: new Vector2() }, wake: { value: new Vector2() }, velocity: { value: new Vector2() },
-    well: { value: new Vector2() }, charge: { value: 0 }, spin: { value: 0 },
+    well: { value: new Vector2() }, charge: { value: 0 }, spin: { value: 0 }, stillGlow: { value: 0 },
     waves: { value: Array.from({ length: 3 }, () => new Vector4(0, 0, 4, 0)) },
     releaseSpin: { value: new Float32Array(3) },
   }
@@ -38,13 +39,21 @@ export class ParticleContinuumEngine {
   private readonly uniforms = createUniforms()
   private readonly material = new ShaderMaterial({
     uniforms: this.uniforms, vertexShader, fragmentShader,
-    transparent: true, blending: AdditiveBlending, depthWrite: false, depthTest: false,
+    transparent: true, depthWrite: false, depthTest: false,
   })
   private readonly renderer: WebGLRenderer
-  private readonly rings = new InstancedMesh(new RingGeometry(0.9, 1, 64), new ShaderMaterial({
+  private readonly rings = new InstancedMesh(new RingGeometry(0.9, 1, 120), new ShaderMaterial({
     uniforms: this.uniforms, vertexShader: ringVertex, fragmentShader: ringFragment,
-    transparent: true, blending: AdditiveBlending, depthTest: false, depthWrite: false,
+    transparent: true, depthWrite: false, depthTest: false,
   }), 3)
+  private readonly core = new Mesh(new PlaneGeometry(2, 2), new ShaderMaterial({
+    uniforms: this.uniforms, vertexShader: chargeVertex, fragmentShader: chargeFragment,
+    transparent: true, depthWrite: false, depthTest: false,
+  }))
+  private readonly clearColor = new Color()
+  private iceTarget = this.uniforms.ice.value
+  private stopTheme?: () => void
+  private stillGlowTime = 0
   private readonly blend = new Float32Array(6)
   private readonly previousWeights = new Float32Array(6)
   private readonly target = new Vector2()
@@ -63,15 +72,13 @@ export class ParticleContinuumEngine {
   private sampleMs = 0
   private readonly lowTier = isLowTier()
   private indexOverride: FormationName | null = null
-  private warmth = 0
   private warmthTarget = 0
-  private readonly baseWhite = new Color(whiteHex)
 
   constructor(private readonly canvas: HTMLCanvasElement, context: WebGL2RenderingContext, state: ContinuumState) {
     this.renderer = new WebGLRenderer({ canvas, context, alpha: false, antialias: false })
     this.lastSeq = state.particleControls.shockwaveSeq
     try {
-      this.renderer.setClearColor(0x08080a)
+      this.renderer.setClearColor(this.iceTarget ? ICE_SURFACE : FIRE_SURFACE)
       const { positions, grains } = generateFormations(this.lowTier ? lowCount : fullCount)
       positions.forEach((data, i) => {
         this.geometry.setAttribute(i === 0 ? 'position' : formationNames[i], new BufferAttribute(data, 3))
@@ -80,8 +87,12 @@ export class ParticleContinuumEngine {
       const points = new Points(this.geometry, this.material)
       points.frustumCulled = false
       this.rings.frustumCulled = false
-      this.scene.add(points, this.rings)
+      this.rings.renderOrder = 1
+      this.core.frustumCulled = false
+      this.core.renderOrder = 2
+      this.scene.add(points, this.rings, this.core)
       this.resize()
+      this.stopTheme = observeIceTheme(ice => { this.iceTarget = Number(ice) })
     } catch (error) {
       this.dispose()
       throw error
@@ -115,10 +126,14 @@ export class ParticleContinuumEngine {
     this.dirty = true
   }
 
-  private applyWarmth(amount: number) {
-    this.warmth = amount
-    const u = this.uniforms
-    u.alabaster.value.copy(this.baseWhite).lerp(amount < 0 ? u.gold.value : u.vermilion.value, Math.abs(amount) * 0.28)
+  private updateTheme(dt: number, reducedMotion: boolean) {
+    const theme = this.uniforms.ice
+    if (theme.value === this.iceTarget) return
+    theme.value += (this.iceTarget - theme.value) * damp(7, dt)
+    if (reducedMotion || Math.abs(this.iceTarget - theme.value) < 0.001) theme.value = this.iceTarget
+    this.clearColor.copy(fireSurface).lerp(iceSurface, theme.value).convertSRGBToLinear()
+    this.renderer.setClearColor(this.clearColor)
+    this.dirty = true
   }
 
   private updateFormation(state: ContinuumState, dt: number) {
@@ -148,6 +163,7 @@ export class ParticleContinuumEngine {
     const u = this.uniforms
     const controls = state.particleControls
     u.clockTime.value += dt
+    u.drift.value += dt * (0.68 - u.ice.value * 0.98)
     u.radius.value = 1.12 * Math.max(0, controls.repulsionRadius)
     u.turbulence.value = Math.max(0, controls.turbulence)
     u.vortex.value = controls.vortexStrength
@@ -194,7 +210,7 @@ export class ParticleContinuumEngine {
     const u = this.uniforms
     u.weights.value.set(attractor(0, this.blend))
     if (this.indexOverride) formationNames.forEach((name, i) => { u.weights.value[i] = Number(name === this.indexOverride) })
-    u.clockTime.value = u.presence.value = u.scrollSpeed.value = u.vortex.value = 0
+    u.clockTime.value = u.drift.value = u.presence.value = u.scrollSpeed.value = u.vortex.value = 0
     u.turbulence.value = 1
     u.charge.value = u.spin.value = 0
     for (const wave of u.waves.value) wave.z = 4
@@ -206,7 +222,9 @@ export class ParticleContinuumEngine {
   tick(state: ContinuumState, deltaMs: number) {
     if (document.hidden) return
     const controls = state.particleControls
-    const fixed = state.isReducedMotion || state.isCoarsePointer
+    const fixed = state.isReducedMotion
+    const dt = Math.max(0, Math.min(deltaMs / 1000, 0.064))
+    this.updateTheme(dt, fixed)
     const count = this.lowTier ? lowCount : fullCount
     if (fixed !== this.staticPose || this.geometry.drawRange.count !== count) this.dirty = true
     this.staticPose = fixed
@@ -215,14 +233,25 @@ export class ParticleContinuumEngine {
     if (fixed || controls.paused) {
       if (controls.fps) controls.fps = 0
       this.frameMs = this.sampleMs = this.dprSampleMs = 0
+      if (fixed && !controls.paused && this.lastSeq !== controls.shockwaveSeq) this.stillGlowTime = 0.24
+      if (controls.paused) this.stillGlowTime = 0
+      const glow = this.uniforms.stillGlow
+      this.stillGlowTime = Math.max(0, this.stillGlowTime - dt)
+      if (glow.value !== this.stillGlowTime / 0.24) this.dirty = true
+      glow.value = this.stillGlowTime / 0.24
       this.lastSeq = controls.shockwaveSeq
       if (!this.dirty) return
-      if (fixed) this.resetPose()
-      this.applyWarmth(this.warmthTarget)
+      if (fixed) {
+        this.resetPose()
+        this.uniforms.cameraDistance.value = pose(this.uniforms.weights.value)
+        this.project(this.uniforms.well.value, controls.shockwaveOrigin.x, controls.shockwaveOrigin.y)
+      }
+      this.uniforms.warmth.value = this.warmthTarget
     } else {
-      const dt = Math.max(0, Math.min(deltaMs / 1000, 0.064))
+      this.stillGlowTime = this.uniforms.stillGlow.value = 0
       this.updateFormation(state, dt)
-      this.applyWarmth(this.warmth + (this.warmthTarget - this.warmth) * damp(1.5, dt))
+      const warmth = this.uniforms.warmth
+      warmth.value += (this.warmthTarget - warmth.value) * damp(1.5, dt)
       this.uniforms.cameraDistance.value = pose(this.uniforms.weights.value)
       this.updatePhysics(state, dt)
       if (deltaMs > 0 && deltaMs <= 250) {
@@ -246,20 +275,23 @@ export class ParticleContinuumEngine {
         }
       }
     }
-    if (fixed) this.uniforms.cameraDistance.value = pose(this.uniforms.weights.value)
     this.camera.position.z = this.uniforms.cameraDistance.value
     this.rings.visible = this.uniforms.waves.value.some(isWaveVisible)
+    this.core.visible = this.uniforms.charge.value > 0 || this.uniforms.stillGlow.value > 0
     this.renderer.render(this.scene, this.camera)
     this.dirty = false
   }
 
   dispose() {
+    this.stopTheme?.()
     this.scene.clear()
     this.geometry.dispose()
     this.material.dispose()
     this.rings.geometry.dispose()
     this.rings.material.dispose()
     this.rings.dispose()
+    this.core.geometry.dispose()
+    this.core.material.dispose()
     this.renderer.dispose()
     this.renderer.forceContextLoss()
   }

@@ -402,4 +402,24 @@ onUnmounted(() => {
     background: linear-gradient(to top, var(--ds-surface) 0%, color-mix(in srgb, var(--ds-surface) 92%, transparent) 75%, transparent 100%);
   }
 }
+
+/* ── Ice (light) theme ── */
+:root[data-theme='light'] .glow {
+  background: radial-gradient(
+    closest-side,
+    color-mix(in srgb, var(--ds-frost-glint) 26%, transparent),
+    color-mix(in srgb, var(--ds-accent) 8%, transparent) 55%,
+    transparent
+  );
+}
+:root[data-theme='light'] .name { text-shadow: 0 0 28px var(--ds-surface); }
+:root[data-theme='light'] .name:hover { text-shadow: 0 0 28px var(--ds-surface), 0 0 40px color-mix(in srgb, var(--ds-frost-glint) 35%, transparent); }
+:root[data-theme='light'] .secondary {
+  background: var(--ds-glass);
+  -webkit-backdrop-filter: blur(10px) saturate(160%);
+  backdrop-filter: blur(10px) saturate(160%);
+}
+:root[data-theme='light'] .copy-line:hover { text-shadow: none; }
+:root[data-theme='light'] .window::after { background: linear-gradient(105deg, transparent 38%, var(--ds-sheen) 50%, transparent 62%); }
+:root[data-theme='light'] .figure:hover .bar { filter: drop-shadow(0 0 6px var(--ds-frost-glint)); }
 </style>

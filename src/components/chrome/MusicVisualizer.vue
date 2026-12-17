@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { onMounted, onUnmounted, ref } from 'vue'
 import { registerTickerCallback, useContinuumState } from '@/composables/useMasterTicker'
+import { currentTheme, onThemeChange } from '@/composables/useTheme'
 
 const props = withDefaults(defineProps<{
   /** fills `target` with FFT bins; false when nothing is playing */
@@ -8,11 +9,12 @@ const props = withDefaults(defineProps<{
   mode?: 'compact' | 'full'
 }>(), { mode: 'compact' })
 
-/** Dark Continuum V2; canvas cannot resolve CSS variables */
-const ACCENT = '#FF6A45'
-const GOLD = '#E5C07B'
-const TEXT = '#F3F1EC'
-const MUTED = '#9A989E'
+/** canvas cannot resolve CSS variables; Fire (dark) and Ice (light) inks */
+const PALETTES = {
+  dark: { accent: '#FF6A45', gold: '#E5C07B', text: '#F3F1EC', muted: '#9A989E' },
+  light: { accent: '#0284C7', gold: '#38BDF8', text: '#0B1626', muted: '#8DA3BC' },
+} as const
+let ink: (typeof PALETTES)['dark' | 'light'] = PALETTES[currentTheme()]
 const TOP_BIN = 46
 const HOLD_MS = 320
 
@@ -32,6 +34,7 @@ let dirty = true
 let drawn = ''
 let stop: (() => void) | null = null
 let observer: ResizeObserver | null = null
+let stopTheme: (() => void) | null = null
 
 function resize() {
   const el = canvas.value
@@ -43,9 +46,9 @@ function resize() {
   el.height = Math.max(1, Math.round(height * ratio))
   ctx.setTransform(ratio, 0, 0, ratio, 0, 0)
   fill = ctx.createLinearGradient(0, height, 0, 0)
-  fill.addColorStop(0, ACCENT)
-  fill.addColorStop(0.45, ACCENT)
-  fill.addColorStop(1, GOLD)
+  fill.addColorStop(0, ink.accent)
+  fill.addColorStop(0.45, ink.accent)
+  fill.addColorStop(1, ink.gold)
   dirty = true
 }
 
@@ -57,10 +60,10 @@ function draw() {
   for (let i = 0; i < count; i++) {
     const x = i * (bar + gap)
     const h = levels[i]! * (height - 4)
-    ctx.fillStyle = h < 1 ? MUTED : fill
+    ctx.fillStyle = h < 1 ? ink.muted : fill
     ctx.fillRect(x, height - Math.max(2, h), bar, Math.max(2, h))
     if (peaks[i]! > 0.04) {
-      ctx.fillStyle = GOLD
+      ctx.fillStyle = ink.gold
       ctx.fillRect(x, height - peaks[i]! * (height - 4) - 3, bar, 1.5)
     }
   }
@@ -73,7 +76,7 @@ function draw() {
     ctx.lineTo(i * (bar + gap) + bar / 2, height / 2 + swing)
   }
   ctx.lineTo(width, height / 2)
-  ctx.strokeStyle = TEXT
+  ctx.strokeStyle = ink.text
   ctx.globalAlpha = 0.28
   ctx.lineWidth = 1
   ctx.stroke()
@@ -126,9 +129,15 @@ onMounted(() => {
   observer.observe(el)
   resize()
   stop = registerTickerCallback(frame)
+  stopTheme = onThemeChange((theme) => {
+    ink = PALETTES[theme]
+    resize()
+    draw()
+  })
 })
 onUnmounted(() => {
   stop?.()
+  stopTheme?.()
   observer?.disconnect()
 })
 </script>
@@ -152,4 +161,8 @@ onUnmounted(() => {
   background: color-mix(in srgb, var(--ds-surface-interactive) 55%, transparent);
   box-shadow: inset 0 -2px 0 var(--ds-accent), inset 0 0 18px -8px var(--ds-particle-gold);
 }
+
+/* ── Ice (light) theme ── */
+:root[data-theme='light'] .visualizer:hover { filter: saturate(1.2) drop-shadow(0 0 6px color-mix(in srgb, var(--ds-frost-glint) 60%, transparent)); }
+:root[data-theme='light'] .full:hover { box-shadow: inset 0 -2px 0 var(--ds-accent), inset 0 0 18px -8px var(--ds-frost-glint); }
 </style>

@@ -3,6 +3,7 @@ import { markRaw, onMounted, onUnmounted, ref, shallowRef, watch } from 'vue'
 import RippleHeading from '@/components/ui/RippleHeading.vue'
 import { PERSONAL_WORLDS, type PersonalWorld } from '@/data/portfolio'
 import { registerTickerCallback, useContinuumState } from '@/composables/useMasterTicker'
+import { currentTheme, onThemeChange, type Theme } from '@/composables/useTheme'
 import WorldEmblem from './WorldEmblem.vue'
 import VoxelEasterEgg from './VoxelEasterEgg.vue'
 import SpotifyWorldCard from './SpotifyWorldCard.vue'
@@ -328,14 +329,26 @@ function onSlotClick(event: MouseEvent) {
 const SEGMENTS = 44
 const RING_POINTS = 72
 const REPEL_RADIUS = 110
-const GOLD = '229, 192, 123'
-const VERMILION = '255, 106, 69'
-const PAPER = '243, 241, 236'
+/** canvas inks as `r, g, b`; Fire keeps the original gold/vermilion/paper, Ice swaps to cyan/sky/navy */
+const INKS = {
+  dark: { gold: '229, 192, 123', vermilion: '255, 106, 69', paper: '243, 241, 236' },
+  light: { gold: '14, 116, 144', vermilion: '2, 132, 199', paper: '11, 22, 38' },
+} as const
+let GOLD: string = INKS.dark.gold
+let VERMILION: string = INKS.dark.vermilion
+let PAPER: string = INKS.dark.paper
 const STRANDS = [
   { bow: -20, color: GOLD, alpha: 0.6, width: 1.2 },
   { bow: 4, color: PAPER, alpha: 0.22, width: 0.8 },
   { bow: 22, color: VERMILION, alpha: 0.55, width: 1.2 },
 ]
+function applyInk(theme: Theme) {
+  ;({ gold: GOLD, vermilion: VERMILION, paper: PAPER } = INKS[theme])
+  STRANDS[0]!.color = GOLD
+  STRANDS[1]!.color = PAPER
+  STRANDS[2]!.color = VERMILION
+}
+applyInk(currentTheme())
 
 /** a sprung polyline: rest pose (rx, ry), displacement (dx, dy) and velocity (vx, vy) */
 interface Line { n: number; closed: boolean; rx: Float32Array; ry: Float32Array; dx: Float32Array; dy: Float32Array; vx: Float32Array; vy: Float32Array }
@@ -680,6 +693,7 @@ function releaseScene() {
   canvasKey.value++
 }
 
+let stopTheme: (() => void) | null = null
 onMounted(() => {
   sceneObserver = new IntersectionObserver((entries) => {
     near = entries[entries.length - 1].isIntersecting
@@ -695,11 +709,13 @@ onMounted(() => {
   const player = stage.value?.querySelector('.slot--music')
   if (player) resizer.observe(player)
   unregister = registerTickerCallback(frame)
+  stopTheme = onThemeChange((theme) => { applyInk(theme); if (ctx) draw(0, 0) })
 })
 
 onUnmounted(() => {
   unmounted = true
   unregister?.()
+  stopTheme?.()
   window.clearTimeout(releaseTimer)
   resizer?.disconnect()
   window.clearTimeout(boomTimer)
@@ -907,4 +923,13 @@ figcaption::after { content: '2007' / ''; font-family: var(--ds-font-mono); font
   .frame::after { transition: translate 800ms var(--ease-out-expo), opacity 200ms; }
   .player:active { scale: 0.99; }
 }
+
+/* ── Ice (light) theme ── */
+:root[data-theme='light'] .paper { filter: drop-shadow(0 2px 2px rgb(11 22 38 / 0.16)) drop-shadow(0 12px 14px rgb(11 22 38 / 0.14)) drop-shadow(0 26px 34px rgb(11 22 38 / 0.16)); }
+:root[data-theme='light'] .medallion:hover .paper { filter: drop-shadow(0 0 1px color-mix(in srgb, var(--ds-accent) 80%, transparent)) drop-shadow(0 12px 14px rgb(11 22 38 / 0.16)) drop-shadow(0 26px 40px color-mix(in srgb, var(--ds-frost-glint) 30%, transparent)); }
+:root[data-theme='light'] .toy::before { background: radial-gradient(circle at 42% 38%, color-mix(in srgb, var(--ds-frost-glint) 22%, transparent), color-mix(in srgb, var(--ds-accent) 8%, transparent) 42%, transparent 68%); }
+:root[data-theme='light'] .toy:is(:hover, :focus-visible) .name--toy { color: var(--ds-accent); box-shadow: 0 0 0 1px color-mix(in srgb, var(--ds-accent) 40%, transparent), var(--ds-shadow-soft); }
+:root[data-theme='light'] .player:hover :deep(.sp-card),
+:root[data-theme='light'] .player:focus-within :deep(.sp-card) { box-shadow: 0 0 0 1px color-mix(in srgb, var(--ds-frost-glint) 40%, transparent), var(--ds-shadow-lift); }
+:root[data-theme='light'] .name { box-shadow: var(--ds-shadow-soft); }
 </style>

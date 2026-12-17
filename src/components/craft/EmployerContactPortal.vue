@@ -378,4 +378,7 @@ onUnmounted(() => {
   .row:is(:hover, :focus-visible) :is(.label, .arrow, .arrow.down) { translate: none; }
   .row:is(:hover, :focus-visible) .cat img { scale: none; }
 }
+
+/* ── Ice (light) theme ── */
+:root[data-theme='light'] .horizon { box-shadow: 0 0 14px 1px color-mix(in srgb, var(--ds-frost-glint) 60%, transparent); }
 </style>
