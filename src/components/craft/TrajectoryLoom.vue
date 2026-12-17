@@ -580,4 +580,10 @@ const AXIS = [
 @media (prefers-reduced-motion: no-preference) {
   :is(.node, .chip, .companion):active { scale: .97; }
 }
+
+/* ── Ice (light) theme ── */
+@media (min-width: 768px) {
+  :root[data-theme='light'] .tag { background: var(--ds-glass-strong); box-shadow: var(--ds-shadow-soft); }
+  :root[data-theme='light'] .node--academia .tag { background: color-mix(in srgb, var(--uni) 10%, var(--ds-glass-strong)); }
+}
 </style>

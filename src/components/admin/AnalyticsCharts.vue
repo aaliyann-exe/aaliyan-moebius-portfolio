@@ -63,8 +63,8 @@ const groups = computed(() => {
         <path d="M0 125H600 M0 67H600 M0 10H600" class="gridline"/>
         <polyline :points="points.map(p => p.x+','+p.y).join(' ')" class="visits"/>
         <polyline :points="points.map(p => p.x+','+p.uniqueY).join(' ')" class="unique"/>
-        <circle v-for="p in points" :key="p.bucket" :cx="p.x" :cy="p.y" r="2.4" fill="#FF6A45"/>
-        <path v-if="selected" :d="'M'+selected.x+' 0v130'" stroke="#F3F1EC"/>
+        <circle v-for="p in points" :key="p.bucket" :cx="p.x" :cy="p.y" r="2.4" fill="#FF6A45" class="dot"/>
+        <path v-if="selected" :d="'M'+selected.x+' 0v130'" stroke="#F3F1EC" class="cursor"/>
       </svg>
       <p v-else>No visits in this period.</p>
       <output v-if="selected">{{ date(selected.bucket) }}, {{ selected.visits }} visits, {{ selected.uniqueVisitors }} unique</output>
@@ -74,9 +74,9 @@ const groups = computed(() => {
       <svg viewBox="0 0 360 180" role="img" aria-label="Visit locations by latitude and longitude">
         <path v-for="x in 11" :key="'x'+x" :d="'M'+x*30+' 0v180'" class="gridline"/>
         <path v-for="y in 5" :key="y" :d="'M0 '+y*30+'h360'" class="gridline"/>
-        <g fill="#26262E"><path d="M12 23l30-7 32 3 18 9 18 6-4 13-19 8-8 18-15 3-9-12-9-5-15-24z M99 79l14-2 23 13-6 25-15 24-7 9-3-28-9-25z M127 12l31-4-8 19-16 4z"/>
+        <g fill="#26262E" class="land"><path d="M12 23l30-7 32 3 18 9 18 6-4 13-19 8-8 18-15 3-9-12-9-5-15-24z M99 79l14-2 23 13-6 25-15 24-7 9-3-28-9-25z M127 12l31-4-8 19-16 4z"/>
         <path d="M162 56l17-6 21 5 15 19-13 16-6 22-9 13-11-24-5-14-16-12z M168 49l9-15 12-6 7 10 17-12 38-12 45 1 48 12-9 11-26 6-11 18-16 2-9 15-8-10-9 15-10-20-12 1-13-12-22-3-9 5z M291 115l21-9 17 8 5 14-18 3-12-4-16 3z"/></g>
-        <circle v-for="l in dots" :key="[l.country,l.region,l.city].join('/')" :cx="180+Number(l.longitude)" :cy="90-Number(l.latitude)" :r="Math.min(6,2+Math.log1p(l.visits))" fill="#E5C07B"><title>{{ l.city || l.country }}, {{ l.visits }} visits</title></circle>
+        <circle v-for="l in dots" :key="[l.country,l.region,l.city].join('/')" :cx="180+Number(l.longitude)" :cy="90-Number(l.latitude)" :r="Math.min(6,2+Math.log1p(l.visits))" fill="#E5C07B" class="loc"><title>{{ l.city || l.country }}, {{ l.visits }} visits</title></circle>
       </svg><p v-if="!dots.length">No coordinates recorded.</p>
     </section>
   </div>
@@ -116,4 +116,24 @@ summary:is(:hover, :focus-visible), output:hover { color: var(--ds-particle-gold
 .rank:is(:hover, :focus-visible) svg { color: var(--ds-accent); }
 circle:hover { stroke: var(--ds-text); }
 @media (prefers-reduced-motion: no-preference) { summary:active { scale: .97; } }
+
+/* ── Ice (light) theme ── */
+:root[data-theme='light'] section { border-top-color: var(--ds-border); }
+:root[data-theme='light'] section:is(:hover, :focus-within) { border-color: var(--ds-accent); }
+:root[data-theme='light'] .kpis > div { border-left-color: var(--ds-accent); }
+:root[data-theme='light'] strong { color: var(--ds-text); }
+:root[data-theme='light'] :is(small, p) { color: var(--ds-text-muted); }
+:root[data-theme='light'] :is(small span, .unique) { color: var(--ds-particle-gold); }
+:root[data-theme='light'] .gridline { stroke: var(--ds-border); }
+:root[data-theme='light'] .visits { stroke: var(--ds-accent); }
+:root[data-theme='light'] .unique { stroke: var(--ds-particle-gold); }
+:root[data-theme='light'] .dot { fill: var(--ds-accent); }
+:root[data-theme='light'] .cursor { stroke: var(--ds-text); }
+:root[data-theme='light'] .land { fill: var(--ds-surface-interactive); stroke: var(--ds-border); stroke-width: 0.5; }
+:root[data-theme='light'] .loc { fill: var(--ds-particle-gold); }
+:root[data-theme='light'] .rank svg { color: var(--ds-accent); background: var(--ds-surface-interactive); }
+:root[data-theme='light'] :is(details, .trace) { border-bottom-color: var(--ds-border); }
+:root[data-theme='light'] .kpis > div:is(:hover, :focus-visible) strong,
+:root[data-theme='light'] .rank:is(:hover, :focus-visible) b,
+:root[data-theme='light'] :is(summary:is(:hover, :focus-visible), output:hover) { color: var(--ds-particle-gold); }
 </style>

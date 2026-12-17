@@ -6,6 +6,7 @@ import { ACTS, CAT_AVATARS, PROFILE, type ActId } from '@/data/portfolio'
 import { vMagnetic } from './magnetic'
 import MusicVisualizer from '@/components/chrome/MusicVisualizer.vue'
 import { foley, isPlaying, readActiveSpectrum } from '@/components/chrome/lofiEngine'
+import { useTheme } from '@/composables/useTheme'
 
 const links = [
   { label: 'Email', hint: PROFILE.email, href: `mailto:${PROFILE.email}` },
@@ -15,6 +16,13 @@ const links = [
 ]
 
 const state = useContinuumState()
+const { isLight, toggleTheme } = useTheme()
+const themeLabel = computed(() => (isLight.value ? 'Switch to Fire (dark) theme' : 'Switch to Ice (light) theme'))
+
+function flipTheme() {
+  toggleTheme()
+  foley('detent')
+}
 const act = computed(() => ACTS[state.activeActIndex] ?? ACTS[0]!)
 
 const open = ref(false)
@@ -99,7 +107,11 @@ function toggleDeck(detail: { open?: boolean; play?: boolean } = {}) {
   window.dispatchEvent(new CustomEvent('continuum:toggle-deck', { detail }))
 }
 
-function quick(action: 'deck' | 'telemetry') {
+function quick(action: 'deck' | 'telemetry' | 'theme') {
+  if (action === 'theme') {
+    flipTheme()
+    return
+  }
   open.value = false
   // after the dialog has handed focus back
   pending = window.setTimeout(() => {
@@ -176,6 +188,21 @@ onUnmounted(() => {
           >
             <MusicVisualizer :read-spectrum="readActiveSpectrum" mode="compact" />
           </button>
+          <button
+            type="button"
+            class="theme-toggle tactile"
+            :class="{ 'is-ice': isLight }"
+            :aria-label="themeLabel"
+            :title="themeLabel"
+            @click="flipTheme"
+            @pointerenter="detent"
+          >
+            <span class="theme-glyphs" aria-hidden="true">
+              <svg class="glyph flame" viewBox="0 0 16 16"><path d="M8.2 1.2c.3 2.3 2.3 3.5 3.3 5.3 1.1 2 .8 4.5-.8 6A4.2 4.2 0 0 1 3.6 9.6c0-1.7.8-2.8 1.7-3.6.2 1.1.8 1.8 1.6 2.1-.2-2.1 0-4.6 1.3-6.9z" /></svg>
+              <svg class="glyph flake" viewBox="0 0 16 16"><path d="M8 1.5v13M2.37 4.75l11.26 6.5M2.37 11.25l11.26-6.5M6.2 2.7 8 4.2l1.8-1.5M6.2 13.3 8 11.8l1.8 1.5M2.6 7.1l2.2.9-.4 2.3M13.4 8.9l-2.2-.9.4-2.3" /></svg>
+            </span>
+            <span class="theme-name data-text">{{ isLight ? 'Ice' : 'Fire' }}</span>
+          </button>
           <button type="button" class="audio tactile" aria-label="Open and play Lo-Fi Deck" @click="toggleDeck({ open: true, play: true })">
             <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M5 11.5V3l9-1.5V10a2.25 2.25 0 1 1-1.5-2.1V4.8L6.5 5.8v5.7A2.25 2.25 0 1 1 5 9.4z" /></svg>
           </button>
@@ -213,6 +240,12 @@ onUnmounted(() => {
             <li>
               <button type="button" data-row class="row tactile" @click="quick('deck')">
                 <span>Toggle Lo-Fi Deck</span>
+              </button>
+            </li>
+            <li>
+              <button type="button" data-row class="row tactile" :aria-pressed="isLight" @click="quick('theme')">
+                <span>{{ isLight ? 'Switch to Fire theme' : 'Switch to Ice theme' }}</span>
+                <kbd class="data-text text-muted">{{ isLight ? 'Ice on' : 'Fire on' }}</kbd>
               </button>
             </li>
             <li>
@@ -495,4 +528,74 @@ onUnmounted(() => {
 @media (prefers-reduced-motion: reduce) {
   .row::before { transition: none; }
 }
+/* ── Fire / Ice theme toggle ── */
+.theme-toggle {
+  display: inline-flex;
+  min-height: 2.75rem;
+  min-width: 2.75rem;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  gap: 0.4rem;
+  padding: 0 0.7rem;
+  border: 1px solid var(--ds-text-muted);
+  border-radius: 999px;
+  color: var(--ds-text);
+  transition: border-color 180ms var(--ease-out-quint), box-shadow 220ms var(--ease-out-quint), translate 180ms var(--ease-out-quint), scale 160ms var(--ease-out-quint), background-color 200ms var(--ease-out-quint);
+}
+.theme-toggle:is(:hover, :focus-visible) {
+  border-color: var(--ds-accent);
+  background: color-mix(in srgb, var(--ds-accent) 10%, transparent);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--ds-accent) 18%, transparent);
+}
+.theme-glyphs { position: relative; display: grid; width: 1.05rem; height: 1.05rem; }
+.glyph { grid-area: 1 / 1; width: 100%; height: 100%; transition: opacity 260ms var(--ease-out-quint), rotate 420ms var(--ease-out-expo), scale 420ms var(--ease-out-expo); }
+.flame { fill: var(--ds-accent); }
+.flake { fill: none; stroke: var(--ds-accent); stroke-width: 1.4; stroke-linecap: round; stroke-linejoin: round; opacity: 0; rotate: -90deg; scale: 0.5; }
+.theme-toggle.is-ice .flame { opacity: 0; rotate: 60deg; scale: 0.5; }
+.theme-toggle.is-ice .flake { opacity: 1; rotate: 0deg; scale: 1; }
+.theme-toggle:hover .flame { animation: flicker 900ms ease-in-out infinite; }
+.theme-toggle.is-ice:hover .flake { rotate: 60deg; }
+.theme-name { display: none; color: var(--ds-text-muted); transition: color 180ms var(--ease-out-quint); }
+.theme-toggle:is(:hover, :focus-visible) .theme-name { color: var(--ds-text); }
+@media (min-width: 64rem) { .theme-name { display: inline; } }
+@keyframes flicker { 0%, 100% { scale: 1 1; } 40% { scale: 0.92 1.08; } 70% { scale: 1.05 0.96; } }
+@media (prefers-reduced-motion: reduce) {
+  .glyph { transition: opacity 1ms; rotate: none !important; scale: none !important; }
+  .theme-toggle:hover .flame { animation: none; }
+}
+
+/* ── Ice (light) theme ── */
+:root[data-theme='light'] .island {
+  border-color: color-mix(in srgb, var(--ds-border) 90%, white);
+  background: var(--ds-glass);
+  backdrop-filter: blur(20px) saturate(180%);
+  -webkit-backdrop-filter: blur(20px) saturate(180%);
+  box-shadow: var(--ds-shadow-soft), inset 0 1px 0 var(--ds-sheen);
+}
+:root[data-theme='light'] .island.is-condensed { background: var(--ds-glass-strong); }
+:root[data-theme='light'] .island:hover {
+  border-color: color-mix(in srgb, var(--ds-accent) 38%, var(--ds-border));
+  box-shadow: var(--ds-shadow-soft), inset 0 1px 0 var(--ds-sheen), inset 0 0 22px -12px var(--ds-frost-glint);
+}
+:root[data-theme='light'] .island::after {
+  background: radial-gradient(180px circle at var(--sheen-x) var(--sheen-y), color-mix(in srgb, var(--ds-frost-glint) 80%, transparent), transparent 70%);
+}
+:root[data-theme='light'] :is(.trigger, .audio, .theme-toggle) { border-color: var(--ds-border); background-color: var(--ds-surface-elevated); }
+:root[data-theme='light'] :is(.trigger, .audio, .theme-toggle):is(:hover, :focus-visible) { border-color: var(--ds-accent); background-color: var(--ds-surface-interactive); }
+:root[data-theme='light'] .link:hover { text-shadow: none; }
+:root[data-theme='light'] .header-wave.is-live:is(:hover, :focus-visible) { filter: drop-shadow(0 0 6px var(--ds-frost-glint)); }
+:root[data-theme='light'] .cat-avatar::after { background: linear-gradient(115deg, transparent 35%, rgb(255 255 255 / 0.85) 50%, transparent 65%); background-size: 250% 100%; background-position: 130% 0; }
+:root[data-theme='light'] .badge:is(:hover, :focus-visible) .numeral { text-shadow: none; }
+:root[data-theme='light'] .trigger:is(:hover, :focus-visible) kbd,
+:root[data-theme='light'] .row:is(:hover, :focus-visible) kbd { text-shadow: none; }
+:root[data-theme='light'] .overlay { background: var(--ds-scrim); }
+:root[data-theme='light'] .palette {
+  border-color: var(--ds-border);
+  background: var(--ds-glass-strong);
+  backdrop-filter: blur(22px) saturate(180%);
+  -webkit-backdrop-filter: blur(22px) saturate(180%);
+  box-shadow: var(--ds-shadow-lift), inset 0 1px 0 var(--ds-sheen);
+}
+:root[data-theme='light'] .row::before { background: linear-gradient(var(--ds-accent), var(--ds-frost-glint)); }
 </style>

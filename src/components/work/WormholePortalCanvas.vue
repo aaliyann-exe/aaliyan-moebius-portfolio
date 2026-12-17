@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, nextTick, onUnmounted, ref, watch } from 'vue'
 import { registerTickerCallback } from '@/composables/useMasterTicker'
+import { currentTheme, type Theme } from '@/composables/useTheme'
 import { ALL_PROJECTS } from '@/data/portfolio'
 import { chamberTransition, endWarp, host, IRIS_AT, WARP_MS, type Warp } from './chamberTransition'
 
@@ -8,9 +9,6 @@ const RINGS = 22
 const SEGMENTS = 48
 const STREAKS = 150
 const MAX_DPR = 1.5
-const VOID = '#08080a'
-// DESIGN.md: vermilion, particle gold, warm bone
-const TINTS = ['#ff6a45', '#e5c07b', '#f3f1ec'] as const
 const total = String(ALL_PROJECTS.length).padStart(2, '0')
 
 // every table is built once; the frame loop allocates nothing
@@ -50,9 +48,33 @@ function sprite(stops: [number, string][]) {
   }
   return c
 }
-const glow = sprite([[0, 'rgb(229 192 123 / 0.75)'], [0.3, 'rgb(255 106 69 / 0.32)'], [1, 'rgb(255 106 69 / 0)']])
 const hole = sprite([[0, '#000'], [0.6, '#000'], [1, 'rgb(0 0 0 / 0)']])
-const rim = sprite([[0.52, 'rgb(255 106 69 / 0)'], [0.66, 'rgb(243 241 236 / 0.55)'], [0.74, 'rgb(229 192 123 / 0.45)'], [0.86, 'rgb(255 106 69 / 0.2)'], [1, 'rgb(255 106 69 / 0)']])
+
+interface Ink { void: string; tints: readonly [string, string, string]; blend: GlobalCompositeOperation; glow: HTMLCanvasElement; rim: HTMLCanvasElement }
+/** Fire: DESIGN.md vermilion, particle gold, warm bone, added light on a black void.
+ *  Ice: sky, deep cyan, navy ink, painted over a frost void ('lighter' would wash out to white). */
+const inks: Partial<Record<Theme, Ink>> = {}
+function inkFor(theme: Theme): Ink {
+  const cached = inks[theme]
+  if (cached) return cached
+  const ink: Ink = theme === 'light'
+    ? {
+        void: '#f4f8fc',
+        tints: ['#0284c7', '#0e7490', '#0b1626'],
+        blend: 'source-over',
+        glow: sprite([[0, 'rgb(56 189 248 / 0.55)'], [0.3, 'rgb(2 132 199 / 0.22)'], [1, 'rgb(2 132 199 / 0)']]),
+        rim: sprite([[0.52, 'rgb(2 132 199 / 0)'], [0.66, 'rgb(11 22 38 / 0.35)'], [0.74, 'rgb(56 189 248 / 0.5)'], [0.86, 'rgb(2 132 199 / 0.2)'], [1, 'rgb(2 132 199 / 0)']]),
+      }
+    : {
+        void: '#08080a',
+        tints: ['#ff6a45', '#e5c07b', '#f3f1ec'],
+        blend: 'lighter',
+        glow: sprite([[0, 'rgb(229 192 123 / 0.75)'], [0.3, 'rgb(255 106 69 / 0.32)'], [1, 'rgb(255 106 69 / 0)']]),
+        rim: sprite([[0.52, 'rgb(255 106 69 / 0)'], [0.66, 'rgb(243 241 236 / 0.55)'], [0.74, 'rgb(229 192 123 / 0.45)'], [0.86, 'rgb(255 106 69 / 0.2)'], [1, 'rgb(255 106 69 / 0)']]),
+      }
+  inks[theme] = ink
+  return ink
+}
 
 const canvas = ref<HTMLCanvasElement | null>(null)
 const diver = ref<HTMLElement | null>(null)
@@ -147,16 +169,18 @@ function draw(w: Warp, t: number, dt: number) {
   spin += pose.turn * dt
   veil = pose.veil
 
+  const ink = inkFor(currentTheme())
+  const TINTS = ink.tints
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0)
   ctx.globalCompositeOperation = 'source-over'
   ctx.clearRect(0, 0, width, height)
   ctx.globalAlpha = pose.veil
-  ctx.fillStyle = VOID
+  ctx.fillStyle = ink.void
   ctx.fillRect(0, 0, width, height)
 
   const unit = Math.max(width, height)
-  ctx.globalCompositeOperation = 'lighter'
-  stamp(ctx, glow, unit * 0.24 * pose.scale, pose.alpha)
+  ctx.globalCompositeOperation = ink.blend
+  stamp(ctx, ink.glow, unit * 0.24 * pose.scale, pose.alpha)
 
   // exponential depth: a constant speed reads as a constant zoom; fog hides both ends
   const near = unit * 0.025 * pose.scale
@@ -213,8 +237,8 @@ function draw(w: Warp, t: number, dt: number) {
     const r = pose.iris * Math.hypot(width, height) * 1.4
     ctx.globalCompositeOperation = 'destination-out'
     stamp(ctx, hole, r, 1)
-    ctx.globalCompositeOperation = 'lighter'
-    stamp(ctx, rim, r, Math.sin(Math.PI * pose.iris))
+    ctx.globalCompositeOperation = ink.blend
+    stamp(ctx, ink.rim, r, Math.sin(Math.PI * pose.iris))
   }
   ctx.globalAlpha = 1
 }
@@ -317,4 +341,8 @@ canvas { display: block; width: 100%; height: 100%; }
 .readout { position: absolute; top: 50%; left: 50%; translate: -50% -50%; width: max-content; max-width: calc(100vw - 2rem); margin: 0; padding: 0.4rem 0.8rem; border: 1px solid var(--ds-border); border-radius: 2px; background: rgb(8 8 10 / 0.92); color: var(--ds-text); text-align: center; text-transform: uppercase; opacity: 0; }
 .diver { position: absolute; overflow: hidden; border: 1px solid color-mix(in oklab, var(--ds-accent) 70%, var(--ds-border)); border-radius: 6px; background: var(--ds-surface-elevated); will-change: transform, opacity; }
 .diver img { display: block; width: 100%; height: auto; aspect-ratio: 16 / 10; object-fit: cover; }
+
+/* ── Ice (light) theme ── */
+:root[data-theme='light'] .readout { background: var(--ds-glass-strong); -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px); box-shadow: var(--ds-shadow-soft); }
+:root[data-theme='light'] .diver { box-shadow: var(--ds-shadow-lift); }
 </style>

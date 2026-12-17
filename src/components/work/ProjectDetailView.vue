@@ -633,4 +633,24 @@ kbd { padding: 0 0.35rem; border: 1px solid var(--ds-border); border-bottom-widt
   .headline .chips, .modes button:is(:hover, :focus-visible) { translate: none; transition: none; }
   .modes button:active { scale: none; }
 }
+
+/* ── Ice (light) theme ── */
+:root[data-theme='light'] .floor { background-image: linear-gradient(rgb(11 22 38 / 0.07) 1px, transparent 1px), linear-gradient(90deg, rgb(11 22 38 / 0.07) 1px, transparent 1px); }
+:root[data-theme='light'] .mark { color: rgb(2 132 199 / 0.07); }
+:root[data-theme='light'] .bar { background: var(--ds-glass-strong); -webkit-backdrop-filter: blur(16px) saturate(170%); backdrop-filter: blur(16px) saturate(170%); }
+:root[data-theme='light'] .hero-shot { box-shadow: var(--ds-shadow-lift); }
+:root[data-theme='light'] .modes button { background: linear-gradient(color-mix(in srgb, var(--ds-frost-glint) 24%, transparent), color-mix(in srgb, var(--ds-frost-glint) 24%, transparent)) left / 0% 100% no-repeat; }
+:root[data-theme='light'] .modes button:is(:hover, :focus-visible) { background-size: 100% 100%; }
+:root[data-theme='light'] .modes button[aria-pressed='true'] { background: var(--ds-accent); }
+:root[data-theme='light'] .spec { background-image: linear-gradient(rgb(2 132 199 / 0.1) 1px, transparent 1px), linear-gradient(90deg, rgb(2 132 199 / 0.1) 1px, transparent 1px); }
+:root[data-theme='light'] .sheen { background: radial-gradient(circle at var(--mx) var(--my), rgb(255 255 255 / 0.5), transparent 45%); }
+:root[data-theme='light'] .cell { box-shadow: var(--ds-shadow-soft); }
+:root[data-theme='light'] .title { text-shadow: 0 2px 28px var(--ds-surface), 0 0 8px var(--ds-surface); }
+:root[data-theme='light'] .slab { box-shadow: inset 3px 0 0 var(--ds-border), 0 6px 0 -1px var(--ds-surface), 0 7px 0 -1px var(--ds-border), 0 24px 40px -28px rgb(11 22 38 / 0.28); }
+:root[data-theme='light'] .slab:is(:hover, .on, .reflection) { box-shadow: inset 3px 0 0 var(--ds-accent), 0 6px 0 -1px var(--ds-surface), 0 7px 0 -1px var(--ds-border), 0 24px 40px -28px rgb(11 22 38 / 0.28); }
+:root[data-theme='light'] .slab.dim { box-shadow: inset 3px 0 0 var(--ds-border); }
+:root[data-theme='light'] .console { box-shadow: inset 0 1px 0 var(--ds-sheen), 0 8px 0 -2px var(--ds-surface-elevated), 0 9px 0 -2px var(--ds-border), 0 36px 60px -36px rgb(11 22 38 / 0.35); }
+
+/* ── Ice (light) theme ── */
+:root[data-theme='light'] .chamber { background: radial-gradient(120% 80% at 80% 0%, color-mix(in srgb, var(--ds-frost-glint) 12%, transparent), transparent 60%), rgb(244 248 252 / 0.98); }
 </style>

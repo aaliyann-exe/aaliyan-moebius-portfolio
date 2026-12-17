@@ -150,4 +150,10 @@ const state = useContinuumState()
   background: var(--ds-accent);
   box-shadow: 0 0 12px 3px color-mix(in srgb, var(--ds-accent) 55%, transparent);
 }
+
+/* ── Ice (light) theme ── */
+:root[data-theme='light'] .tip { box-shadow: var(--ds-shadow-soft); }
+:root[data-theme='light'] .stop:is(:hover, :focus-visible) .tick,
+:root[data-theme='light'] .subtick:hover { background: var(--ds-accent); box-shadow: 0 0 8px var(--ds-frost-glint); }
+:root[data-theme='light'] .readout:hover { text-shadow: none; }
 </style>

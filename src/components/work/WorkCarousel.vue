@@ -555,4 +555,10 @@ onUnmounted(() => {
 @media (prefers-reduced-motion: no-preference) {
   .shot::after { transition: opacity 160ms ease-out; }
 }
+
+/* ── Ice (light) theme ── */
+:root[data-theme='light'] .rail.over { stroke: rgb(11 22 38 / 0.14); }
+:root[data-theme='light'] .card.front { box-shadow: var(--ds-shadow-lift), 0 0 0 1px color-mix(in srgb, var(--ds-frost-glint) 25%, transparent); }
+:root[data-theme='light'] .card::before { background: radial-gradient(8rem circle at var(--spot-x, 50%) var(--spot-y, 0%), var(--ds-frost-glint), transparent) border-box; }
+:root[data-theme='light'] .glare { background: linear-gradient(115deg, transparent 38%, rgb(255 255 255 / 0.55) 50%, transparent 62%); }
 </style>

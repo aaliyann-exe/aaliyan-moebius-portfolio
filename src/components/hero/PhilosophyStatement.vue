@@ -444,4 +444,19 @@ onUnmounted(() => {
   .metric:active { scale: none; }
   .term:hover .divider, .metric:hover > .rule { scale: none; }
 }
+
+/* ── Ice (light) theme ── */
+:root[data-theme='light'] .metric {
+  background: var(--ds-glass);
+  -webkit-backdrop-filter: blur(10px) saturate(160%);
+  backdrop-filter: blur(10px) saturate(160%);
+  box-shadow: inset 0 0 0 1px var(--ds-border);
+}
+:root[data-theme='light'] .metric:hover {
+  background: var(--ds-surface-elevated);
+  box-shadow: inset 2px 0 0 var(--ds-accent), inset 0 0 0 1px var(--ds-border), 0 12px 26px -16px color-mix(in srgb, var(--ds-accent) 55%, transparent);
+}
+:root[data-theme='light'] .headline :deep(.glyph-word:hover) { text-shadow: 0 0 18px color-mix(in srgb, var(--ds-frost-glint) 55%, transparent); }
+:root[data-theme='light'] .term:hover,
+:root[data-theme='light'] .metric:hover > dd { text-shadow: 0 0 16px color-mix(in srgb, var(--ds-frost-glint) 50%, transparent); }
 </style>

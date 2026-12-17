@@ -345,4 +345,13 @@ onUnmounted(() => {
   50% { transform: translateX(2px); }
   75% { transform: translateX(-1px); }
 }
+
+/* ── Ice (light) theme ── */
+:root[data-theme='light'] .unit {
+  background: var(--ds-glass-strong);
+  -webkit-backdrop-filter: blur(12px) saturate(160%);
+  backdrop-filter: blur(12px) saturate(160%);
+  box-shadow: var(--ds-shadow-soft);
+}
+:root[data-theme='light'] .cell.lead { background: var(--ds-frost-glint); }
 </style>

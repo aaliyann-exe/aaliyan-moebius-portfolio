@@ -434,4 +434,7 @@ onMounted(async () => {
 @media (prefers-reduced-motion: no-preference) {
   :is(button.cell, .bar, .seg, .repo-link):active { scale: .97; }
 }
+
+/* ── Ice (light) theme ── */
+:root[data-theme='light'] .cell.lift { box-shadow: 0 0.35rem 0.75rem rgb(11 22 38 / 0.2); }
 </style>

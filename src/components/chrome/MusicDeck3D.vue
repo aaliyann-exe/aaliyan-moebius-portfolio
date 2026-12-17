@@ -651,8 +651,8 @@ button:disabled { opacity: 0.4; }
 .files { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; }
 .file { padding: 0.25rem 0.6rem; border: 1px solid var(--ds-text-muted); border-radius: 4px; color: var(--ds-text); cursor: pointer; }
 .sfx { border-radius: 999px; }
-.sfx[aria-pressed='true'] { border-color: #ff6a45; color: #ff6a45; }
-.sfx:disabled { border-color: #9a989e; color: #9a989e; cursor: not-allowed; }
+.sfx[aria-pressed='true'] { border-color: var(--ds-accent); color: var(--ds-accent); }
+.sfx:disabled { border-color: var(--ds-text-muted); color: var(--ds-text-muted); cursor: not-allowed; }
 .file:focus-within { outline: 2px solid var(--ds-focus); outline-offset: 3px; }
 .hint { margin: 0; color: var(--ds-text-muted); }
 .notice { margin: 0; color: var(--ds-accent); }
@@ -719,4 +719,27 @@ button:disabled { opacity: 0.4; }
   .pick:hover:not(:disabled) .vinyl { translate: none; }
   .console, .panel, .body > *, .stage > * { transition: none !important; }
 }
+
+/* ── Ice (light) theme ── */
+:root[data-theme='light'] .glass {
+  border: 1px solid var(--ds-border);
+  background: var(--ds-glass-strong);
+  -webkit-backdrop-filter: blur(18px) saturate(180%);
+  backdrop-filter: blur(18px) saturate(180%);
+  box-shadow: var(--ds-shadow-lift), inset 0 1px 0 var(--ds-sheen);
+}
+:root[data-theme='light'] .console:hover { box-shadow: var(--ds-shadow-lift), 0 0 0 1px color-mix(in srgb, var(--ds-accent) 40%, transparent), inset 0 0 16px -8px var(--ds-frost-glint); }
+:root[data-theme='light'] .stage {
+  background:
+    radial-gradient(70% 60% at 50% 40%, color-mix(in srgb, var(--ds-frost-glint) 14%, transparent), transparent 70%),
+    var(--ds-surface-interactive);
+}
+:root[data-theme='light'] .stage:hover { box-shadow: inset 0 0 28px -14px var(--ds-frost-glint); }
+:root[data-theme='light'] .ghost { box-shadow: var(--ds-shadow-lift); }
+:root[data-theme='light'] .sleeve { background: var(--ds-surface-elevated); }
+:root[data-theme='light'] .sleeve:hover { background: color-mix(in srgb, var(--ds-surface-elevated) 88%, var(--ds-frost-glint) 12%); }
+:root[data-theme='light'] .is-playing .led { box-shadow: 0 0 10px 2px var(--ds-frost-glint); }
+:root[data-theme='light'] .key.main:is(:hover, :focus-visible):not(:disabled) { filter: brightness(1.06); box-shadow: 0 6px 18px -6px var(--ds-accent), inset 0 0 0 1px var(--ds-frost-glint); }
+:root[data-theme='light'] :is(.opener:is(:hover, :focus-visible), .readout:hover, .level:hover .value, .notice:hover, .sleeve:hover .caption .name, .sleeve:hover .caption .data-text) { text-shadow: none; }
+:root[data-theme='light'] .opener:is(:hover, :focus-visible) { color: var(--ds-accent); }
 </style>
