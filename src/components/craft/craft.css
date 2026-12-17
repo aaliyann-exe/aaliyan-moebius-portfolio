@@ -34,3 +34,28 @@
 @media (prefers-reduced-motion: reduce) {
   #about :is(.principle, .identity)::after { transition: none; }
 }
+
+/*
+ * stack -> worlds bloom rings (main.css draws them on #worlds::after). That overlay used inset: 0,
+ * so both rings were cut flat at the top edge of #worlds. Lift the overlay into #stack (overflow-y
+ * stays visible; [data-act] only clips x), re-centre the rings by the same lift, and feather both
+ * ends with a mask so the arcs dissolve instead of stopping on a hard line.
+ */
+@media (prefers-reduced-motion: no-preference) {
+  /* PersonalWorlds sets overflow: clip on both axes; free the y axis only while the rings draw */
+  #worlds[data-fx~='enter'] { overflow-x: clip; overflow-y: visible; --ring-lift: 60dvh; --ring-at: 50% calc(50dvh + var(--ring-lift)); }
+  #worlds[data-fx~='enter']::after {
+    inset: calc(var(--ring-lift) * -1) 0 0;
+    background:
+      radial-gradient(circle var(--bloom) at var(--ring-at), transparent calc(100% - 2px), var(--ds-accent) calc(100% - 1px), transparent 100%),
+      radial-gradient(circle calc(var(--bloom) * 0.66) at var(--ring-at), transparent calc(100% - 2px), var(--ds-particle-gold) calc(100% - 1px), transparent 100%);
+    -webkit-mask-image: linear-gradient(transparent, #000 calc(var(--ring-lift) * 0.85), #000 calc(100% - 14dvh), transparent);
+    mask-image: linear-gradient(transparent, #000 calc(var(--ring-lift) * 0.85), #000 calc(100% - 14dvh), transparent);
+  }
+  :root[data-theme='light'] #worlds[data-fx~='enter']::after {
+    background:
+      radial-gradient(circle var(--bloom) at var(--ring-at), transparent calc(100% - 2px), var(--ds-accent) calc(100% - 1px), transparent 100%),
+      radial-gradient(circle calc(var(--bloom) * 0.66) at var(--ring-at), transparent calc(100% - 2px), var(--ds-frost-glint) calc(100% - 1px), transparent 100%);
+  }
+  /* #worlds paints after #stack at the same z-index, so the lifted rings sit above the stack tiles */
+}

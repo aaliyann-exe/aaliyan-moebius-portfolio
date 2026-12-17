@@ -270,6 +270,27 @@ const PROJECT_TAGS: Record<string, { tagline: string; accentTag: string }> = {
   'world-life-education-centre': { tagline: 'Applying to the school.', accentTag: 'Private high school' },
 }
 
+/** Projects whose home-page shot follows the site theme: `<slug>-fire.webp` / `<slug>-ice.webp`. */
+const THEMED_SHOTS: ReadonlySet<string> = new Set(['this-site'])
+
+/** Home-page screenshot for a project; Fire = dark theme, Ice = light theme. */
+export function projectShot(slug: string, theme: 'dark' | 'light'): string {
+  if (!THEMED_SHOTS.has(slug)) return `/projects/${slug}.webp`
+  return `/projects/${slug}-${theme === 'light' ? 'ice' : 'fire'}.webp`
+}
+
+/** Untinted shot used when a themed file has not been generated yet. */
+export function projectShotFallback(slug: string): string {
+  return `/projects/${slug}.webp`
+}
+
+/** `<img @error>` handler: drop to the untinted shot once, never loop. */
+export function onProjectShotError(event: Event, slug: string) {
+  const img = event.currentTarget as HTMLImageElement | null
+  const fallback = projectShotFallback(slug)
+  if (img && !img.src.endsWith(fallback)) img.src = fallback
+}
+
 export const ALL_PROJECTS: readonly UnifiedProject[] = [
   ...FLAGSHIP_PROJECTS.map((p) => ({ ...p, kind: 'personal' as const, ...PROJECT_TAGS[p.slug] })),
   ...CLIENT_PROJECTS.map((p) => ({ ...p, kind: 'client' as const, ...PROJECT_TAGS[p.slug] })),

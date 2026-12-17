@@ -3,7 +3,8 @@ import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
 import { ScrollTrigger } from 'gsap/ScrollTrigger'
 import RippleHeading from '@/components/ui/RippleHeading.vue'
 import { registerTickerCallback, useContinuumState } from '@/composables/useMasterTicker'
-import { ALL_PROJECTS } from '@/data/portfolio'
+import { onThemeChange, useTheme } from '@/composables/useTheme'
+import { ALL_PROJECTS, onProjectShotError, projectShot } from '@/data/portfolio'
 import { chamberTransition, host, registerCardRect } from './chamberTransition'
 import ProjectDetailView from './ProjectDetailView.vue'
 import WormholePortalCanvas from './WormholePortalCanvas.vue'
@@ -19,6 +20,8 @@ const DRAG_PX_PER_CARD = 280
 const DRAG_SLOP = 6
 
 const state = useContinuumState()
+const { theme } = useTheme()
+let offTheme: (() => void) | undefined
 const narrow = ref(false)
 type Mode = 'ribbon' | 'strip' | 'grid'
 const choice = ref<Mode | null>(null)
@@ -336,11 +339,14 @@ onMounted(() => {
   if (viewport.value) observer.observe(viewport.value)
   unregister = registerTickerCallback(frame)
   unregisterRect = registerCardRect(cardRect)
+  // keeps the shared theme ref in sync when the root attribute changes outside setTheme
+  offTheme = onThemeChange(() => {})
 })
 
 onUnmounted(() => {
   unregister?.()
   unregisterRect?.()
+  offTheme?.()
   observer?.disconnect()
   query?.removeEventListener('change', onQuery)
   window.removeEventListener('keydown', onKey)
@@ -411,7 +417,7 @@ onUnmounted(() => {
                     <span class="url">{{ host(p) }}</span>
                   </div>
                   <div class="shot">
-                    <img :src="`/projects/${p.slug}.webp`" :alt="`${p.title} home page`" width="960" height="600" loading="lazy" decoding="async" draggable="false">
+                    <img :src="projectShot(p.slug, theme)" :alt="`${p.title} home page`" width="960" height="600" loading="lazy" decoding="async" draggable="false" @error="onProjectShotError($event, p.slug)">
                     <span class="glare" aria-hidden="true" />
                   </div>
                   <div class="meta">
