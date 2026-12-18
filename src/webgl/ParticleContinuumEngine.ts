@@ -1,11 +1,11 @@
 import {
-  BufferAttribute, BufferGeometry, Color, InstancedMesh, Mesh, PerspectiveCamera, PlaneGeometry, Points, RingGeometry,
-  Scene, ShaderMaterial, Vector2, Vector4, WebGLRenderer,
+  BufferAttribute, BufferGeometry, Color, FramebufferTexture, InstancedMesh, LinearFilter, Mesh, PerspectiveCamera,
+  PlaneGeometry, Points, RGBFormat, RingGeometry, Scene, ShaderMaterial, Vector2, Vector4, WebGLRenderer,
 } from 'three'
 import type { ContinuumState, FormationName } from '@/composables/useMasterTicker'
 import { attractor, formationNames, generateFormations, pose } from './formations'
 import {
-  chargeFragment, chargeVertex, fragmentShader, ringFragment, ringVertex, smokeFragment, smokeVertex, vertexShader,
+  chargeFragment, chargeVertex, fragmentShader, heatHazeFragment, heatHazeVertex, ringFragment, ringVertex, vertexShader,
 } from './shaders'
 import { FIRE_SURFACE, ICE_SURFACE, isIceTheme, observeIceTheme } from './theme'
 
@@ -51,11 +51,14 @@ export class ParticleContinuumEngine {
     uniforms: this.uniforms, vertexShader: ringVertex, fragmentShader: ringFragment,
     transparent: true, depthWrite: false, depthTest: false,
   }), 3)
-  private readonly smoke = new InstancedMesh(new RingGeometry(0.9, 1, 120), new ShaderMaterial({
-    uniforms: this.uniforms, vertexShader: smokeVertex, fragmentShader: smokeFragment,
-    defines: { SMOKE_STEPS: this.lowTier ? 10 : 16 },
-    transparent: true, depthWrite: false, depthTest: false,
-  }), 3)
+  private readonly hazeScene = new Scene()
+  private readonly hazeFrame = { value: null as FramebufferTexture | null }
+  private readonly haze = new Mesh(new PlaneGeometry(2, 2), new ShaderMaterial({
+    uniforms: { ...this.uniforms, sceneColor: this.hazeFrame },
+    vertexShader: heatHazeVertex, fragmentShader: heatHazeFragment,
+    depthWrite: false, depthTest: false, toneMapped: false,
+  }))
+  private readonly bufferSize = new Vector2()
   private readonly core = new Mesh(new PlaneGeometry(2, 2), new ShaderMaterial({
     uniforms: this.uniforms, vertexShader: chargeVertex, fragmentShader: chargeFragment,
     transparent: true, depthWrite: false, depthTest: false,
@@ -97,10 +100,11 @@ export class ParticleContinuumEngine {
       const points = new Points(this.geometry, this.material)
       points.frustumCulled = false
       this.rings.frustumCulled = false
-      this.smoke.frustumCulled = false
+      this.haze.frustumCulled = false
       this.core.frustumCulled = false
       points.renderOrder = 2
-      this.scene.add(points, this.rings, this.smoke, this.core)
+      this.scene.add(points, this.rings, this.core)
+      this.hazeScene.add(this.haze)
       this.resize()
       this.stopTheme = observeIceTheme(ice => { this.iceTarget = Number(ice) })
     } catch (error) {
@@ -240,6 +244,26 @@ export class ParticleContinuumEngine {
     this.transition = 1
   }
 
+  private renderHeatHaze() {
+    const { x: width, y: height } = this.renderer.getDrawingBufferSize(this.bufferSize)
+    let frame = this.hazeFrame.value
+    if (!frame || frame.image.width !== width || frame.image.height !== height) {
+      frame?.dispose()
+      frame = new FramebufferTexture(width, height)
+      frame.format = RGBFormat
+      frame.internalFormat = 'RGB8'
+      frame.minFilter = frame.magFilter = LinearFilter
+      this.hazeFrame.value = frame
+    }
+    this.renderer.copyFramebufferToTexture(frame)
+    this.renderer.autoClear = false
+    try {
+      this.renderer.render(this.hazeScene, this.camera)
+    } finally {
+      this.renderer.autoClear = true
+    }
+  }
+
   tick(state: ContinuumState, deltaMs: number) {
     if (document.hidden) return
     const controls = state.particleControls
@@ -298,12 +322,14 @@ export class ParticleContinuumEngine {
     }
     this.camera.position.z = this.uniforms.cameraDistance.value
     const { waves, releaseHold, ice } = this.uniforms
-    this.rings.visible = waves.value.some((wave, i) => isWaveVisible(wave) && (ice.value > 0 || releaseHold.value[i].y <= 0))
-    this.smoke.visible = ice.value < 1
-      && waves.value.some((wave, i) => isWaveVisible(wave) && releaseHold.value[i].y > 0)
+    // Fire: held releases draw the flame circle, ordinary clicks refract as heat haze. Ice: every wave is a breeze ring.
+    this.rings.visible = waves.value.some((wave, i) => isWaveVisible(wave) && (ice.value > 0 || releaseHold.value[i].y > 0))
     this.core.visible = this.uniforms.charge.value > 0 || this.uniforms.stillGlow.value > 0
     this.core.renderOrder = ice.value > 0.5 ? 3 : 1
     this.renderer.render(this.scene, this.camera)
+    if (ice.value < 1 && waves.value.some((wave, i) => isWaveVisible(wave) && releaseHold.value[i].y <= 0)) {
+      this.renderHeatHaze()
+    }
     this.dirty = false
   }
 
@@ -315,9 +341,10 @@ export class ParticleContinuumEngine {
     this.rings.geometry.dispose()
     this.rings.material.dispose()
     this.rings.dispose()
-    this.smoke.geometry.dispose()
-    this.smoke.material.dispose()
-    this.smoke.dispose()
+    this.hazeScene.clear()
+    this.haze.geometry.dispose()
+    this.haze.material.dispose()
+    this.hazeFrame.value?.dispose()
     this.core.geometry.dispose()
     this.core.material.dispose()
     this.renderer.dispose()
