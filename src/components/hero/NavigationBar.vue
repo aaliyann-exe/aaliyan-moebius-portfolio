@@ -17,7 +17,7 @@ const links = [
 
 const state = useContinuumState()
 const { isLight, toggleTheme } = useTheme()
-const themeLabel = computed(() => (isLight.value ? 'Switch to Fire (dark) theme' : 'Switch to Ice (light) theme'))
+const themeLabel = computed(() => (isLight.value ? 'Switch to Dark theme' : 'Switch to Light theme'))
 
 function flipTheme() {
   toggleTheme()
@@ -197,11 +197,11 @@ onUnmounted(() => {
             @click="flipTheme"
             @pointerenter="detent"
           >
-            <span class="theme-glyphs" aria-hidden="true">
+            <span class="theme-icon-wrap" aria-hidden="true">
               <svg class="glyph flame" viewBox="0 0 16 16"><path d="M8.2 1.2c.3 2.3 2.3 3.5 3.3 5.3 1.1 2 .8 4.5-.8 6A4.2 4.2 0 0 1 3.6 9.6c0-1.7.8-2.8 1.7-3.6.2 1.1.8 1.8 1.6 2.1-.2-2.1 0-4.6 1.3-6.9z" /></svg>
               <svg class="glyph flake" viewBox="0 0 16 16"><path d="M8 1.5v13M2.37 4.75l11.26 6.5M2.37 11.25l11.26-6.5M6.2 2.7 8 4.2l1.8-1.5M6.2 13.3 8 11.8l1.8 1.5M2.6 7.1l2.2.9-.4 2.3M13.4 8.9l-2.2-.9.4-2.3" /></svg>
             </span>
-            <span class="theme-name data-text">{{ isLight ? 'Ice' : 'Fire' }}</span>
+            <span class="theme-name data-text">{{ isLight ? 'Light' : 'Dark' }}</span>
           </button>
           <button type="button" class="audio tactile" aria-label="Open and play Lo-Fi Deck" @click="toggleDeck({ open: true, play: true })">
             <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M5 11.5V3l9-1.5V10a2.25 2.25 0 1 1-1.5-2.1V4.8L6.5 5.8v5.7A2.25 2.25 0 1 1 5 9.4z" /></svg>
@@ -244,8 +244,8 @@ onUnmounted(() => {
             </li>
             <li>
               <button type="button" data-row class="row tactile" :aria-pressed="isLight" @click="quick('theme')">
-                <span>{{ isLight ? 'Switch to Fire theme' : 'Switch to Ice theme' }}</span>
-                <kbd class="data-text text-muted">{{ isLight ? 'Ice on' : 'Fire on' }}</kbd>
+                <span>{{ isLight ? 'Switch to Dark theme' : 'Switch to Light theme' }}</span>
+                <kbd class="data-text text-muted">{{ isLight ? 'Light on' : 'Dark on' }}</kbd>
               </button>
             </li>
             <li>
@@ -548,21 +548,31 @@ onUnmounted(() => {
   background: color-mix(in srgb, var(--ds-accent) 10%, transparent);
   box-shadow: 0 0 0 3px color-mix(in srgb, var(--ds-accent) 18%, transparent);
 }
-.theme-glyphs { position: relative; display: grid; width: 1.05rem; height: 1.05rem; }
-.glyph { grid-area: 1 / 1; width: 100%; height: 100%; transition: opacity 260ms var(--ease-out-quint), rotate 420ms var(--ease-out-expo), scale 420ms var(--ease-out-expo); }
-.flame { fill: var(--ds-accent); }
-.flake { fill: none; stroke: var(--ds-accent); stroke-width: 1.4; stroke-linecap: round; stroke-linejoin: round; opacity: 0; rotate: -90deg; scale: 0.5; }
-.theme-toggle.is-ice .flame { opacity: 0; rotate: 60deg; scale: 0.5; }
-.theme-toggle.is-ice .flake { opacity: 1; rotate: 0deg; scale: 1; }
-.theme-toggle:hover .flame { animation: flicker 900ms ease-in-out infinite; }
-.theme-toggle.is-ice:hover .flake { rotate: 60deg; }
+.theme-icon-wrap { position: relative; display: inline-grid; place-items: center; width: 1.05rem; height: 1.05rem; }
+.glyph { grid-area: 1 / 1; width: 100%; height: 100%; transform-origin: 50% 70%; opacity: 0; scale: 0.35; rotate: 120deg; filter: blur(2px); transition: opacity 420ms cubic-bezier(0.34, 1.4, 0.64, 1), scale 420ms cubic-bezier(0.34, 1.4, 0.64, 1), rotate 420ms cubic-bezier(0.34, 1.4, 0.64, 1), filter 420ms cubic-bezier(0.34, 1.4, 0.64, 1); }
+.flame { fill: var(--ds-accent); opacity: 1; scale: 1; rotate: 0deg; filter: blur(0); }
+.flake { fill: none; stroke: var(--ds-accent); stroke-width: 1.4; stroke-linecap: round; stroke-linejoin: round; transform-origin: 50% 50%; }
+.theme-toggle.is-ice .flame { opacity: 0; scale: 0.35; rotate: -120deg; filter: blur(2px); }
+.theme-toggle.is-ice .flake { opacity: 1; scale: 1; rotate: 0deg; filter: blur(0); }
+.theme-toggle:is(:hover, :focus-visible):not(.is-ice) .flame { animation: flame-sway 1100ms ease-in-out infinite; }
+.theme-toggle.is-ice:is(:hover, :focus-visible) .flake { animation: flake-spin 2400ms cubic-bezier(0.45, 0.05, 0.25, 1) infinite; }
 .theme-name { display: none; color: var(--ds-text-muted); transition: color 180ms var(--ease-out-quint); }
 .theme-toggle:is(:hover, :focus-visible) .theme-name { color: var(--ds-text); }
 @media (min-width: 64rem) { .theme-name { display: inline; } }
-@keyframes flicker { 0%, 100% { scale: 1 1; } 40% { scale: 0.92 1.08; } 70% { scale: 1.05 0.96; } }
+@keyframes flame-sway {
+  0%, 100% { transform: scaleY(1) skewX(0deg) rotate(0deg); filter: blur(0) drop-shadow(0 0 2px rgb(255 140 40 / 0.5)); }
+  25% { transform: scaleY(1.1) skewX(-5deg) rotate(-3deg); filter: blur(0) drop-shadow(0 0 5px rgb(255 160 50 / 0.85)); }
+  50% { transform: scaleY(0.94) skewX(3deg) rotate(2deg); filter: blur(0) drop-shadow(0 0 3px rgb(255 120 30 / 0.55)); }
+  75% { transform: scaleY(1.07) skewX(5deg) rotate(3deg); filter: blur(0) drop-shadow(0 0 6px rgb(255 170 60 / 0.9)); }
+}
+@keyframes flake-spin {
+  0% { transform: rotate(0deg); filter: blur(0) drop-shadow(0 0 1px rgb(170 220 255 / 0.4)); }
+  50% { transform: rotate(180deg); filter: blur(0) drop-shadow(0 0 6px rgb(190 235 255 / 0.95)); }
+  100% { transform: rotate(360deg); filter: blur(0) drop-shadow(0 0 1px rgb(170 220 255 / 0.4)); }
+}
 @media (prefers-reduced-motion: reduce) {
-  .glyph { transition: opacity 1ms; rotate: none !important; scale: none !important; }
-  .theme-toggle:hover .flame { animation: none; }
+  .glyph { transition: opacity 1ms; rotate: none !important; scale: none !important; filter: none !important; }
+  .theme-toggle .glyph { animation: none !important; }
 }
 
 /* ── Ice (light) theme ── */

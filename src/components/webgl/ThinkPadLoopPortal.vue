@@ -47,8 +47,9 @@ function handoff() {
   if (clone) {
     clone.classList.add('thinkpad-overlap')
     clone.style.setProperty('--loop-rise', `${-Math.max(0, clone.getBoundingClientRect().top)}px`)
-    // dip through dark: the screen texture and the live hero never overlap, so no double image
+    // Fade through the active theme surface: the screen texture and the live hero never overlap, so no double image
     clone.style.setProperty('--loop-blend', String(Math.max(0, blend * 2 - 1)))
+    view.style.setProperty('--surface-alpha', String(blend))
     view.style.setProperty('--scene-alpha', String(Math.max(0, 1 - blend * 2)))
   }
   return p
@@ -430,6 +431,7 @@ onUnmounted(() => {
 <style scoped>
 .infinite-overlap { margin-bottom: -100dvh; }
 .portal-stage { position: sticky; top: 0; height: 100dvh; overflow: hidden; }
+.infinite-overlap .portal-stage { background: rgb(var(--portal-surface, 8 7 13) / var(--surface-alpha, 0)); }
 .studio, .studio canvas, .still-portal { width: 100%; height: 100%; }
 .studio {
   pointer-events: none;
@@ -455,7 +457,7 @@ onUnmounted(() => {
   background: var(--ds-surface);
 }
 .return { min-height: 44px; color: var(--ds-text); border-bottom: 1px solid var(--portal-accent, var(--ds-accent)); }
-html[data-theme='light'] .portal-stage { --portal-accent: #0284c7; }
+html[data-theme='light'] .portal-stage { --portal-accent: #0284c7; --portal-surface: 244 248 252; }
 html[data-theme='light'] .still-panel { background: #f4f8fc; border-color: #c8dbee; }
 html[data-theme='light'] .return { color: #0b1626; }
 :global([data-loop-clone].thinkpad-overlap) { overflow: visible; pointer-events: none; }
