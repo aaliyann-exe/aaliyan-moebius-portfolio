@@ -1,6 +1,4 @@
-import { gsap } from 'gsap'
-import { ScrollTrigger } from 'gsap/ScrollTrigger'
-import Lenis from 'lenis'
+import type Lenis from 'lenis'
 import { reactive } from 'vue'
 import { ACTS, type ActId } from '@/data/portfolio'
 import { playShockwaveThump, stopParticleHold, updateParticleHold } from '@/components/chrome/uiFoley'
@@ -247,7 +245,7 @@ function rampHold(): void {
 }
 
 /** Re-reads loop length and act offsets. */
-function measure(): void {
+export function measure(): void {
   scrollDirty = true
   const y = window.scrollY
   const clone = document.querySelector<HTMLElement>('[data-loop-clone]')
@@ -276,7 +274,7 @@ function readScroll(deltaMs: number): void {
 
   if (loopLength <= 0) {
     state.scrollProgress = 0
-    state.activeActIndex = 0
+    if (state.activeActIndex !== 0) state.activeActIndex = 0
     return
   }
   const position = state.isInfiniteEnabled
@@ -287,7 +285,7 @@ function readScroll(deltaMs: number): void {
   const probe = position + window.innerHeight * 0.5
   let index = 0
   for (let i = 1; i < actTops.length; i++) if (probe >= actTops[i]) index = i
-  state.activeActIndex = index
+  if (state.activeActIndex !== index) state.activeActIndex = index
 }
 
 function tick(time: number, deltaMs: number): void {
@@ -299,20 +297,49 @@ function tick(time: number, deltaMs: number): void {
   callbacks.forEach((fn) => fn(time, deltaMs))
 }
 
+/** bumped on every (re)create and on teardown, so a late chunk load cannot resurrect a stale instance */
+let lenisToken = 0
+
 function createLenis(): void {
   lenis?.destroy()
   lenis = null
+  const token = ++lenisToken
   state.isInfiniteEnabled = !state.isReducedMotion && !state.isCoarsePointer
   if (!state.isInfiniteEnabled) return
-  lenis = new Lenis({ infinite: true, autoRaf: false, lerp: 0.085, wheelMultiplier: 0.95 })
-  lenis.on('scroll', ScrollTrigger.update)
-  if (scrollLocks.size > 0) lenis.stop()
+  void import('lenis').then(({ default: LenisCtor }) => {
+    if (token !== lenisToken) return
+    lenis = new LenisCtor({ infinite: true, autoRaf: false, lerp: 0.085, wheelMultiplier: 0.95 })
+    if (scrollLocks.size > 0 || document.hidden) lenis.stop()
+    lastY = lenis.scroll
+    scrollDirty = true
+  })
+}
+
+/** native frame loop; time in seconds since start, deltaMs between frames (clamped in tick) */
+let rafId = 0
+let tickerStart = 0
+let lastFrame = 0
+
+function frame(now: number): void {
+  rafId = requestAnimationFrame(frame)
+  const deltaMs = now - lastFrame
+  lastFrame = now
+  tick((now - tickerStart) / 1000, deltaMs)
+}
+
+function wakeLoop(): void {
+  if (rafId) return
+  lastFrame = performance.now()
+  rafId = requestAnimationFrame(frame)
+}
+
+function sleepLoop(): void {
+  if (rafId) cancelAnimationFrame(rafId)
+  rafId = 0
 }
 
 export function initMasterTicker(): void {
   if (teardown || typeof window === 'undefined') return
-  gsap.registerPlugin(ScrollTrigger)
-
   const reducedQuery = window.matchMedia(REDUCED_QUERY)
   const coarseQuery = window.matchMedia(COARSE_QUERY)
   let pending = 0
@@ -324,8 +351,11 @@ export function initMasterTicker(): void {
     createLenis()
     // the loop clone mounts or unmounts after this change
     window.clearTimeout(pending)
-    pending = window.setTimeout(() => ScrollTrigger.refresh(), 120)
+    pending = window.setTimeout(measure, 120)
   }
+  let hoverButton: HTMLElement | null = null
+  let hoverBox: DOMRect | null = null
+  const dropHoverBox = () => { hoverBox = null }
   const onPointer = (event: PointerEvent) => {
     if (!event.isPrimary || (held && event.pointerId !== held.id)) return
     if (held && event.pointerType === 'touch'
@@ -340,9 +370,16 @@ export function initMasterTicker(): void {
     // sheen position for the kinetic buttons
     const button = event.target instanceof Element ? event.target.closest<HTMLElement>('.btn-kinetic, .btn-pill-kinetic') : null
     if (button) {
-      const box = button.getBoundingClientRect()
+      if (button !== hoverButton || !hoverBox) {
+        hoverButton = button
+        hoverBox = button.getBoundingClientRect()
+      }
+      const box = hoverBox
       button.style.setProperty('--btn-x', `${(event.clientX - box.left).toFixed(0)}px`)
       button.style.setProperty('--btn-y', `${(event.clientY - box.top).toFixed(0)}px`)
+    } else if (hoverButton) {
+      hoverButton = null
+      hoverBox = null
     }
   }
   const onHoldStart = (event: PointerEvent) => {
@@ -369,19 +406,21 @@ export function initMasterTicker(): void {
     if (document.hidden) {
       onBlur()
       lenis?.stop()
-      gsap.ticker.sleep()
+      sleepLoop()
       return
     }
     // resume without a velocity spike from the time spent hidden
     lastY = lenis ? lenis.scroll : window.scrollY
     scrollDirty = true
     if (scrollLocks.size === 0) lenis?.start()
-    gsap.ticker.wake()
+    wakeLoop()
   }
   const onPointerLeave = (event: PointerEvent) => {
+    dropHoverBox()
     if (event.isPrimary && (!held || event.pointerId === held.id)) onBlur()
   }
   const resizeObserver = new ResizeObserver(() => {
+    dropHoverBox()
     measure()
     lenis?.resize()
   })
@@ -398,7 +437,8 @@ export function initMasterTicker(): void {
   window.addEventListener('pointercancel', onPointerEnd, { passive: true })
   document.documentElement.addEventListener('pointerleave', onPointerLeave)
   window.addEventListener('resize', measure, { passive: true })
-  ScrollTrigger.addEventListener('refresh', measure)
+  window.addEventListener('resize', dropHoverBox, { passive: true })
+  window.addEventListener('scroll', dropHoverBox, { passive: true })
   resizeObserver.observe(document.body)
 
   state.isReducedMotion = reducedQuery.matches
@@ -406,14 +446,14 @@ export function initMasterTicker(): void {
   createLenis()
   measure()
   lastY = window.scrollY
-  gsap.ticker.lagSmoothing(0)
-  gsap.ticker.add(tick)
+  tickerStart = performance.now()
+  if (!document.hidden) wakeLoop()
 
   teardown = () => {
-    gsap.ticker.remove(tick)
+    sleepLoop()
+    lenisToken++
     window.clearTimeout(pending)
     resizeObserver.disconnect()
-    ScrollTrigger.removeEventListener('refresh', measure)
     reducedQuery.removeEventListener('change', onPreferenceChange)
     coarseQuery.removeEventListener('change', onPreferenceChange)
     window.removeEventListener('pointermove', onPointer)
@@ -421,7 +461,6 @@ export function initMasterTicker(): void {
     window.removeEventListener('pointerdown', onHoldStart)
     window.removeEventListener('blur', onBlur)
     document.removeEventListener('visibilitychange', onVisibility)
-    gsap.ticker.wake()
     window.removeEventListener('continuum:scroll-lock', onScrollLock)
     scrollLocks.clear()
     inertLocks.clear()
@@ -431,6 +470,8 @@ export function initMasterTicker(): void {
     window.removeEventListener('pointercancel', onPointerEnd)
     document.documentElement.removeEventListener('pointerleave', onPointerLeave)
     window.removeEventListener('resize', measure)
+    window.removeEventListener('resize', dropHoverBox)
+    window.removeEventListener('scroll', dropHoverBox)
     lenis?.destroy()
     lenis = null
   }

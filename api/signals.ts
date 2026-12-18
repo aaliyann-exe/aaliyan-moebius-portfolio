@@ -19,7 +19,7 @@ export async function GET() {
   try {
     await ensureTable(sql)
     const echoes = await sql`SELECT nx, ny, city, country, created_at FROM signal_echoes ORDER BY id DESC LIMIT 25`
-    return json({ echoes })
+    return json({ echoes }, 200, 'public, s-maxage=15, stale-while-revalidate=60')
   } catch { return json({ error: 'database_unavailable' }, 503) }
 }
 

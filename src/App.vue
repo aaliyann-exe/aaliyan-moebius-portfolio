@@ -1,6 +1,5 @@
 <script setup lang="ts">
 import { initConsoleBridge } from './composables/useConsoleBridge'
-import { ScrollTrigger } from 'gsap/ScrollTrigger'
 import { defineAsyncComponent, defineComponent, h, onMounted, onUnmounted, ref, type Component, type Ref } from 'vue'
 import { initVisitorTelemetry } from '@/composables/useVisitorTelemetry'
 import { useVaultTrigger } from '@/composables/useVaultTrigger'
@@ -12,11 +11,12 @@ import MagneticCursor from '@/components/hero/MagneticCursor.vue'
 import NavigationBar from '@/components/hero/NavigationBar.vue'
 import PhilosophyStatement from '@/components/hero/PhilosophyStatement.vue'
 import SignalSpine from '@/components/hero/SignalSpine.vue'
-import ParticleContinuumCanvas from '@/components/webgl/ParticleContinuumCanvas.vue'
-import { destroyMasterTicker, initMasterTicker, useContinuumState } from '@/composables/useMasterTicker'
+import { destroyMasterTicker, initMasterTicker, measure, useContinuumState } from '@/composables/useMasterTicker'
 import { useLivePresence } from '@/composables/useLivePresence'
 import { destroyProximityTilt, initProximityTilt } from '@/composables/useProximityTilt'
 
+const ParticleContinuumCanvas = defineAsyncComponent(() => import('@/components/webgl/ParticleContinuumCanvas.vue'))
+const particlesReady = ref(false)
 const state = useContinuumState()
 const { warmthBias } = useLivePresence()
 
@@ -26,10 +26,10 @@ const slotByEl = new WeakMap<Element, LazySlot>()
 let lazyObserver: IntersectionObserver | null = null
 let refreshTimer = 0
 
-/** collapses a burst of section mounts into one ScrollTrigger.refresh() */
+/** collapses a burst of section mounts into one measure() */
 function scheduleRefresh() {
   window.clearTimeout(refreshTimer)
-  refreshTimer = window.setTimeout(() => { if (!disposed) ScrollTrigger.refresh() }, 150)
+  refreshTimer = window.setTimeout(() => { if (!disposed) measure() }, 150)
 }
 
 function wake(slot: LazySlot): Promise<unknown> {
@@ -90,6 +90,7 @@ onMounted(() => {
   initConsoleBridge()
   initMasterTicker()
   initProximityTilt()
+  requestAnimationFrame(() => { particlesReady.value = true })
   window.addEventListener('aaliyan:open-vault', openVault)
   // placeholders load on approach; the rest trickle in during idle time after the hero paints
   lazyObserver = new IntersectionObserver((entries) => {
@@ -117,7 +118,7 @@ onMounted(() => {
       window.setTimeout(() => {
         if (disposed) return
         stopTelemetry = initVisitorTelemetry()
-        ScrollTrigger.refresh()
+        measure()
       })
     })
   }
@@ -140,7 +141,7 @@ onUnmounted(() => {
 </script>
 
 <template>
-  <ParticleContinuumCanvas :warmth-bias="warmthBias" />
+  <ParticleContinuumCanvas v-if="particlesReady" :warmth-bias="warmthBias" />
   <IntroPreloader />
   <SignalSpine />
   <a href="#main-content" class="skip-link" @click.prevent="skipToContent">Skip to content</a>

@@ -789,7 +789,7 @@ onUnmounted(() => {
       <figure ref="medallion" class="medallion" :class="{ 'medallion--rendered': portraitReady }"
         @pointermove="hoverPortrait" @pointerleave="scene?.setHovered(null)">
         <div class="portrait-fallback">
-          <img src="/portraits/childhood-cutout.png" alt="Childhood portrait of Aaliyan" width="430" height="707" loading="lazy" decoding="async">
+          <img src="/portraits/childhood-cutout.webp" alt="Childhood portrait of Aaliyan" width="430" height="707" loading="lazy" decoding="async">
         </div>
       </figure>
 

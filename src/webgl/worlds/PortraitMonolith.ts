@@ -5,7 +5,7 @@ import {
 } from 'three'
 import type { WorldModelController } from './types'
 
-export const PORTRAIT_URL = '/portraits/childhood-cutout.png'
+export const PORTRAIT_URL = '/portraits/childhood-cutout.webp'
 
 type Point = readonly [number, number, number]
 

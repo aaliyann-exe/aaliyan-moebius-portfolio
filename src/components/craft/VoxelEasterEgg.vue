@@ -432,7 +432,7 @@ onUnmounted(() => {
             v-for="(block, i) in HOTBAR" :key="block" type="button" class="key slot" :aria-pressed="selected === block"
             :aria-label="`${i + 1}: ${NAMES[block]}`" :title="NAMES[block]" @click="selected = block"
           >
-            <img :src="icons[block]" alt="" width="32" height="32">
+            <img :src="icons[block]" alt="" width="32" height="32" loading="lazy" decoding="async">
             <span aria-hidden="true">{{ i + 1 }}</span>
           </button>
         </div>

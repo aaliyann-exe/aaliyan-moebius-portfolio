@@ -1,8 +1,7 @@
 <script setup lang="ts">
 import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
-import { ScrollTrigger } from 'gsap/ScrollTrigger'
 import RippleHeading from '@/components/ui/RippleHeading.vue'
-import { registerTickerCallback, useContinuumState } from '@/composables/useMasterTicker'
+import { measure as measureTicker, registerTickerCallback, useContinuumState } from '@/composables/useMasterTicker'
 import { onThemeChange, useTheme } from '@/composables/useTheme'
 import { ALL_PROJECTS, onProjectShotError, projectShot } from '@/data/portfolio'
 import { chamberTransition, host, registerCardRect } from './chamberTransition'
@@ -281,7 +280,7 @@ async function switchMode(next: Mode) {
   const el = root.value
   if (!el) return
   // the section changes height, so re-anchor the page on it
-  ScrollTrigger.refresh()
+  measureTicker()
   const travel = next === 'ribbon' ? el.offsetHeight - window.innerHeight : 0
   const top = el.getBoundingClientRect().top + window.scrollY + travel * (0.05 + (0.9 * keep) / LAST)
   window.scrollTo({ top, behavior: 'instant' })
