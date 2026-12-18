@@ -280,7 +280,7 @@ function frierenTexture(url: string) {
   let drawn = -1
   const paint = (t: number) => {
     ctx.clearRect(0, 0, canvas.width, canvas.height)
-    ctx.filter = 'contrast(1.12) saturate(1.16) brightness(1.06)'
+    ctx.filter = 'contrast(1.08) saturate(1.08) brightness(0.96)'
     ctx.drawImage(art, 0, 0)
     ctx.filter = 'none'
     if (t > 0) {
@@ -339,9 +339,12 @@ function stickers(lid: Group) {
       map.colorSpace = SRGBColorSpace
       map.anisotropy = 4
     }
+    const isFrieren = id === 'frieren'
     const sticker = part(lid, new PlaneGeometry(w, h), new MeshStandardMaterial({
-      map, color: 0xffffff, transparent: true, depthWrite: false, roughness: 0.42, metalness: 0.04, envMapIntensity: 0.55,
-      emissive: 0xffffff, emissiveMap: map, emissiveIntensity: 0.16,
+      map, color: isFrieren ? 0xe6e6e6 : 0xffffff, transparent: true, depthWrite: false,
+      roughness: isFrieren ? 0.78 : 0.42, metalness: isFrieren ? 0 : 0.04,
+      envMapIntensity: isFrieren ? 0.15 : 0.45,
+      emissive: 0xffffff, emissiveMap: map, emissiveIntensity: isFrieren ? 0.03 : 0.16,
       polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2,
     }), lidX(u), lidY(v), -0.066)
     // Turned a half turn in plane to match the lid placement.
@@ -581,7 +584,7 @@ export function makeThinkPad(screenMap: CanvasTexture) {
     for (const sticker of decals.meshes) {
       const mat = sticker.material as MeshStandardMaterial
       mat.envMap = env
-      mat.envMapIntensity = 0.55
+      mat.envMapIntensity = sticker.userData.stickerId === 'frieren' ? 0.15 : 0.45
       mat.needsUpdate = true
     }
   }
