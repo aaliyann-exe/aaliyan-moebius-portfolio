@@ -280,7 +280,9 @@ function frierenTexture(url: string) {
   let drawn = -1
   const paint = (t: number) => {
     ctx.clearRect(0, 0, canvas.width, canvas.height)
+    ctx.filter = 'contrast(1.12) saturate(1.16) brightness(1.06)'
     ctx.drawImage(art, 0, 0)
+    ctx.filter = 'none'
     if (t > 0) {
       for (const { aperture: [cx, cy, rx, ry], lid: [lx, ly, lx1, ly1], travel } of FRIEREN_EYES) {
         const x = Math.floor(cx - rx), y = Math.floor(cy - ry)
@@ -338,11 +340,12 @@ function stickers(lid: Group) {
       map.anisotropy = 4
     }
     const sticker = part(lid, new PlaneGeometry(w, h), new MeshStandardMaterial({
-      map, color: 0xbdbdbd, transparent: true, depthWrite: false, roughness: 0.92, metalness: 0,
+      map, color: 0xffffff, transparent: true, depthWrite: false, roughness: 0.42, metalness: 0.04, envMapIntensity: 0.55,
+      emissive: 0xffffff, emissiveMap: map, emissiveIntensity: 0.16,
       polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2,
     }), lidX(u), lidY(v), -0.066)
     // Turned a half turn in plane to match the lid placement.
-    sticker.rotation.set(Math.PI, 0, Math.PI)
+    sticker.rotation.set(Math.PI, 0, id === 'frieren' ? 0 : Math.PI)
     sticker.userData = {
       isSticker: true,
       stickerId: id,
@@ -561,6 +564,10 @@ export function makeThinkPad(screenMap: CanvasTexture) {
     }
     shadow.visible = ice
     setKeyboardIce(ice)
+    nubGlow.color.setHex(ice ? 0x0284c7 : 0xff6a45)
+    nubGlow.emissive.setHex(ice ? 0x38bdf8 : 0xff6a45)
+    nubGrain.color.setHex(ice ? 0x0369a1 : 0xa73221)
+    accent.color.setHex(ice ? 0x0284c7 : 0xff6a45)
     drawBadge(ice)
     for (const map of badgeMaps) map.needsUpdate = true
   }
@@ -569,6 +576,12 @@ export function makeThinkPad(screenMap: CanvasTexture) {
     for (const mat of Object.values(chassis)) {
       mat.envMap = env
       mat.envMapIntensity = iceOn ? 1 : 0
+      mat.needsUpdate = true
+    }
+    for (const sticker of decals.meshes) {
+      const mat = sticker.material as MeshStandardMaterial
+      mat.envMap = env
+      mat.envMapIntensity = 0.55
       mat.needsUpdate = true
     }
   }

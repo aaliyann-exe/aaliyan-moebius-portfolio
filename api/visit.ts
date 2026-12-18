@@ -19,8 +19,12 @@ async function visit(request?: Request) {
     const sql = getSql()
     if (!sql) return json({ totalVisits: null, configured: false })
     // Exact total is part of the response; only GET and page-view POST pay for it (never pings).
-    const count = () => sql`SELECT COUNT(*)::int AS total FROM visits`
-    if (!request) return json({ totalVisits: (await withSchema(sql, count))[0].total, configured: true })
+    const count = () => sql`SELECT COUNT(*)::int AS total,
+      COUNT(DISTINCT ip) FILTER (WHERE NOT is_owner AND ip IS NOT NULL AND ip <> '' AND ip <> 'unknown')::int AS unique_visitors FROM visits`
+    if (!request) {
+      const [row] = await withSchema(sql, count)
+      return json({ totalVisits: row.total, uniqueVisitors: row.unique_visitors, configured: true })
+    }
 
     const body = await request.json().catch(() => null)
     const ip = getClientIp(request)
@@ -48,7 +52,7 @@ async function visit(request?: Request) {
           ${deviceType},${browser},${os})`,
       count(),
     ]))
-    return json({ totalVisits: row.total, configured: true })
+    return json({ totalVisits: row.total, uniqueVisitors: row.unique_visitors, configured: true })
   } catch {
     return json({ configured: true, totalVisits: null, error: 'database_unavailable' }, 503)
   }

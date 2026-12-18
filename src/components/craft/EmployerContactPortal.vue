@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import VisitorSignalStrip from './VisitorSignalStrip.vue'
-import { computed, onMounted, onUnmounted, ref } from 'vue'
+import { onMounted, onUnmounted, ref } from 'vue'
 import NowShippingStrip from './NowShippingStrip.vue'
 import { useLivePresence } from '@/composables/useLivePresence'
 import RippleHeading from '@/components/ui/RippleHeading.vue'
@@ -75,8 +75,7 @@ function enterRow(event: PointerEvent, label: string) {
   if (event.pointerType === 'mouse') foley('tick')
 }
 
-const rule = ref<HTMLElement | HTMLElement[] | null>(null)
-const drawn = ref(false)
+const entered = ref(false)
 let observer: IntersectionObserver | null = null
 
 const leftRows = rows.filter((r) => r.id === 'github')
@@ -86,115 +85,41 @@ const docks = [
   { key: 'r', rows: rightRows, offset: leftRows.length },
 ]
 
-/* Act VII: pinned dispatch chamber on wide screens, plain flow otherwise */
-const wide = ref(false)
-const motion = computed(() => wide.value && state.isInfiniteEnabled && !state.isReducedMotion)
+/* Staged entrance: fires once when the console scrolls into view; settled immediately for reduced motion. */
 const section = ref<HTMLElement | null>(null)
-const consoleEl = ref<HTMLElement | null>(null)
-const tele = ref<HTMLElement | null>(null)
-const headline = ref<HTMLElement | null>(null)
-const dockEls = ref<HTMLElement[]>([])
-const trace = ref<SVGRectElement | null>(null)
-const horizon = ref<HTMLElement | null>(null)
-
-const clamp01 = (v: number) => Math.min(1, Math.max(0, v))
-const smooth = (a: number, b: number, v: number) => {
-  const t = clamp01((v - a) / (b - a))
-  return t * t * (3 - 2 * t)
-}
-let visible = false
-let last = -1
-let locked = false
-let unregisterScroll: (() => void) | null = null
-let scrollObserver: IntersectionObserver | undefined
-let query: MediaQueryList | undefined
-
-function frame() {
-  if (!visible || !motion.value || !section.value) return
-  const box = section.value.getBoundingClientRect()
-  const run = box.height - window.innerHeight
-  const p = run > 0 ? clamp01(-box.top / run) : 0
-  if (Math.abs(p - last) < 0.0004) return
-  last = p
-
-  const e = smooth(0, 0.32, p)
-  const f = smooth(0.78, 1, p)
-  const rest = 1 - e
-  if (tele.value) {
-    tele.value.style.transform = `translate3d(0, ${(-48 * rest).toFixed(1)}px, 0)`
-    tele.value.style.opacity = e.toFixed(3)
-  }
-  if (headline.value) {
-    headline.value.style.transform = `perspective(1100px) translate3d(0, 0, ${(-180 * rest).toFixed(1)}px) scale(${(0.88 + 0.12 * e).toFixed(3)})`
-    headline.value.style.opacity = e.toFixed(3)
-  }
-  dockEls.value.forEach((el, i) => {
-    el.style.transform = `translate3d(${((i ? 14 : -14) * rest).toFixed(2)}vw, 0, 0)`
-    el.style.opacity = e.toFixed(3)
-  })
-  const on = e > 0.9
-  if (on !== locked) {
-    locked = on
-    consoleEl.value?.classList.toggle('is-locked', on)
-  }
-  if (trace.value) trace.value.style.strokeDashoffset = String(1 - smooth(0.32, 0.78, p))
-  if (consoleEl.value) {
-    consoleEl.value.style.transform = f
-      ? `perspective(1200px) rotateX(${(14 * f).toFixed(2)}deg) scale(${(1 - 0.14 * f).toFixed(3)}) translate3d(0, ${(-4 * f).toFixed(2)}vh, 0)`
-      : ''
-    consoleEl.value.style.opacity = (1 - 0.3 * f).toFixed(3)
-  }
-  if (horizon.value) {
-    horizon.value.style.opacity = f.toFixed(3)
-    horizon.value.style.transform = `scaleX(${(0.15 + 0.85 * f).toFixed(3)})`
-  }
-}
-function onQuery(e: MediaQueryListEvent) { wide.value = e.matches }
 
 onMounted(() => {
+  if (state.isReducedMotion || !('IntersectionObserver' in window)) {
+    entered.value = true
+    return
+  }
   observer = new IntersectionObserver(([entry]) => {
     if (!entry.isIntersecting) return
-    drawn.value = true
+    entered.value = true
     observer?.disconnect()
-  })
-  const ruleEl = Array.isArray(rule.value) ? rule.value[0] : rule.value
-  if (ruleEl) observer.observe(ruleEl)
-
-  query = window.matchMedia('(min-width: 1024px)')
-  wide.value = query.matches
-  query.addEventListener('change', onQuery)
-  if (section.value && 'IntersectionObserver' in window) {
-    scrollObserver = new IntersectionObserver(([entry]) => { visible = entry.isIntersecting }, { rootMargin: '10% 0px' })
-    scrollObserver.observe(section.value)
-  } else visible = true
-  unregisterScroll = registerTickerCallback(frame)
+  }, { threshold: 0.16 })
+  if (section.value) observer.observe(section.value)
 })
 onUnmounted(() => {
   window.clearTimeout(copyTimer)
   stopScramble?.()
   observer?.disconnect()
-  scrollObserver?.disconnect()
-  unregisterScroll?.()
-  query?.removeEventListener('change', onQuery)
   state.setCursor('default')
 })
 </script>
 
 <template>
-  <section
-    id="contact" ref="section" data-act="contact" class="departure relative z-10" :class="{ 'is-motion': motion }"
-    :style="motion ? { minHeight: '260dvh' } : undefined" aria-labelledby="contact-title"
-  >
+  <section id="contact" ref="section" data-act="contact" class="departure relative z-10" aria-labelledby="contact-title">
     <div class="pin">
-      <div ref="consoleEl" class="cx-shell shell console">
-        <svg v-if="motion" class="trace" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true" focusable="false">
-          <rect ref="trace" x="0.2" y="0.2" width="99.6" height="99.6" pathLength="1" />
+      <div class="cx-shell shell console" :class="{ 'is-in': entered }">
+        <svg class="trace" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true" focusable="false">
+          <rect x="0.2" y="0.2" width="99.6" height="99.6" pathLength="1" />
         </svg>
         <header class="head">
-          <div ref="headline" class="headline">
+          <div class="headline">
             <RippleHeading id="contact-title" tag="h2" text="Write to me." :radius="200" class="m-0 title" />
           </div>
-          <div ref="tele" tabindex="0" class="telemetry">
+          <div tabindex="0" class="telemetry">
             <p class="clock font-mono tabular-nums"><time>{{ time }}</time></p>
             <p class="data-text m-0 text-muted">{{ PROFILE.timeZoneLabel }}</p>
             <p class="data-text m-0">{{ presenceLabel }}</p>
@@ -204,7 +129,7 @@ onUnmounted(() => {
         </header>
 
         <div
-          v-for="(dock, d) in docks" :key="dock.key" :ref="(el) => { if (el) dockEls[d] = el as HTMLElement }"
+          v-for="dock in docks" :key="dock.key"
           class="dock" :class="`dock--${dock.key}`"
         >
           <div v-if="dock.key === 'l'" class="centerpiece">
@@ -225,10 +150,9 @@ onUnmounted(() => {
           </div>
 
           <div>
-            <div v-if="dock.key === 'l'" ref="rule" class="draw-rule" :class="{ 'is-in': drawn }" aria-hidden="true" />
-            <div v-else class="draw-rule" :class="{ 'is-in': drawn }" aria-hidden="true" />
+            <div class="draw-rule" :class="{ 'is-in': entered }" style="--line-delay: 180ms" aria-hidden="true" />
             <ol class="m-0 list-none p-0">
-              <li v-for="(row, i) in dock.rows" :key="row.id">
+              <li v-for="(row, i) in dock.rows" :key="row.id" class="item" :style="{ '--i': dock.offset + i }">
                 <a
                   class="row" :href="row.href" target="_blank" rel="noopener noreferrer" :download="row.download ? '' : undefined"
                   @pointerenter="enterRow($event, row.label)" @pointerleave="unlens" @focus="lens(`Open ${row.label}`)" @blur="unlens"
@@ -260,7 +184,6 @@ onUnmounted(() => {
           </div>
         </div>
       </div>
-      <span v-if="motion" ref="horizon" class="horizon" aria-hidden="true" />
     </div>
   </section>
 </template>
@@ -274,7 +197,7 @@ onUnmounted(() => {
 .clock { margin: 0; font-size: 2.25rem; }
 @media (min-width: 64rem) {
   .head { grid-template-columns: minmax(max-content, 8fr) minmax(0, 4fr); }
-  .shell:not(.console) { padding-block: clamp(8rem, 16dvh, 11rem) 5rem; }
+  
 }
 .dock { display: grid; gap: 1.5rem; min-width: 0; align-content: start; }
 .loc { margin-top: 0.75rem; }
@@ -334,51 +257,61 @@ onUnmounted(() => {
 @keyframes cat-wiggle { 0% { rotate: 0deg; } 25% { rotate: -4deg; } 55% { rotate: 4deg; } 80% { rotate: -2deg; } 100% { rotate: 0deg; } }
 @keyframes cat-sheen { from { background-position: 130% 0; } to { background-position: -30% 0; } }
 
-/* pinned dispatch chamber */
-.is-motion .pin { position: sticky; top: 0; height: 100dvh; overflow-x: clip; box-sizing: border-box; padding-block: 4.5rem 1.25rem; display: flex; }
-.is-motion .console {
-  position: relative; width: min(100% - 3rem, 78rem); height: 100%; padding: 1.25rem clamp(1rem, 2vw, 1.75rem); box-sizing: border-box; gap: 0.9rem clamp(1.25rem, 2.5vw, 2.5rem);
-  display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.05fr) minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr) auto;
-  grid-template-areas: 'tele tele tele' 'left head right' 'band band band'; transform-origin: 50% 100%; align-items: center;
+/* dispatch console: grounded in page flow, 3-column grid on wide screens */
+@media (min-width: 64rem) {
+  .console {
+    position: relative; width: min(100% - 3rem, 78rem); padding: 2.5rem clamp(1rem, 2vw, 1.75rem) 2rem; box-sizing: border-box; gap: 1.25rem clamp(1.25rem, 2.5vw, 2.5rem);
+    display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.05fr) minmax(0, 1fr); grid-template-rows: auto auto auto;
+    grid-template-areas: 'tele tele tele' 'left head right' 'band band band'; align-items: center;
+  }
+  .head { display: contents; }
+  .headline { grid-area: head; padding-inline: clamp(0.5rem, 1.5vw, 1.5rem); border-inline: 1px solid var(--ds-border); align-self: stretch; display: flex; align-items: center; }
+  .title { font-size: clamp(2.5rem, 4.4vw, 4.5rem); }
+  .telemetry { grid-area: tele; display: flex; flex-wrap: wrap; align-items: baseline; gap: 0.25rem 2rem; border-top: 0; border-bottom: 1px solid var(--ds-border); padding: 0 0 0.75rem; }
+  .clock { font-size: 1.75rem; }
+  .loc, .availability { margin: 0; }
+  .dock--l { grid-area: left; }
+  .dock--r { grid-area: right; }
+  .dock { align-self: stretch; align-content: center; gap: 0.9rem; }
+  .band { grid-area: band; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 0 clamp(1.25rem, 2.5vw, 2.5rem); align-items: end; }
+  .row { grid-template-columns: 2.25rem minmax(0, 1fr) auto; padding: 0.85rem 0.25rem; }
+  .detail { grid-area: 2 / 2 / 3 / 4; }
+  .arrow { grid-area: 1 / 3; font-size: 1.4rem; }
+  .label { font-size: clamp(1.25rem, 2.2vw, 1.85rem); }
+  .centerpiece { gap: 0.6rem; }
 }
-@media (min-width: 64rem) { .is-motion .pin { padding-bottom: 4.75rem; } }
-.is-motion .head { display: contents; }
-.is-motion .headline { grid-area: head; transform-origin: 50% 50%; padding-inline: clamp(0.5rem, 1.5vw, 1.5rem); border-inline: 1px solid var(--ds-border); align-self: stretch; display: flex; align-items: center; }
-.is-motion .title { font-size: clamp(2.5rem, 4.4vw, 4.5rem); }
-.is-motion .telemetry { grid-area: tele; display: flex; flex-wrap: wrap; align-items: baseline; gap: 0.25rem 2rem; border-top: 0; border-bottom: 1px solid var(--ds-border); padding: 0 0 0.75rem; }
-.is-motion .clock { font-size: 1.75rem; }
-.is-motion .loc { margin: 0; }
-.is-motion .availability { margin: 0; }
-.is-motion .dock--l { grid-area: left; }
-.is-motion .dock--r { grid-area: right; }
-.is-motion .dock { align-self: stretch; align-content: center; gap: 0.9rem; pointer-events: none; will-change: transform, opacity; }
-.is-motion .console.is-locked .dock { pointer-events: auto; }
-.is-motion .band { grid-area: band; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 0 clamp(1.25rem, 2.5vw, 2.5rem); align-items: end; }
-.is-motion .row { grid-template-columns: 2.25rem minmax(0, 1fr) auto; padding: 0.85rem 0.25rem; }
-.is-motion .detail { grid-area: 2 / 2 / 3 / 4; }
-.is-motion .arrow { grid-area: 1 / 3; font-size: 1.4rem; }
-.is-motion .label { font-size: clamp(1.25rem, 2.2vw, 1.85rem); }
-.is-motion .centerpiece { gap: 0.6rem; }
-.trace { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; overflow: visible; }
+.trace { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; overflow: visible; display: none; }
+@media (min-width: 64rem) { .trace { display: block; } }
 .trace rect { fill: none; stroke: var(--ds-accent); stroke-width: 1; vector-effect: non-scaling-stroke; stroke-dasharray: 1; stroke-dashoffset: 1; opacity: 0.7; }
-.horizon {
-  position: absolute; inset-inline: 0; bottom: 0; height: 1px; opacity: 0; transform-origin: 50% 50%; background: var(--ds-accent);
-  box-shadow: 0 0 14px 1px rgb(255 106 69 / 0.55); will-change: transform, opacity;
+
+/* staged entrance (scoped to no-preference; reduced motion renders settled) */
+@media (prefers-reduced-motion: no-preference) {
+  .console:not(.is-in) .telemetry { opacity: 0; transform: translateY(-10px); }
+  .console:not(.is-in) .headline { opacity: 0; clip-path: inset(0 0 100% 0); transform: translateY(14px); }
+  .console:not(.is-in) :is(.dock, .item) { opacity: 0; transform: translateY(12px); }
+  .console:not(.is-in) .band { opacity: 0; transform: translateY(10px); }
+  .console.is-in .trace rect { stroke-dashoffset: 0; transition: stroke-dashoffset 720ms cubic-bezier(0.22, 1, 0.36, 1); }
+  .console.is-in .telemetry { transition: opacity 380ms var(--ease-out-quint) 60ms, transform 380ms var(--ease-out-quint) 60ms; }
+  .console.is-in .headline { transition: clip-path 520ms cubic-bezier(0.16, 1, 0.3, 1) 120ms, transform 520ms cubic-bezier(0.16, 1, 0.3, 1) 120ms, opacity 200ms linear 120ms; }
+  .console.is-in .dock { transition: opacity 360ms var(--ease-out-quint) 180ms, transform 360ms var(--ease-out-quint) 180ms; }
+  .console.is-in .dock--r { transition-delay: 225ms; }
+  .console.is-in .item { transition: opacity 340ms var(--ease-out-quint) calc(180ms + var(--i, 0) * 45ms), transform 340ms var(--ease-out-quint) calc(180ms + var(--i, 0) * 45ms); }
+  .console.is-in .band { transition: opacity 420ms var(--ease-out-quint) 340ms, transform 420ms var(--ease-out-quint) 340ms; }
 }
+@media (prefers-reduced-motion: reduce) { .trace rect { stroke-dashoffset: 0; } }
 .telemetry:is(:hover, :focus-visible) { box-shadow: -2px 0 var(--ds-accent); }
 .telemetry:is(:hover, :focus-visible) .clock, .row:is(:hover, :focus-visible) .index,
 .telemetry:focus-visible .availability, .availability:hover, .status:hover { color: var(--ds-particle-gold); }
 .availability:hover { box-shadow: 0 1px var(--ds-accent); }
 .email:is(:hover, :focus-visible) { color: var(--ds-accent); }
 @media (prefers-reduced-motion: no-preference) {
-  :is(.row, .email):active { scale: .97; }
+  :is(.row, .email):active { scale: .98; }
+  .row:active .arrow { translate: 6px -6px; }
+  .row:active .arrow.down { translate: 0 6px; }
 }
 @media (prefers-reduced-motion: reduce) {
   .email::after, .row::before, .row::after, .row .label, .row .arrow, .row .cat img { transition: none; }
   .row:is(:hover, :focus-visible) :is(.label, .arrow, .arrow.down) { translate: none; }
   .row:is(:hover, :focus-visible) .cat img { scale: none; }
 }
-
-/* ── Ice (light) theme ── */
-:root[data-theme='light'] .horizon { box-shadow: 0 0 14px 1px color-mix(in srgb, var(--ds-frost-glint) 60%, transparent); }
 </style>

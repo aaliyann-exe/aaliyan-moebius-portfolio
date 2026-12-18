@@ -10,7 +10,9 @@ export function getVisitCount() {
       language: navigator.language, timezone: Intl.DateTimeFormat().resolvedOptions().timeZone }),
   }).then(async r => {
     const data = r.ok && await r.json()
-    return data.configured && Number.isSafeInteger(data.totalVisits) && data.totalVisits >= 0 ? Number(data.totalVisits) : null
+    if (!data || !data.configured) return null
+    const n = data.uniqueVisitors ?? data.totalVisits
+    return Number.isSafeInteger(n) && n >= 0 ? Number(n) : null
   }).catch(() => null)
   return arrival
 }

@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { getVisitCount } from '@/composables/useVisitorTelemetry'
-import { computed, onMounted, onUnmounted, ref } from 'vue'
-import { triggerShockwave, useContinuumState } from '@/composables/useMasterTicker'
+import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
+import { registerTickerCallback, triggerShockwave, useContinuumState } from '@/composables/useMasterTicker'
 import { useSignalEchoes } from '@/composables/useSignalEchoes'
 
 const state = useContinuumState()
@@ -27,104 +27,90 @@ async function sendPulse(event: MouseEvent) {
 }
 
 const count = ref<number | null>(null)
-const digits = computed(() => String(count.value ?? 0).padStart(4, '0').split(''))
-const bars = computed(() => {
-  let seed = count.value ?? 0
-  return Array.from({ length: 24 }, () => {
-    seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0
-    return 3 + ((seed >>> 16) % 20)
+const displayCount = ref(0)
+const root = ref<HTMLElement | null>(null)
+const inView = ref(false)
+const fmt = new Intl.NumberFormat()
+const shownCount = computed(() => (count.value === null ? '-' : fmt.format(displayCount.value)))
+const COUNT_MS = 1100
+const easeOutExpo = (t: number) => (t >= 1 ? 1 : 1 - Math.pow(2, -10 * t))
+let observer: IntersectionObserver | null = null
+let stopTicker: (() => void) | null = null
+let animated = false
+
+function startCount() {
+  if (animated || !inView.value || count.value === null) return
+  animated = true
+  const target = count.value
+  if (state.isReducedMotion || target === 0) { displayCount.value = target; return }
+  let elapsed = 0
+  displayCount.value = 0
+  stopTicker = registerTickerCallback((_time: number, deltaMs: number) => {
+    elapsed += deltaMs
+    const t = Math.min(1, elapsed / COUNT_MS)
+    displayCount.value = Math.round(target * easeOutExpo(t))
+    if (t < 1) return
+    displayCount.value = target
+    stopTicker?.()
+    stopTicker = null
   })
-})
-const feedback = ref('')
-let reset: number | undefined
-async function copyHint() {
-  try {
-    await navigator.clipboard.writeText('console.log("hi aaliyan!")')
-    feedback.value = 'Copied to clipboard'
-    window.dispatchEvent(new CustomEvent('continuum:foley', { detail: 'tick' }))
-  } catch {
-    feedback.value = 'Type console.log("hi aaliyan!") in DevTools'
-  }
-  window.clearTimeout(reset)
-  reset = window.setTimeout(() => { feedback.value = '' }, 3500)
 }
+watch([inView, count], startCount)
+
 onMounted(async () => {
+  if (root.value && 'IntersectionObserver' in window) {
+    observer = new IntersectionObserver(([entry]) => {
+      if (!entry.isIntersecting) return
+      inView.value = true
+      observer?.disconnect()
+    })
+    observer.observe(root.value)
+  } else inView.value = true
   if (!state.isReducedMotion) void replayRecentEchoes((nx, ny) => pulse(nx, ny, 0.35))
   count.value = await getVisitCount()
 })
-onUnmounted(() => { window.clearTimeout(reset); window.clearTimeout(cooldown) })
+onUnmounted(() => {
+  window.clearTimeout(cooldown)
+  observer?.disconnect()
+  stopTicker?.()
+})
 </script>
 
 <template>
-  <section class="ledger" aria-label="Signal Ledger">
-    <div class="signal" tabindex="0">
-      <span class="label-group">
-        <span class="serial">Site Visits</span>
-        <span class="hint">Total visits · Send a pulse to ripple the starfield</span>
-      </span>
-      <span class="sr-only">{{ count ?? 'unavailable' }}</span>
-      <span class="meter" aria-hidden="true">
-        <span v-for="(digit, i) in digits" :key="digits.length - i" class="window" :class="{ hiddenReel: count === null }">
-          <span class="reel" :style="{ transform: `translateY(-${Number(digit) * 10}%)` }">
-            <span v-for="n in 10" :key="n">{{ n - 1 }}</span>
-          </span>
-        </span>
-        <span v-if="count === null" class="fallback">-</span>
-      </span>
-      <svg v-if="count !== null" width="71" height="24" viewBox="0 0 71 24" aria-hidden="true" shape-rendering="crispEdges">
-        <rect v-for="(h, i) in bars" :key="i" :x="i * 3" :y="Math.floor((24 - h) / 2)" width="1" :height="h" />
-      </svg>
+  <section ref="root" class="ledger" aria-label="Signal Ledger">
+    <div class="uv">
+      <span class="serial">Unique Visitors</span>
+      <span class="sr-only">{{ count === null ? 'unavailable' : fmt.format(count) }}</span>
+      <span class="num" aria-hidden="true">{{ shownCount }}</span>
     </div>
-    <p>The counter includes page refreshes.</p>
-    <button type="button" title="Copy console greeting" @click="copyHint">
-      <span aria-live="polite">{{ feedback || 'DevTools? console.log("hi") leaves a trace' }}</span>
-    </button>
     <div class="echoes">
       <p class="tally">
-        <template v-if="echoCount">{{ echoCount }} recent {{ echoCount === 1 ? 'signal' : 'signals' }}<template v-if="cities"> / {{ cities }}</template></template>
-        <template v-else>{{ available ? 'No recent signals.' : 'Recent signals unavailable.' }}</template>
+        <template v-if="echoCount">{{ echoCount }} recent {{ echoCount === 1 ? 'signal' : 'signals' }}<template v-if="cities"> · {{ cities }}</template></template>
+        <template v-else>{{ available ? 'No recent signals' : 'Recent signals unavailable' }}</template>
       </p>
-      <p role="status">{{ pulseStatus }}</p>
-      <button type="button" class="pulse" :aria-disabled="sending" @click="sendPulse">Send Signal Pulse</button>
+      <p class="pulse-status" role="status">{{ pulseStatus }}</p>
     </div>
+    <button type="button" class="pulse" :aria-disabled="sending" @click="sendPulse">Send Signal Pulse</button>
   </section>
 </template>
 
 <style scoped>
-.ledger { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem 1.5rem; padding-block: 1rem; border-top: 1px solid var(--ds-border); color: var(--ds-text-muted); }
-.signal, .meter { display: inline-flex; align-items: center; }
-.signal { gap: .75rem; }
+.ledger { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .75rem 1.5rem; padding-block: 1rem; border-top: 1px solid var(--ds-border); color: var(--ds-text-muted); }
+.uv { display: inline-flex; align-items: baseline; gap: .75rem; }
 .serial { font: italic 1.125rem var(--ds-font-display); color: var(--ds-text); }
-.label-group { display: inline-flex; flex-direction: column; gap: .125rem; }
-.hint { font-size: .75rem; line-height: 1.3; color: var(--ds-text-muted); max-width: 22ch; }
-.signal:is(:hover, :focus-visible) .hint { color: var(--ds-particle-gold); }
-.meter { position: relative; font: 500 1.5rem/1 var(--ds-font-mono); font-variant-numeric: tabular-nums; color: var(--ds-text); }
-.window { display: block; overflow: hidden; height: 1em; }
-.window:last-of-type { color: var(--ds-accent); }
-.hiddenReel { visibility: hidden; }
-.fallback { position: absolute; inset-inline-start: 0; }
-.reel, .reel > span { display: block; }
-.reel { transition: transform 900ms var(--ease-out-expo); }
-.reel > span { height: 1em; }
-rect { fill: var(--ds-text-muted); }
-rect:nth-child(4n) { fill: var(--ds-particle-gold); }
-rect:last-child { fill: var(--ds-accent); }
-.ledger p { margin: 0; font: .875rem/1.5 var(--ds-font-body); }
-button { margin-inline-start: auto; min-height: 44px; text-align: start; font: .78rem/1.5 var(--ds-font-mono); color: inherit; cursor: pointer; text-decoration: underline; text-underline-offset: .25em; }
-button:hover, button:focus-visible { color: var(--ds-accent); }
-.echoes { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem 1.5rem; width: 100%; }
+.num { font: 600 1.5rem/1 var(--ds-font-mono); font-variant-numeric: tabular-nums; color: var(--ds-accent); }
+.echoes { display: flex; flex-wrap: wrap; align-items: center; gap: .25rem 1rem; flex: 1 1 14rem; min-width: 0; }
+.echoes p { margin: 0; font: .875rem/1.5 var(--ds-font-body); }
 .tally { font-variant-numeric: tabular-nums; }
-.pulse { padding-inline: 1rem; border: 1px solid var(--ds-border); border-radius: 999px; color: var(--ds-text); text-decoration: none; }
-.pulse[aria-disabled='true'] { opacity: .6; cursor: default; }
-@media (min-width: 64rem) and (max-height: 820px) {
-  .ledger { padding-block: 0.4rem; gap: 0.25rem 1.25rem; }
-  .meter { font-size: 1.2rem; }
-  button { min-height: 2rem; }
+.pulse-status { color: var(--ds-accent); }
+.pulse {
+  min-height: 44px; padding-inline: 1.1rem; border: 1px solid var(--ds-border); border-radius: 999px;
+  font: .78rem/1.5 var(--ds-font-mono); color: var(--ds-text); cursor: pointer;
+  transition: border-color 200ms var(--ease-out-quint), color 200ms var(--ease-out-quint), scale 160ms var(--ease-out-quint);
 }
-@media (max-width: 48rem) { button { margin-inline-start: 0; } }
-@media (prefers-reduced-motion: reduce) { .reel { transition: none; } }
-.signal:is(:hover, :focus-visible) :is(.serial, .meter), .ledger p:hover { color: var(--ds-particle-gold); }
-.ledger button:is(:hover, :focus-visible) { box-shadow: 0 1px var(--ds-accent); }
-.signal:is(:hover, :focus-visible) rect { fill: var(--ds-particle-gold); }
-@media (prefers-reduced-motion: no-preference) { button:active { scale: .97; } }
+.pulse:is(:hover, :focus-visible) { border-color: var(--ds-accent); color: var(--ds-accent); }
+.pulse[aria-disabled='true'] { opacity: .6; cursor: default; }
+@media (prefers-reduced-motion: no-preference) { .pulse:active { scale: .97; } }
+@media (prefers-reduced-motion: reduce) { .pulse { transition: none; } }
+@media (min-width: 64rem) and (max-height: 820px) { .ledger { padding-block: 0.4rem; } .num { font-size: 1.2rem; } }
 </style>
