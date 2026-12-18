@@ -488,7 +488,10 @@ void main() {
     alpha = surface * 0.96 + corona * 0.72 + exp(-5.2 * r * r) * 0.18;
   }
   if (ice > 0.0) {
-    vec4 crystal = snowflake(p);
+    float spinAngle = clockTime * (0.65 + charge * 0.85);
+    float sc = cos(spinAngle), sn = sin(spinAngle);
+    vec2 sp = mat2(sc, -sn, sn, sc) * p * 1.43;
+    vec4 crystal = snowflake(sp);
     float crystalAlpha = crystal.a * ice;
     float fireAlpha = alpha * (1.0 - ice);
     alpha = fireAlpha + crystalAlpha;
