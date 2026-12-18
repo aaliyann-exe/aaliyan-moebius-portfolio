@@ -234,16 +234,33 @@ export function createPerfumeModel(): WorldModelController {
   const colors = new InstancedBufferAttribute(new Float32Array(POOL * 3), 3)
   const seeds = new InstancedBufferAttribute(new Float32Array(POOL), 1)
   const kinds = new InstancedBufferAttribute(new Float32Array(POOL), 1)
-  const palette = ['#a9d8f7', '#c3b2ee', '#d8effd', '#b7c2f4'].map((hex) => new Color(hex))
-  const dropletPalette = ['#6fbcee', '#9f86e0', '#8fd0f7'].map((hex) => new Color(hex))
-  const ice = new Color('#e6f5ff')
-  for (let i = 0; i < POOL; i++) {
-    const layer = layerOf(i)
-    const c = layer === 'core' ? ice : layer === 'vapor' ? palette[i % palette.length] : dropletPalette[i % dropletPalette.length]
-    colors.setXYZ(i, c.r, c.g, c.b)
-    seeds.setX(i, Math.random())
-    kinds.setX(i, layer === 'droplet' ? 1 : 0)
+  // frost-blue mist on Ice, warm ruby/crimson mist on Fire
+  const mistPalettes = {
+    ice: {
+      core: new Color('#e6f5ff'),
+      vapor: ['#a9d8f7', '#c3b2ee', '#d8effd', '#b7c2f4'].map((hex) => new Color(hex)),
+      droplet: ['#6fbcee', '#9f86e0', '#8fd0f7'].map((hex) => new Color(hex)),
+    },
+    fire: {
+      core: new Color('#ffd9d6'),
+      vapor: ['#e8566a', '#d23a4f', '#f28a86', '#c92c45'].map((hex) => new Color(hex)),
+      droplet: ['#b8122f', '#e3364d', '#ff7266'].map((hex) => new Color(hex)),
+    },
   }
+  const paintMist = (iceMode: boolean): void => {
+    const set = iceMode ? mistPalettes.ice : mistPalettes.fire
+    for (let i = 0; i < POOL; i++) {
+      const layer = layerOf(i)
+      const c = layer === 'core' ? set.core : layer === 'vapor' ? set.vapor[i % set.vapor.length] : set.droplet[i % set.droplet.length]
+      colors.setXYZ(i, c.r, c.g, c.b)
+    }
+    colors.needsUpdate = true
+  }
+  for (let i = 0; i < POOL; i++) {
+    seeds.setX(i, Math.random())
+    kinds.setX(i, layerOf(i) === 'droplet' ? 1 : 0)
+  }
+  paintMist(iceTheme)
   const quad = track(new PlaneGeometry(1, 1))
   const mistGeometry = track(new InstancedBufferGeometry())
   mistGeometry.index = quad.index
@@ -367,33 +384,38 @@ export function createPerfumeModel(): WorldModelController {
       const layer = layerOf(index)
       let speed: number
       let cone: number
+      // atomized spritz: faint, wide, fine — no dense jet
       if (layer === 'core') {
-        p.max = between(0.16, 0.32)
-        p.size = between(0.07, 0.09)
-        p.grow = between(0.12, 0.2)
-        p.peak = between(0.55, 0.75)
-        speed = between(0.35, 0.9)
-        cone = 0.22
+        p.max = between(0.18, 0.34)
+        p.size = between(0.04, 0.06)
+        p.grow = between(0.14, 0.24)
+        p.peak = between(0.22, 0.34)
+        speed = between(0.6, 1.3)
+        cone = 0.4
       } else if (layer === 'vapor') {
-        p.max = between(1.6, 2.6)
-        p.size = between(0.06, 0.08)
-        p.grow = between(0.48, 0.7)
-        p.peak = between(0.12, 0.22)
-        speed = between(0.8, 2.6)
-        cone = 0.62
+        p.max = between(1.8, 3)
+        p.size = between(0.05, 0.075)
+        p.grow = between(0.62, 1.0)
+        p.peak = between(0.05, 0.11)
+        speed = between(0.9, 2.9)
+        cone = 0.95
       } else {
-        p.max = between(0.6, 1.3)
-        p.size = between(0.014, 0.03)
-        p.grow = p.size * 0.8
-        p.peak = between(0.65, 0.9)
-        speed = between(1.9, 3.3)
-        cone = 0.42
+        p.max = between(0.7, 1.5)
+        p.size = between(0.007, 0.016)
+        p.grow = p.size * 0.85
+        p.peak = between(0.32, 0.58)
+        speed = between(1.6, 3.4)
+        cone = 0.8
       }
-      // staggered over the first 150ms, while the cap is going down
-      p.delay = Math.random() * (layer === 'core' ? 0.15 : 0.12)
+      // staggered over the first ~200ms, while the cap is going down
+      p.delay = Math.random() * (layer === 'core' ? 0.15 : 0.2)
       p.life = p.max
-      p.pos.copy(nozzle)
-      p.vel.set(1, 0.24 + (Math.random() - 0.5) * cone, 0.34 + (Math.random() - 0.5) * cone)
+      // tiny nozzle-orifice jitter so the plume doesn't originate from a single point
+      p.pos.set(nozzle.x, nozzle.y + (Math.random() - 0.5) * 0.012, nozzle.z + (Math.random() - 0.5) * 0.012)
+      // sample the cone in a disc (sqrt) so particles fill it evenly instead of piling on the axis
+      const r = Math.sqrt(Math.random()) * cone * 0.5
+      const a = Math.random() * Math.PI * 2
+      p.vel.set(1, 0.24 + Math.sin(a) * r, 0.34 + Math.cos(a) * r)
         .multiplyScalar(speed * (reduced ? 0.6 : 1))
     }
     mist.visible = true
@@ -416,6 +438,7 @@ export function createPerfumeModel(): WorldModelController {
       capFinish.color.set(ice ? '#f1f0ec' : '#201c24')
       capFinish.metalness = ice ? 0 : 0.7
       capFinish.roughness = ice ? 0.34 : 0.23
+      paintMist(ice)
       const ctx = (label.image as HTMLCanvasElement).getContext('2d')
       if (ctx) drawLabel(ctx)
       label.needsUpdate = true
