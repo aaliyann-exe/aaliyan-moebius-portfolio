@@ -574,3 +574,12 @@ html.has-custom-cursor:not(:has(dialog:modal)) * { cursor: none !important; }
 /* theme swap: useTheme runs it inside a View Transition when available */
 ::view-transition-old(root),
 ::view-transition-new(root) { animation-duration: 420ms; animation-timing-function: cubic-bezier(0.22, 1, 0.36, 1); }
+
+/* touch GPUs: cheaper blur over the live WebGL layer; desktop unchanged */
+@media (pointer: coarse) {
+  :root[data-theme='light'] :is(.cx-panel, .cx-obsidian, .ds-probe, .ds-tab-badge) {
+    background: color-mix(in srgb, var(--ds-glass) 92%, var(--ds-surface-elevated));
+    -webkit-backdrop-filter: blur(6px) saturate(140%);
+    backdrop-filter: blur(6px) saturate(140%);
+  }
+}

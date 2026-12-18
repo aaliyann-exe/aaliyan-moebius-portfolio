@@ -742,4 +742,18 @@ button:disabled { opacity: 0.4; }
 :root[data-theme='light'] .key.main:is(:hover, :focus-visible):not(:disabled) { filter: brightness(1.06); box-shadow: 0 6px 18px -6px var(--ds-accent), inset 0 0 0 1px var(--ds-frost-glint); }
 :root[data-theme='light'] :is(.opener:is(:hover, :focus-visible), .readout:hover, .level:hover .value, .notice:hover, .sleeve:hover .caption .name, .sleeve:hover .caption .data-text) { text-shadow: none; }
 :root[data-theme='light'] .opener:is(:hover, :focus-visible) { color: var(--ds-accent); }
+
+/* touch GPUs: cheaper blur over the live WebGL layer; desktop unchanged */
+@media (pointer: coarse) {
+  .glass {
+    background: color-mix(in srgb, var(--ds-surface-elevated) 95%, transparent);
+    -webkit-backdrop-filter: blur(6px);
+    backdrop-filter: blur(6px);
+  }
+  :root[data-theme='light'] .glass {
+    background: color-mix(in srgb, var(--ds-glass-strong) 90%, var(--ds-surface-elevated));
+    -webkit-backdrop-filter: blur(6px) saturate(140%);
+    backdrop-filter: blur(6px) saturate(140%);
+  }
+}
 </style>

@@ -1,21 +1,46 @@
 <script setup lang="ts">
+import { computed, onMounted, onUnmounted, ref } from 'vue'
 import RippleHeading from '@/components/ui/RippleHeading.vue'
-import { scrollToAct, useContinuumState } from '@/composables/useMasterTicker'
+import { registerTickerCallback, scrollToAct, useContinuumState } from '@/composables/useMasterTicker'
 import { ACTS } from '@/data/portfolio'
 
 const state = useContinuumState()
+const bar = ref<HTMLElement | null>(null)
+const trail = ref<HTMLElement | null>(null)
+const head = ref<HTMLElement | null>(null)
+// Discrete flags only: these computeds change at thresholds, not every frame.
+const converging = computed(() => state.scrollProgress > 0.88)
+const litKey = computed(() => ACTS.map(a => (state.scrollProgress >= a.scrollStart - 0.001 ? '1' : '0')).join(''))
+const isLit = (i: number) => litKey.value[i] === '1'
+
+// Continuous progress is written straight to the DOM from the master ticker.
+let last = -1
+let off: (() => void) | null = null
+function paint(force = false) {
+  const p = state.scrollProgress
+  if (!force && Math.abs(p - last) < 0.0005) return
+  last = p
+  if (bar.value) bar.value.style.transform = `scaleX(${p})`
+  if (trail.value) trail.value.style.transform = `scaleY(${p})`
+  if (head.value) head.value.style.transform = `translateY(${p * 100}%)`
+}
+onMounted(() => {
+  paint(true)
+  off = registerTickerCallback(() => paint())
+})
+onUnmounted(() => off?.())
 </script>
 
 <template>
   <!-- pointer shortcut only; the navigation bar is the accessible route -->
   <!-- small screens get a top hairline so the rail never crosses body text -->
   <div class="pointer-events-none fixed inset-x-0 top-0 z-50 h-0.5 md:hidden" aria-hidden="true">
-    <div class="bar h-full" :style="{ transform: `scaleX(${state.scrollProgress})` }" />
+    <div ref="bar" class="bar h-full" />
   </div>
   <div class="pointer-events-none fixed inset-y-0 left-5 z-20 hidden w-px md:block lg:left-8" aria-hidden="true">
     <div class="absolute inset-0 bg-line" />
-    <div class="trail absolute inset-0" :style="{ transform: `scaleY(${state.scrollProgress})` }" />
-    <div class="absolute inset-0" :style="{ transform: `translateY(${state.scrollProgress * 100}%)` }">
+    <div ref="trail" class="trail absolute inset-0" />
+    <div ref="head" class="absolute inset-0">
       <span class="pulse" />
       <span class="head" />
       <!-- Ice trail head; CSS swaps it in for the Fire dot under data-theme="light" -->
@@ -31,14 +56,14 @@ const state = useContinuumState()
         </g>
       </svg>
     </div>
-    <span class="converge" :class="{ 'is-on': state.scrollProgress > 0.88 }"><i /><i /></span>
+    <span class="converge" :class="{ 'is-on': converging }"><i /><i /></span>
     <button
       v-for="(act, i) in ACTS"
       :key="act.id"
       type="button"
       tabindex="-1"
       class="stop"
-      :class="{ 'is-lit': state.scrollProgress >= act.scrollStart - 0.001, 'is-active': state.activeActIndex === i }"
+      :class="{ 'is-lit': isLit(i), 'is-active': state.activeActIndex === i }"
       :style="{ top: `calc(${act.scrollStart * 100}% + ${act.scrollStart ? 0 : 8}px)` }"
       @click="scrollToAct(act.id)"
     >

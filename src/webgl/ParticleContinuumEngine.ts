@@ -14,6 +14,10 @@ const lowCount = 2_048
 const fireSurface = new Color(FIRE_SURFACE).convertLinearToSRGB()
 const iceSurface = new Color(ICE_SURFACE).convertLinearToSRGB()
 const isLowTier = () => (navigator.hardwareConcurrency || 8) <= 4 || window.matchMedia('(pointer: coarse)').matches
+const isWeakDevice = () => {
+  const memory = (navigator as Navigator & { deviceMemory?: number }).deviceMemory
+  return isLowTier() || (!!memory && memory <= 4)
+}
 const halfFov = Math.tan(20 * Math.PI / 180)
 const damp = (rate: number, dt: number) => 1 - Math.exp(-rate * dt)
 
@@ -80,7 +84,9 @@ export class ParticleContinuumEngine {
   actStops?: number[]
   private dirty = true
   private staticPose = false
-  private dprCap = 1.5
+  private readonly weak = isWeakDevice()
+  private dprCap = this.weak ? 1.15 : 1.5
+  private slowSeconds = 0
   private dprSampleMs = 0
   private frameMs = 0
   private sampleMs = 0
@@ -304,10 +310,13 @@ export class ParticleContinuumEngine {
         this.dprSampleMs += deltaMs
         if (this.dprSampleMs >= 1000) {
           this.dprSampleMs = 0
-          const peak = Math.min(1.5, window.devicePixelRatio || 1)
+          const peak = Math.min(this.weak ? 1.15 : 1.5, window.devicePixelRatio || 1)
           const current = Math.min(this.dprCap, peak)
-          const next = this.frameMs > 22 ? Math.max(Math.min(1, peak), current - 0.125)
+          // Weak tier: rolling FPS < 35 for 2s drops DPR to 1.0 and never climbs back.
+          this.slowSeconds = this.weak && this.frameMs > 1000 / 35 ? this.slowSeconds + 1 : 0
+          const next = this.weak ? (this.slowSeconds >= 2 ? Math.min(current, 1) : current) : this.frameMs > 22 ? Math.max(Math.min(1, peak), current - 0.125)
             : this.frameMs < 18 ? Math.min(peak, current + 0.125) : current
+          if (this.weak && next < current) this.slowSeconds = 0
           if (next !== current) {
             this.dprCap = next
             this.resize()
