@@ -325,7 +325,7 @@ function stickers(lid: Group) {
     ['crumble-red', '/assets/crumble-red.webp', 0.89, 0.88, 0.55, 0.55, 0.14],
     ['crumble-blue', '/assets/crumble-blue.webp', 0.89, 0.15, 0.55, 0.55, 0.14],
     // Frieren is the lid's centrepiece: larger at rest and grows the most under the pointer.
-    ['frieren', '/assets/sticker-frieren.webp', 0.45, 0.50, 1.3, 1.3 * 306 / 512, 0.3],
+    ['frieren', '/assets/sticker-frieren.webp', 0.45, 0.50, 1.43, 1.43 * 306 / 512, 0.3],
   ] as const
   const meshes: Mesh[] = []
   let frieren: ReturnType<typeof frierenTexture> | null = null
