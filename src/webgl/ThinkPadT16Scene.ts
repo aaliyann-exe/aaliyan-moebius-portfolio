@@ -12,15 +12,28 @@ const { degToRad, lerp, smoothstep } = MathUtils
 
 const PREVIEW = { fire: '/projects/this-site-fire.webp', ice: '/projects/this-site-ice.webp' }
 
+/** Weak / touch GPUs: smaller terminal texture, no MSAA, lower DPR cap. */
+export function isWeakGpu(): boolean {
+  try {
+    return matchMedia('(pointer: coarse)').matches || (navigator.hardwareConcurrency || 8) <= 4
+  } catch { return false }
+}
+const WEAK = isWeakGpu()
+const TEX_W = WEAK ? 960 : 1280
+const TEX_H = WEAK ? 600 : 800
+const TEX_SCALE = TEX_W / 1280
+const REDRAW_GAP = 1 / 18
+
 const PROMPT = 'aaliyan@t16:~$ '
 const WRAP = 68
 export type TerminalEffect = 'hire' | 'loop' | null
 
 function heroDisplay() {
   const canvas = document.createElement('canvas')
-  canvas.width = 1280
-  canvas.height = 800
+  canvas.width = TEX_W
+  canvas.height = TEX_H
   const ctx = canvas.getContext('2d', { alpha: false })!
+  ctx.scale(TEX_SCALE, TEX_SCALE) // draw in 1280x800 logical units
   const map = new CanvasTexture(canvas)
   map.colorSpace = SRGBColorSpace
   map.minFilter = LinearFilter
@@ -30,6 +43,7 @@ function heroDisplay() {
   let dirty = true
   let alive = true
   let lastFrame = -Infinity
+  let lastPhase = -1
   let typed = ''
   let log: string[] = []
   let live = false
@@ -101,8 +115,11 @@ function heroDisplay() {
   }
 
   function tick(time: number, visible: boolean) {
-    if (!dirty && (!visible || (time >= lastFrame && time - lastFrame < 1 / 24))) return
+    const phase = Math.floor(time * 2) % 2 // cursor blink
+    const forced = lastFrame === -Infinity
+    if (!dirty && !forced && (!visible || phase === lastPhase || (time >= lastFrame && time - lastFrame < REDRAW_GAP))) return
     lastFrame = time
+    lastPhase = phase
     if (dirty) resizeView()
     if (preview) drawPreview()
     else {
@@ -204,7 +221,7 @@ export class ThinkPadT16Scene {
   readonly nub = { x: 0, y: 0, visible: false }
 
   constructor(private readonly canvas: HTMLCanvasElement, context: WebGL2RenderingContext) {
-    this.renderer = new WebGLRenderer({ canvas, context, alpha: true, antialias: true })
+    this.renderer = new WebGLRenderer({ canvas, context, alpha: true, antialias: !WEAK })
     this.artwork = heroDisplay()
     this.model = makeThinkPad(this.artwork.map)
     // Neutral studio probe for the Ice silver finishes (weighted to zero in Fire).
@@ -248,7 +265,7 @@ export class ThinkPadT16Scene {
 
   resize() {
     const w = Math.max(1, this.canvas.clientWidth), h = Math.max(1, this.canvas.clientHeight)
-    this.renderer.setDrawingBufferSize(w, h, Math.min(1.5, devicePixelRatio || 1))
+    this.renderer.setDrawingBufferSize(w, h, Math.min(WEAK ? 1.25 : 1.5, devicePixelRatio || 1))
     this.camera.aspect = w / h
     this.camera.updateProjectionMatrix()
     this.artwork.resize()

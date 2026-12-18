@@ -1,7 +1,7 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue'
+import { computed, onMounted, onUnmounted, ref } from 'vue'
 import RippleHeading from '@/components/ui/RippleHeading.vue'
-import { scrollToAct, scrollToTop, useContinuumState } from '@/composables/useMasterTicker'
+import { registerTickerCallback, scrollToAct, scrollToTop, useContinuumState } from '@/composables/useMasterTicker'
 import { ACTS } from '@/data/portfolio'
 
 const state = useContinuumState()
@@ -12,6 +12,24 @@ const percent = computed(() => String(Math.min(99, Math.floor(state.scrollProgre
 const label = computed(() =>
   `${act.value?.label}, ${percent.value}% scrolled. ${next.value ? `Go to ${next.value.label}` : 'Return to start'}`,
 )
+
+const ring = ref<SVGCircleElement | null>(null)
+const litKey = computed(() => ACTS.map(a => (state.scrollProgress >= a.scrollStart - 0.001 ? '1' : '0')).join(''))
+const isLit = (i: number) => litKey.value[i] === '1'
+// The ring offset is written from the master ticker instead of re-rendering per frame.
+let last = -1
+let off: (() => void) | null = null
+function paint(force = false) {
+  const p = state.scrollProgress
+  if (!force && Math.abs(p - last) < 0.0005) return
+  last = p
+  ring.value?.setAttribute('stroke-dashoffset', String(100 - p * 100))
+}
+onMounted(() => {
+  paint(true)
+  off = registerTickerCallback(() => paint())
+})
+onUnmounted(() => off?.())
 
 function advance() {
   if (next.value) scrollToAct(next.value.id)
@@ -54,15 +72,16 @@ function advance() {
         <svg class="absolute inset-0 size-full -rotate-90 overflow-visible" viewBox="0 0 56 56" aria-hidden="true">
           <circle cx="28" cy="28" r="23" fill="none" stroke="var(--ds-border)" stroke-width="1.5" />
           <circle
+            ref="ring"
             cx="28" cy="28" r="23" fill="none" stroke="var(--ds-accent)" stroke-width="1.5"
-            pathLength="100" stroke-dasharray="100" :stroke-dashoffset="100 - state.scrollProgress * 100"
+            pathLength="100" stroke-dasharray="100" stroke-dashoffset="100"
           />
           <line
             v-for="(item, i) in ACTS"
             :key="item.id"
             x1="52" y1="28" :x2="hovered === i ? 58 : 55" y2="28"
             :transform="`rotate(${item.scrollStart * 360} 28 28)`"
-            :stroke="hovered === i || state.scrollProgress >= item.scrollStart - 0.001 ? 'var(--ds-accent)' : 'var(--ds-text-muted)'"
+            :stroke="hovered === i || isLit(i) ? 'var(--ds-accent)' : 'var(--ds-text-muted)'"
             :stroke-width="hovered === i ? 2.5 : 1.25"
           />
         </svg>

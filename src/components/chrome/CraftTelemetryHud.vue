@@ -210,4 +210,13 @@ dt:hover + dd { color: var(--ds-particle-gold); text-shadow: 0 0 10px color-mix(
 :root[data-theme='light'] .spark:hover polyline { stroke: var(--ds-accent); filter: drop-shadow(0 0 3px var(--ds-frost-glint)); }
 :root[data-theme='light'] .close:is(:hover, :focus-visible) { box-shadow: inset 0 -2px 0 var(--ds-accent), 0 0 10px -4px var(--ds-frost-glint); }
 :root[data-theme='light'] .scrub input:is(:hover, :focus-visible) { filter: drop-shadow(0 0 4px var(--ds-frost-glint)); }
+
+/* touch GPUs: cheaper blur over the live WebGL layer; desktop unchanged */
+@media (pointer: coarse) {
+  :root[data-theme='light'] .hud {
+    background: color-mix(in srgb, var(--ds-glass-strong) 90%, var(--ds-surface-elevated));
+    -webkit-backdrop-filter: blur(6px) saturate(140%);
+    backdrop-filter: blur(6px) saturate(140%);
+  }
+}
 </style>

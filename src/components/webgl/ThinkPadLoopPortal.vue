@@ -307,10 +307,10 @@ async function activate() {
   if (loading || scene.value || !near || still.value) return
   loading = true
   try {
-    const { ThinkPadT16Scene } = await import('@/webgl/ThinkPadT16Scene')
+    const { ThinkPadT16Scene, isWeakGpu } = await import('@/webgl/ThinkPadT16Scene')
     const surface = canvas.value
     if (!mounted || !near || still.value || !surface) return
-    const gl = surface.getContext('webgl2', { alpha: true, antialias: true, stencil: false })
+    const gl = surface.getContext('webgl2', { alpha: true, antialias: !isWeakGpu(), stencil: false })
     if (!gl) { unavailable.value = true; return }
     surfaceWithContext = surface
     surface.addEventListener('webglcontextlost', loseContext)

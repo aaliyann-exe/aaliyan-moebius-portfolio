@@ -38,6 +38,13 @@ let unregister: (() => void) | null = null
 const place = (el: HTMLElement | null, px: number, py: number) => {
   if (el) el.style.transform = `translate3d(${px.toFixed(2)}px, ${py.toFixed(2)}px, 0)`
 }
+// Last values written to the DOM; frames that land on the same rounded value skip the write.
+let haloX = NaN
+let haloY = NaN
+let drawnRadius = ''
+let drawnSpin = ''
+let drawnAccretion = ''
+let drawnOpacity = ''
 
 function move(event: PointerEvent) {
   const el = event.target instanceof Element ? event.target : null
@@ -55,6 +62,7 @@ function move(event: PointerEvent) {
 function frame(_time: number, deltaMs: number) {
   if (!visible.value) {
     placed = false
+    haloX = haloY = NaN
     return
   }
   const { pointer, particleControls } = state
@@ -72,7 +80,11 @@ function frame(_time: number, deltaMs: number) {
     x += vx
     y += vy
   }
-  place(halo.value, x, y)
+  if (Math.abs(x - haloX) >= 0.005 || Math.abs(y - haloY) >= 0.005) {
+    haloX = x
+    haloY = y
+    place(halo.value, x, y)
+  }
 
   const pull = particleControls.blackholeActive ? particleControls.blackholeStrength : 0
   let target = mode.value === 'pointer' ? RADIUS[kind.value === 'none' ? 'control' : kind.value] : 15
@@ -82,11 +94,17 @@ function frame(_time: number, deltaMs: number) {
   const speed = mode.value === 'hole' ? 220 + 620 * pull : mode.value === 'pointer' ? (kind.value === 'heading' ? 30 : 48) : 24
   angle = (angle + (speed * deltaMs) / 1000) % 360
 
-  orbit.value?.setAttribute('r', radius.toFixed(2))
-  spinner.value?.setAttribute('transform', `rotate(${angle.toFixed(1)})`)
+  const r = radius.toFixed(2)
+  if (r !== drawnRadius) { drawnRadius = r; orbit.value?.setAttribute('r', r) }
+  const spin = `rotate(${angle.toFixed(1)})`
+  if (spin !== drawnSpin) { drawnSpin = spin; spinner.value?.setAttribute('transform', spin) }
   if (accretion.value) {
-    accretion.value.setAttribute('transform', `rotate(${((angle * 1.7) % 360).toFixed(1)}) scale(${(0.7 + pull * 0.6).toFixed(3)})`)
-    accretion.value.style.opacity = mode.value === 'hole' ? (0.3 + pull * 0.7).toFixed(2) : '0'
+    const opacity = mode.value === 'hole' ? (0.3 + pull * 0.7).toFixed(2) : '0'
+    if (opacity !== '0') {
+      const ring = `rotate(${((angle * 1.7) % 360).toFixed(1)}) scale(${(0.7 + pull * 0.6).toFixed(3)})`
+      if (ring !== drawnAccretion) { drawnAccretion = ring; accretion.value.setAttribute('transform', ring) }
+    }
+    if (opacity !== drawnOpacity) { drawnOpacity = opacity; accretion.value.style.opacity = opacity }
   }
 }
 
