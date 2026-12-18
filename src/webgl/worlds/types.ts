@@ -10,10 +10,11 @@ export interface WorldModelFrameState {
   reducedMotion: boolean
 }
 
-export interface WorldModelController {
-  readonly id: World3DId
+export interface WorldModelController<Id extends World3DId | 'portrait' = World3DId> {
+  readonly id: Id
   readonly group: Group
   update(time: number, dt: number, state: WorldModelFrameState): void
+  setIceTheme?(ice: boolean): void
   onClick?(): void
   onHoldChange?(holding: boolean): void
   dispose(): void

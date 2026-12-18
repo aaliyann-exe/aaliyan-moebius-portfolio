@@ -12,6 +12,7 @@ import { createCoffeeModel } from './CoffeeModel'
 import { createDonutModel } from './DonutModel'
 import { createPerfumeModel } from './PerfumeModel'
 import { createPlushModel } from './PlushModel'
+import { createPortraitMonolith } from './PortraitMonolith'
 import { createTntModel } from './TntModel'
 import { FIRE_SURFACE, ICE_SURFACE, observeIceTheme } from '../theme'
 import type { World3DId, WorldModelController, WorldModelFrameState } from './types'
@@ -21,7 +22,9 @@ const FOV = 22
 /** viewport / slot size, leaving room for mist, spills and debris. Shared by all so the transmission target never resizes. */
 const PAD = 2.4
 /** world units that map onto one slot, and the model's vertical centre */
-const FIT: Record<World3DId, { extent: number; y: number }> = {
+type SceneId = World3DId | 'portrait'
+const FIT: Record<SceneId, { extent: number; y: number }> = {
+  portrait: { extent: 2.78, y: 0 },
   perfumes: { extent: 2.1, y: 0.04 },
   coffee: { extent: 2.6, y: 0.18 },
   blender: { extent: 2, y: 0 },
@@ -30,7 +33,7 @@ const FIT: Record<World3DId, { extent: number; y: number }> = {
 }
 
 interface Entry {
-  model: WorldModelController
+  model: WorldModelController<SceneId>
   /** one scene per model, each with its own copy of the rig */
   scene: Scene
   camera: PerspectiveCamera
@@ -66,7 +69,7 @@ function unlight(root: Object3D): void {
 export class PersonalWorldsScene {
   private readonly renderer: WebGLRenderer
   private readonly stopTheme: () => void
-  private readonly entries = new Map<World3DId, Entry>()
+  private readonly entries = new Map<SceneId, Entry>()
   private readonly observer: IntersectionObserver
   private visible = false
   private readonly renderEntries: Entry[]
@@ -74,12 +77,15 @@ export class PersonalWorldsScene {
   private readonly maxDpr: number
 
   /** throws when no WebGL context is available */
-  constructor(canvas: HTMLCanvasElement, onExplode?: () => void, lite = false) {
+  constructor(canvas: HTMLCanvasElement, onExplode?: () => void, lite = false, onPortraitReady = () => {}) {
     this.maxDpr = lite ? 1.25 : 1.5
     this.renderer = new WebGLRenderer({ canvas, alpha: true, antialias: !lite })
     this.renderer.autoClear = false
 
-    const models = [createPerfumeModel(), createCoffeeModel(), createDonutModel(), createTntModel(onExplode), createPlushModel()]
+    const models: WorldModelController<SceneId>[] = [
+      createPortraitMonolith(onPortraitReady), createPerfumeModel(), createCoffeeModel(),
+      createDonutModel(), createTntModel(onExplode), createPlushModel(),
+    ]
     const studios: Array<(ice: boolean) => void> = []
     for (const model of models) {
       const { extent, y } = FIT[model.id]
@@ -103,14 +109,18 @@ export class PersonalWorldsScene {
       this.visible = entries[entries.length - 1].isIntersecting
     })
     this.observer.observe(canvas)
+    let previousTheme: boolean | undefined
     this.stopTheme = observeIceTheme(ice => {
+      if (ice === previousTheme) return
+      previousTheme = ice
       this.renderer.setClearColor(ice ? ICE_SURFACE : FIRE_SURFACE, 0)
       for (const update of studios) update(ice)
+      for (const model of models) model.setIceTheme?.(ice)
     })
   }
 
   /** slot centre and edge in CSS px, relative to the canvas top-left */
-  setSlotRect(id: World3DId, cx: number, cy: number, size: number): void {
+  setSlotRect(id: SceneId, cx: number, cy: number, size: number): void {
     const rect = this.entries.get(id)?.rect
     if (!rect) return
     rect.cx = cx
@@ -126,7 +136,7 @@ export class PersonalWorldsScene {
     this.entries.get(id)?.model.onHoldChange?.(holding)
   }
 
-  setHovered(id: World3DId | null, px = 0, py = 0): void {
+  setHovered(id: SceneId | null, px = 0, py = 0): void {
     for (const { model, state } of this.renderEntries) {
       const key = model.id
       state.hovered = key === id

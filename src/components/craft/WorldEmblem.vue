@@ -2,17 +2,17 @@
 import { useId } from 'vue'
 import type { PersonalWorld } from '@/data/portfolio'
 
-defineProps<{ id: PersonalWorld['id']; active?: boolean }>()
+defineProps<{ id: PersonalWorld['id']; active?: boolean; ice?: boolean }>()
 const uid = useId()
 const g = (name: string) => `url(#${uid}-${name})`
 
 /** die-cut outline per sticker; stroked wide in paper white behind the artwork */
 const CUT: Record<PersonalWorld['id'], string> = {
-  coffee: 'M38 66C30 54 56 40 50 26C58 14 74 24 72 36C80 16 104 18 98 40L116 62C146 58 152 98 114 106C110 116 104 122 98 126C134 130 130 146 76 146C22 146 18 130 54 126C42 114 36 92 38 66Z',
+  coffee: 'M32 48H55L48 19L61 15L73 48H128V61L111 144H49L32 61Z',
   minecraft: 'M80 10L98 22V44L140 68V96L80 150L20 96V68L52 50V34Z',
-  blender: 'M80 8L94 30L128 46L134 92L154 114L140 134L114 126L80 144L46 126L20 136L8 114L26 94L30 46L66 30Z',
+  blender: 'M80 37a62 47 0 1 1 0 94 62 47 0 1 1 0-94Z M80 74a17 10 0 1 0 0 20 17 10 0 1 0 0-20Z',
   anime: 'M22 30L140 18L150 104L94 112L58 146L60 116L16 116Z',
-  perfumes: 'M62 14H98V44L124 62V136Q124 148 112 148H48Q36 148 36 136V62L62 44ZM112 18H148V52H112Z',
+  perfumes: 'M59 17H101V48L122 61V135Q122 145 112 145H48Q38 145 38 135V61L59 48Z',
   music: 'M14 38Q14 28 24 28H136Q146 28 146 38V122Q146 132 136 132H24Q14 132 14 122Z',
 }
 </script>
@@ -27,16 +27,15 @@ const CUT: Record<PersonalWorld['id'], string> = {
       <linearGradient :id="`${uid}-moss`" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#c4cf72" /><stop offset="1" stop-color="#7d8b3c" /></linearGradient>
     </defs>
 
-    <path class="cut" :d="CUT[id]" />
+    <path class="cut" :d="CUT[id]" fill-rule="evenodd" />
 
     <template v-if="id === 'coffee'">
-      <ellipse cx="76" cy="134" rx="46" ry="9" fill="#cfc9bc" /><ellipse cx="76" cy="131" rx="36" ry="6" fill="#8f897d" />
-      <path d="M110 72c28-6 34 26 0 30" fill="none" :stroke="g('red')" stroke-width="10" />
-      <path d="M40 66h72c0 34-10 62-36 62S40 100 40 66Z" :fill="g('red')" />
-      <ellipse cx="76" cy="66" rx="36" ry="10" fill="#f8efe0" /><ellipse cx="76" cy="66.5" rx="30" ry="7" fill="#6b3a1e" />
-      <path d="M62 67c8-7 20-7 28 0-8 5-20 5-28 0ZM66 67h22" fill="none" stroke="#e8c89a" stroke-width="2" stroke-linecap="round" />
-      <path class="flow" d="M64 48c-10-9 9-14 0-24M86 46c-10-9 9-14 0-22" fill="none" stroke="#9a989e" stroke-width="4" stroke-linecap="round" />
-      <path d="M48 78c0 18 6 32 14 40" fill="none" stroke="#fff" stroke-opacity=".55" stroke-width="5" stroke-linecap="round" />
+      <path v-if="ice" d="M64 65L54 19" stroke="#c72728" stroke-width="10" />
+      <path d="M36 56h88l-16 85H52Z" :fill="ice ? g('glass') : '#bd181e'" />
+      <path v-if="ice" d="M40 65h80l-4 22H44Z" fill="#ead7bd" />
+      <path d="M36 48h88l4 13H32Z" :fill="ice ? '#e8edf2' : '#251d1e'" />
+      <text x="80" y="105" text-anchor="middle" fill="#fff" font-family="cursive" font-size="15" font-style="italic" font-weight="bold" transform="rotate(-12 80 105)">Tim Hortons</text>
+      <path v-if="!ice" class="flow" d="M78 40c-8-7 7-12 0-20m16 20c-8-7 7-12 0-20" fill="none" stroke="#aca3a0" stroke-width="3" stroke-linecap="round" />
     </template>
 
     <template v-else-if="id === 'minecraft'">
@@ -53,16 +52,9 @@ const CUT: Record<PersonalWorld['id'], string> = {
     </template>
 
     <template v-else-if="id === 'blender'">
-      <!-- faceted mesh with axis handles -->
-      <path d="M16 116l64-28 64 28-64 30Z" :fill="g('dark')" />
-      <path d="M38 106l64 30M58 97l64 29M122 106l-64 30M102 97l-64 29" stroke="#9a989e" stroke-opacity=".5" fill="none" />
-      <path d="M80 38l38 24-10 42H52L42 62Z" :fill="g('gold')" />
-      <path d="M80 38L62 68H42Z" fill="#fff3d2" /><path d="M80 38l18 30H62Z" fill="#f1d59a" /><path d="M98 68l20-6-10 42Z" fill="#8d682c" />
-      <path d="M62 68h36l-18 36Z" :fill="g('red')" /><path d="M42 62l20 6-10 36ZM52 104l10-36 18 36Z" fill="#c89c52" />
-      <path d="M80 38L62 68l18 36 18-36ZM42 62l20 6h36l20-6M52 104l10-36M108 104L98 68" fill="none" stroke="#3a2a12" stroke-width="1.5" />
-      <path d="M80 38V16M108 104l34 16M52 104l-34 16" stroke="#f3f1ec" stroke-width="4" stroke-linecap="round" />
-      <path d="M80 10l7 12H73Z" fill="#ff6a45" /><circle cx="142" cy="120" r="7" fill="#c4cf72" /><circle cx="18" cy="120" r="7" fill="#7bb8d9" />
-      <path d="M38 62a4 4 0 1 0 8 0 4 4 0 1 0-8 0M114 62a4 4 0 1 0 8 0 4 4 0 1 0-8 0" fill="#fff" />
+      <path d="M80 40a60 44 0 1 1 0 88 60 44 0 1 1 0-88Zm0 34a18 11 0 1 0 0 22 18 11 0 1 0 0-22Z" fill="#be7748" fill-rule="evenodd" />
+      <path d="M80 39c32 0 58 16 59 38-4 12-14 19-24 16-7-2-6 9-17 12-15 4-18-6-29-4-13 2-29-3-30-11-12 0-19-7-18-14C24 56 49 39 80 39Zm0 33c-11 0-18 5-18 11s7 11 18 11 18-5 18-11-7-11-18-11Z" :fill="ice ? '#fffaf3' : '#4a2419'" fill-rule="evenodd" />
+      <path d="m45 63 7-3m20-9 6 1m17 5 5-3m16 17 6 2m-16 18 6-3m-65-9 4 4" fill="none" stroke="#d0836a" stroke-width="3" stroke-linecap="round" />
     </template>
 
     <template v-else-if="id === 'anime'">
@@ -78,16 +70,11 @@ const CUT: Record<PersonalWorld['id'], string> = {
     </template>
 
     <template v-else-if="id === 'perfumes'">
-      <rect x="118" y="22" width="26" height="26" rx="13" :fill="g('red')" />
-      <path d="M96 30q12-8 24 2" fill="none" :stroke="g('gold')" stroke-width="5" />
-      <rect x="66" y="18" width="28" height="24" rx="4" :fill="g('gold')" />
-      <path d="M70 42h20v10H70Z" fill="#8d682c" />
-      <path d="M62 50h36l20 16v70q0 6-6 6H48q-6 0-6-6V66Z" :fill="g('glass')" />
-      <path d="M48 70l14-12v76H48Z" fill="#fff" fill-opacity=".32" /><path d="M112 70l-10-8v72h10Z" fill="#000" fill-opacity=".18" />
-      <rect x="60" y="80" width="40" height="42" rx="2" fill="#f8f4ea" />
-      <path d="M80 87c9 11 10 14 10 18a10 10 0 0 1-20 0c0-4 1-7 10-18Z" :fill="g('red')" />
-      <path d="M68 118h24" stroke="#8d682c" stroke-width="2" />
-      <g class="mist" fill="#f3f1ec"><circle cx="52" cy="30" r="3" /><circle cx="42" cy="22" r="2.4" /><circle cx="38" cy="36" r="2" /><circle cx="50" cy="16" r="1.6" /></g>
+      <rect x="59" y="17" width="42" height="35" rx="3" :fill="ice ? '#beced8' : g('dark')" />
+      <path d="M62 48h36l23 14v72q0 8-8 8H47q-8 0-8-8V62Z" :fill="ice ? '#397b9e' : '#8f152f'" />
+      <path d="M46 69l10-8v68H46Z" fill="#fff" fill-opacity=".32" /><path d="M113 68l-8-8v70h8Z" fill="#000" fill-opacity=".28" />
+      <text x="80" y="95" text-anchor="middle" fill="#fff" font-family="serif" font-size="15">HAWAS</text>
+      <text x="80" y="112" text-anchor="middle" fill="#fff" font-size="11">{{ ice ? 'ICE' : 'FIRE' }}</text>
     </template>
 
     <template v-else>
