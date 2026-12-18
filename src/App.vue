@@ -13,14 +13,12 @@ import NavigationBar from '@/components/hero/NavigationBar.vue'
 import PhilosophyStatement from '@/components/hero/PhilosophyStatement.vue'
 import SignalSpine from '@/components/hero/SignalSpine.vue'
 import ParticleContinuumCanvas from '@/components/webgl/ParticleContinuumCanvas.vue'
-import { destroyMasterTicker, initMasterTicker, triggerShockwave, useContinuumState } from '@/composables/useMasterTicker'
+import { destroyMasterTicker, initMasterTicker, useContinuumState } from '@/composables/useMasterTicker'
 import { useLivePresence } from '@/composables/useLivePresence'
-import { useSignalEchoes } from '@/composables/useSignalEchoes'
 import { destroyProximityTilt, initProximityTilt } from '@/composables/useProximityTilt'
 
 const state = useContinuumState()
 const { warmthBias } = useLivePresence()
-const { replayRecentEchoes } = useSignalEchoes()
 
 interface LazySlot { load: () => Promise<unknown>; wanted: Ref<boolean> }
 const slots: LazySlot[] = []
@@ -93,7 +91,6 @@ onMounted(() => {
   initMasterTicker()
   initProximityTilt()
   window.addEventListener('aaliyan:open-vault', openVault)
-  if (!state.isReducedMotion) void replayRecentEchoes(triggerShockwave)
   // placeholders load on approach; the rest trickle in during idle time after the hero paints
   lazyObserver = new IntersectionObserver((entries) => {
     for (const entry of entries) {

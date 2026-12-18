@@ -112,8 +112,8 @@ onUnmounted(() => {
   <section id="contact" ref="section" data-act="contact" class="departure relative z-10" aria-labelledby="contact-title">
     <div class="pin">
       <div class="cx-shell shell console" :class="{ 'is-in': entered }">
-        <svg class="trace" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true" focusable="false">
-          <rect x="0.2" y="0.2" width="99.6" height="99.6" pathLength="1" />
+        <svg class="trace" aria-hidden="true" focusable="false">
+          <rect width="100%" height="100%" rx="11" pathLength="1" />
         </svg>
         <header class="head">
           <div class="headline">
@@ -190,7 +190,7 @@ onUnmounted(() => {
 
 <style scoped>
 .departure { display: block; }
-.shell { display: flex; flex-direction: column; gap: clamp(2.5rem, 6dvh, 4rem); padding-block: 7rem 4rem; }
+.shell { display: flex; flex-direction: column; gap: clamp(2.5rem, 6dvh, 4rem); }
 .title { font-size: clamp(2.5rem, 10.5vw, 9.5rem); line-height: 0.92; letter-spacing: -0.025em; white-space: nowrap; max-width: 100%; }
 .headline { min-width: 0; }
 .head { display: grid; gap: 2rem; align-items: end; }
@@ -257,10 +257,26 @@ onUnmounted(() => {
 @keyframes cat-wiggle { 0% { rotate: 0deg; } 25% { rotate: -4deg; } 55% { rotate: 4deg; } 80% { rotate: -2deg; } 100% { rotate: 0deg; } }
 @keyframes cat-sheen { from { background-position: 130% 0; } to { background-position: -30% 0; } }
 
+.console {
+  position: relative;
+  box-sizing: border-box;
+  padding: clamp(1.25rem, 2.5vw, 2.25rem);
+  border: 1px solid color-mix(in srgb, var(--ds-border) 85%, transparent);
+  border-radius: 12px;
+  background: rgba(14, 11, 18, 0.84);
+  backdrop-filter: blur(18px) saturate(1.15);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.12);
+}
+:global(:root[data-theme='light'] #contact .console) {
+  background: rgba(244, 248, 252, 0.84);
+  backdrop-filter: blur(18px) saturate(1.2);
+  border-color: rgba(2, 132, 199, 0.18);
+}
+
 /* dispatch console: grounded in page flow, 3-column grid on wide screens */
 @media (min-width: 64rem) {
   .console {
-    position: relative; width: min(100% - 3rem, 78rem); padding: 2.5rem clamp(1rem, 2vw, 1.75rem) 2rem; box-sizing: border-box; gap: 1.25rem clamp(1.25rem, 2.5vw, 2.5rem);
+    width: min(100% - 3rem, 78rem); gap: 1.25rem clamp(1.25rem, 2.5vw, 2.5rem);
     display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.05fr) minmax(0, 1fr); grid-template-rows: auto auto auto;
     grid-template-areas: 'tele tele tele' 'left head right' 'band band band'; align-items: center;
   }

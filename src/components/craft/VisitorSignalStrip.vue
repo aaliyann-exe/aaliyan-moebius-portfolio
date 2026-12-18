@@ -5,7 +5,7 @@ import { registerTickerCallback, triggerShockwave, useContinuumState } from '@/c
 import { useSignalEchoes } from '@/composables/useSignalEchoes'
 
 const state = useContinuumState()
-const { echoes, echoCount, available, sendSignalEcho, replayRecentEchoes } = useSignalEchoes()
+const { echoes, echoCount, available, sendSignalEcho } = useSignalEchoes()
 const cities = computed(() => [...new Set(echoes.value.map(e => e.city).filter(Boolean))].slice(0, 3).join(', '))
 const pulse = (nx: number, ny: number, power: number) => triggerShockwave(nx * 2 - 1, 1 - ny * 2, power)
 const sending = ref(false)
@@ -66,7 +66,6 @@ onMounted(async () => {
     })
     observer.observe(root.value)
   } else inView.value = true
-  if (!state.isReducedMotion) void replayRecentEchoes((nx, ny) => pulse(nx, ny, 0.35))
   count.value = await getVisitCount()
 })
 onUnmounted(() => {
