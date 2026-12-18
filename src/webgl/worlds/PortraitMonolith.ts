@@ -5,7 +5,7 @@ import {
 } from 'three'
 import type { WorldModelController } from './types'
 
-export const PORTRAIT_URL = '/portraits/standing-cutout-color.webp'
+export const PORTRAIT_URL = '/portraits/childhood-cutout.png'
 
 type Point = readonly [number, number, number]
 
@@ -119,8 +119,10 @@ export function createPortraitMonolith(onReady: () => void): WorldModelControlle
   const texture = track(new TextureLoader().load(PORTRAIT_URL, loaded => {
     if (disposed) return
     const image = loaded.image as HTMLImageElement
-    const height = 2.23
-    photo.scale.set(height * image.width / image.height, height, 1)
+    const aspect = image.width / image.height
+    const height = Math.min(2.1, 0.94 / aspect)
+    photo.scale.set(height * aspect, height, 1)
+    photo.position.y = -1.04 + height / 2
     photo.visible = true
     onReady()
   }))
@@ -134,23 +136,30 @@ export function createPortraitMonolith(onReady: () => void): WorldModelControlle
     id: 'portrait',
     group,
     setIceTheme(ice) {
-      rear.color.set(ice ? '#75aec9' : '#24202d')
+      rear.color.set(ice ? '#75aec9' : '#0b0712')
       rear.opacity = ice ? 0.64 : 0.98
+      for (const m of [side, rear, front]) {
+        m.clearcoat = ice ? 1 : 0.35
+        m.specularIntensity = ice ? 1 : 0.35
+      }
+      for (const [m, base] of [[side, 0.19], [rear, 0.29], [front, 0.12]] as const) {
+        m.roughness = ice ? base : Math.max(base, 0.4)
+      }
       side.opacity = ice ? 0.68 : 0.95
-      front.color.set(ice ? '#8dcde7' : '#352034')
-      front.opacity = ice ? 0.17 : 0.24
-      innerFissure.color.set(ice ? '#e9f8ff' : '#a44d65')
-      innerFissure.opacity = ice ? 0.72 : 0.48
-      outerFissure.color.set(ice ? '#eafbff' : '#bb5b67')
-      outerFissure.opacity = ice ? 0.56 : 0.53
-      rimMaterial.color.set(ice ? '#e9faff' : '#a56d81')
+      front.color.set(ice ? '#8dcde7' : '#140b20')
+      front.opacity = ice ? 0.17 : 0.26
+      innerFissure.color.set(ice ? '#e9f8ff' : '#4c2a78')
+      innerFissure.opacity = ice ? 0.72 : 0.42
+      outerFissure.color.set(ice ? '#eafbff' : '#643a99')
+      outerFissure.opacity = ice ? 0.56 : 0.48
+      rimMaterial.color.set(ice ? '#e9faff' : '#5b378a')
       rimMaterial.opacity = ice ? 0.82 : 0.52
-      frost.color.set(ice ? '#edfaff' : '#a36a80')
-      frost.opacity = ice ? 0.55 : 0.26
+      frost.color.set(ice ? '#edfaff' : '#6b449e')
+      frost.opacity = ice ? 0.55 : 0.22
 
       const palette = ice
         ? ['#b6e2f5', '#75bad9', '#3d7da7', '#659bb7', '#e3f8ff']
-        : ['#3b293c', '#713040', '#1c1823', '#2f2435', '#573b58']
+        : ['#120a1c', '#1c0f2b', '#09060e', '#160d24', '#241438']
       for (let i = 0; i < flank.length; i++) {
         tint.set(palette[(i + Math.floor(i / 4)) % palette.length])
         for (let j = 0; j < 3; j++) sideColors.setXYZ(i * 3 + j, tint.r, tint.g, tint.b)
