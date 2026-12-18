@@ -223,13 +223,13 @@ function holdStrength(elapsed: number): number {
 
 function endHold(release: boolean): void {
   if (held === null) return
-  const strength = holdStrength(performance.now() - held.started)
+  const controls = state.particleControls
+  const strength = controls.blackholeActive ? holdStrength(performance.now() - held.started) : 0
   held = null
   stopParticleHold()
-  const controls = state.particleControls
-  if (release) triggerShockwave(state.pointer.nx, state.pointer.ny, 1 + (MAX_POWER - 1) * strength)
   controls.blackholeActive = false
   controls.blackholeStrength = 0
+  if (release) triggerShockwave(state.pointer.nx, state.pointer.ny, 1 + (MAX_POWER - 1) * strength)
 }
 
 function rampHold(): void {
