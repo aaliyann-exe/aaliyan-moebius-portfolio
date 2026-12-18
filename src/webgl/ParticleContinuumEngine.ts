@@ -28,7 +28,8 @@ function createUniforms() {
     halfView: { value: new Vector2() },
     turbulence: { value: 1 }, vortex: { value: 0 }, radius: { value: 1 }, presence: { value: 0 },
     cursor: { value: new Vector2() }, wake: { value: new Vector2() }, velocity: { value: new Vector2() },
-    well: { value: new Vector2() }, charge: { value: 0 }, spin: { value: 0 }, stillGlow: { value: 0 },
+    well: { value: new Vector2() }, holding: { value: false },
+    charge: { value: 0 }, spin: { value: 0 }, stillGlow: { value: 0 },
     waves: { value: Array.from({ length: 3 }, () => new Vector4(0, 0, 4, 0)) },
     releaseHold: { value: Array.from({ length: 3 }, () => new Vector2()) },
   }
@@ -98,7 +99,6 @@ export class ParticleContinuumEngine {
       this.rings.frustumCulled = false
       this.smoke.frustumCulled = false
       this.core.frustumCulled = false
-      this.core.renderOrder = 1
       points.renderOrder = 2
       this.scene.add(points, this.rings, this.smoke, this.core)
       this.resize()
@@ -215,8 +215,9 @@ export class ParticleContinuumEngine {
       const origin = this.waveOrigins[i]
       this.project(wave, origin.x, origin.y)
     }
-    u.charge.value = controls.blackholeActive ? controls.blackholeStrength : 0
-    if (controls.blackholeActive) {
+    u.holding.value = controls.blackholeActive
+    u.charge.value = u.holding.value ? controls.blackholeStrength : 0
+    if (u.holding.value) {
       this.project(u.well.value, controls.blackholeOrigin.x, controls.blackholeOrigin.y)
       const speed = 3.0 + 3.0 * u.charge.value + u.ice.value * 6.0
       u.spin.value += dt * speed
@@ -231,6 +232,7 @@ export class ParticleContinuumEngine {
     if (this.indexOverride) formationNames.forEach((name, i) => { u.weights.value[i] = Number(name === this.indexOverride) })
     u.clockTime.value = u.drift.value = u.presence.value = u.scrollSpeed.value = u.vortex.value = 0
     u.turbulence.value = 1
+    u.holding.value = false
     u.charge.value = u.spin.value = 0
     for (const wave of u.waves.value) wave.z = 4
     this.tracking = false
@@ -244,7 +246,7 @@ export class ParticleContinuumEngine {
     const fixed = state.isReducedMotion
     const dt = Math.max(0, Math.min(deltaMs / 1000, 0.064))
     this.updateTheme(dt, fixed)
-    const count = this.lowTier ? lowCount : fullCount
+    const count = (this.lowTier ? lowCount : fullCount) / (this.iceTarget ? 2 : 1)
     if (fixed !== this.staticPose || this.geometry.drawRange.count !== count) this.dirty = true
     this.staticPose = fixed
     if (this.geometry.drawRange.count !== count) this.geometry.setDrawRange(0, count)
@@ -300,6 +302,7 @@ export class ParticleContinuumEngine {
     this.smoke.visible = ice.value < 1
       && waves.value.some((wave, i) => isWaveVisible(wave) && releaseHold.value[i].y > 0)
     this.core.visible = this.uniforms.charge.value > 0 || this.uniforms.stillGlow.value > 0
+    this.core.renderOrder = ice.value > 0.5 ? 3 : 1
     this.renderer.render(this.scene, this.camera)
     this.dirty = false
   }
