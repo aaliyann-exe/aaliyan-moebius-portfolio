@@ -468,7 +468,8 @@ export function createPlushModel(): WorldModelController {
       group.rotation.y += (aimX - group.rotation.y) * follow
       group.rotation.x += (aimY - group.rotation.x) * follow
 
-      rig.rotation.y = shown ? -0.69 : -0.08
+      // Chainsaw Man faces the viewer head-on; the plush keeps its slight idle turn.
+      rig.rotation.y = shown ? 0 : -0.08
       const rev = shown && !reduced
       rig.position.x = rev ? Math.sin(t * 83) * 0.004 : 0
       rig.position.y = reduced ? 0 : Math.sin(t * 1.6) * 0.02 + (rev ? Math.sin(t * 97) * 0.003 : 0)
