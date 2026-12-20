@@ -502,8 +502,8 @@ html.has-custom-cursor:not(:has(dialog:modal)) * { cursor: none !important; }
 }
 :root[data-theme='light'] body {
   background:
-    radial-gradient(120% 80% at 85% -10%, color-mix(in oklab, var(--ds-frost-glint) 14%, transparent), transparent 60%),
-    radial-gradient(90% 60% at -10% 110%, color-mix(in oklab, var(--ds-accent) 8%, transparent), transparent 65%),
+    radial-gradient(120% 80% at 85% -10%, rgb(89 211 244 / 0.46), transparent 60%),
+    radial-gradient(90% 60% at -10% 110%, rgb(98 163 227 / 0.48), transparent 65%),
     var(--ds-surface);
   background-attachment: fixed;
   -webkit-font-smoothing: auto;
@@ -547,13 +547,22 @@ html.has-custom-cursor:not(:has(dialog:modal)) * { cursor: none !important; }
 
 :root[data-theme='light'] :where(
   .cx-panel, .cx-obsidian, .proximity-card, .card, .panel, .pill, .cx-btn, .btn, .button,
-  button, textarea, select, input:not([type]), input:is([type='text'], [type='search'], [type='email'], [type='url'], [type='tel'], [type='password'], [type='number'], [type='button'], [type='submit'])
+  textarea, select, input:not([type]), input:is([type='text'], [type='search'], [type='email'], [type='url'], [type='tel'], [type='password'], [type='number'], [type='button'], [type='submit'])
 ) {
+  isolation: isolate;
   background: var(--ds-ice-glass-bg);
   border: 1px solid var(--ds-ice-border);
+  border-top-color: var(--ds-ice-border-top);
+  border-left-color: var(--ds-ice-border-left);
   -webkit-backdrop-filter: var(--ds-ice-filter);
   backdrop-filter: var(--ds-ice-filter);
   box-shadow: var(--ds-ice-glass-shadow);
+}
+:root[data-theme='light'] :where(
+  .cx-panel, .cx-obsidian, .proximity-card, .card, .panel, .pill, .cx-btn, .btn, .button,
+  textarea, select, input:not([type]), input:is([type='text'], [type='search'], [type='email'], [type='url'], [type='tel'], [type='password'], [type='number'], [type='button'], [type='submit'])
+):is(:hover, :focus-visible) {
+  box-shadow: var(--ds-ice-glass-shadow-hover);
 }
 /* The third nested pane keeps its gradient and rim while reusing the outer blur. */
 :root[data-theme='light'] :is(.cx-panel, .cx-obsidian, .proximity-card, .card, .panel) :is(.cx-panel, .cx-obsidian, .proximity-card, .card, .panel) :is(.cx-panel, .cx-obsidian, .proximity-card, .card, .panel) {
@@ -604,6 +613,55 @@ html.has-custom-cursor:not(:has(dialog:modal)) * { cursor: none !important; }
 
 @media (pointer: coarse) {
   :root[data-theme='light'] {
-    --ds-ice-filter: blur(8px) saturate(175%);
+    --ds-ice-filter: blur(8px) saturate(160%);
+  }
+}
+
+
+@property --lava-angle {
+  syntax: '<angle>';
+  inherits: false;
+  initial-value: 100deg;
+}
+@keyframes lava-flow-angle {
+  from { --lava-angle: 100deg; }
+  to { --lava-angle: 460deg; }
+}
+:root:not([data-theme='light']) {
+  --lava-stops: #86152b, #f06019, #ffc355, #ffe5a4, #b92920, #86152b;
+  --lava-glow: rgb(255 105 33 / 0.58);
+  scrollbar-color: #f06019 var(--ds-surface);
+}
+@supports selector(::-webkit-scrollbar) {
+  :root:not([data-theme='light']) { scrollbar-color: auto; scrollbar-width: auto; }
+}
+:root:not([data-theme='light']) :is(.proximity-card, .hover-rim, .cx-btn, .btn-pill-kinetic):is(:hover, :focus-visible) {
+  border-color: #ffc355;
+  border-color: color-mix(in srgb, #ffc355 calc(50% + 50% * sin(var(--lava-angle))), #f06019);
+  box-shadow: 0 0 0 1px #f06019, 0 0 14px var(--lava-glow);
+  animation: lava-flow-angle 4s linear infinite;
+}
+:root:not([data-theme='light']) .hover-bracket::before {
+  border-color: #ffc355;
+  border-image: linear-gradient(var(--lava-angle, 100deg), var(--lava-stops)) 1;
+  filter: drop-shadow(0 0 3px var(--lava-glow));
+}
+:root:not([data-theme='light']) .hover-rail::before,
+:root:not([data-theme='light'])::-webkit-scrollbar-thumb,
+:root:not([data-theme='light']) ::-webkit-scrollbar-thumb {
+  background: linear-gradient(var(--lava-angle, 100deg), var(--lava-stops));
+  box-shadow: 0 0 8px var(--lava-glow);
+}
+:root:not([data-theme='light']) :is(.hover-rail, .hover-bracket):is(:hover, :focus-visible, :focus-within)::before,
+:root:not([data-theme='light'])::-webkit-scrollbar-thumb:hover,
+:root:not([data-theme='light']) ::-webkit-scrollbar-thumb:hover {
+  animation: lava-flow-angle 4s linear infinite;
+}
+@media (prefers-reduced-motion: reduce) {
+  :root:not([data-theme='light']) :is(.proximity-card, .hover-rim, .cx-btn, .btn-pill-kinetic):is(:hover, :focus-visible),
+  :root:not([data-theme='light']) :is(.hover-rail, .hover-bracket):is(:hover, :focus-visible, :focus-within)::before,
+  :root:not([data-theme='light'])::-webkit-scrollbar-thumb:hover,
+  :root:not([data-theme='light']) ::-webkit-scrollbar-thumb:hover {
+    animation-play-state: paused;
   }
 }

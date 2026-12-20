@@ -117,8 +117,7 @@
   outline-offset: 2px;
 }
 .work :is(.chip, .action, .node, .field, .cue):is(:hover, :focus-visible) {
-  border-color: var(--ds-accent);
-  box-shadow: inset 0 -2px var(--ds-particle-gold);
+  box-shadow: var(--ds-ice-glass-shadow-hover);
 }
 .work .node:focus-visible { background-size: 100% 100%; }
 .work .box dl > div:hover,
@@ -162,14 +161,17 @@
 
 /* Ice (light) theme */
 :root[data-theme='light'] .work :is(.chip, .action, .node, .field, .cue, .tag, .box, .card, .panel) {
+  isolation: isolate;
   background: var(--ds-ice-glass-bg);
   border: 1px solid var(--ds-ice-border);
+  border-top-color: var(--ds-ice-border-top);
+  border-left-color: var(--ds-ice-border-left);
   -webkit-backdrop-filter: var(--ds-ice-filter);
   backdrop-filter: var(--ds-ice-filter);
   box-shadow: var(--ds-ice-glass-shadow);
 }
 :root[data-theme='light'] .work :is(.chip, .action, .node)[data-proximity] {
-  border-color: color-mix(in oklab, var(--ds-accent) calc(var(--prox-alpha) * 100%), var(--ds-ice-border));
+  border-bottom-color: color-mix(in oklab, var(--ds-accent) calc(var(--prox-alpha) * 100%), var(--ds-ice-border));
 }
 :root[data-theme='light'] .work :is(.chip[aria-pressed='true'], .chip[aria-selected='true'], .node[aria-pressed='true'], .action.primary) {
   background-color: var(--ds-accent);
@@ -178,7 +180,6 @@
   color: var(--ds-on-accent);
 }
 :root[data-theme='light'] .work :is(.chip, .action, .node, .field, .cue):is(:hover, :focus-visible) {
-  border-color: var(--ds-accent);
-  box-shadow: inset 0 -2px var(--ds-frost-glint), 0 6px 16px -10px color-mix(in oklab, var(--ds-accent) 60%, transparent);
+  box-shadow: var(--ds-ice-glass-shadow-hover);
 }
 :root[data-theme='light'] .work .lights i { background: color-mix(in oklab, var(--ds-accent) 22%, var(--ds-border)); }

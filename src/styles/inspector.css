@@ -27,8 +27,11 @@ html.ds-wireframe body :is(a[href], button, input, select, textarea, summary, [r
 .ds-tab-badge { padding: 0 0.25rem; font-size: 0.6875rem; color: var(--ds-accent); }
 
 :root[data-theme='light'] :is(.ds-probe, .ds-tab-badge) {
+  isolation: isolate;
   background: var(--ds-ice-glass-bg);
   border: 1px solid var(--ds-ice-border);
+  border-top-color: var(--ds-ice-border-top);
+  border-left-color: var(--ds-ice-border-left);
   -webkit-backdrop-filter: var(--ds-ice-filter);
   backdrop-filter: var(--ds-ice-filter);
   box-shadow: var(--ds-ice-glass-shadow);
