@@ -557,7 +557,7 @@ h2:hover { color: var(--ds-particle-gold); }
 }
 :root[data-theme='light'][data-voxel-mode='true'] :is(h1, h2, h3):not(.strata *) { text-shadow: 3px 3px 0 rgb(11 22 38 / 0.14); }
 :root[data-theme='light'][data-voxel-mode='true'] :is(button, .cx-btn, .cx-panel, .proximity-card, .card):not(.chip, .strata *) {
-  box-shadow: inset 2px 2px 0 rgb(255 255 255 / 0.8), inset -3px -3px 0 rgb(11 22 38 / 0.18) !important;
+  box-shadow: inset 0 1px 0 var(--ds-sheen), inset -2px -2px 0 var(--ds-ice-border) !important;
 }
 :root[data-theme='light'][data-voxel-mode='true'] body::after {
   background-image:

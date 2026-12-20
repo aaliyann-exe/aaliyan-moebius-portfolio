@@ -345,7 +345,7 @@ onUnmounted(() => {
           <button type="button" class="chip interactive-chip" data-proximity :aria-label="`Previous project: ${neighbour(-1).title}`" @click="go(-1)">Prev</button>
           <button type="button" class="chip interactive-chip" data-proximity :aria-label="`Next project: ${neighbour(1).title}`" @click="go(1)">Next</button>
         </div>
-        <span class="progress" aria-hidden="true" />
+        <span class="progress magma-meter" aria-hidden="true" />
       </div>
 
       <div ref="space" class="space">
@@ -648,9 +648,9 @@ kbd { padding: 0 0.35rem; border: 1px solid var(--ds-border); border-bottom-widt
 :root[data-theme='light'] .sheen { background: radial-gradient(circle at var(--mx) var(--my), rgb(255 255 255 / 0.5), transparent 45%); }
 :root[data-theme='light'] .cell { box-shadow: var(--ds-shadow-soft); }
 :root[data-theme='light'] .title { text-shadow: 0 2px 28px var(--ds-surface), 0 0 8px var(--ds-surface); }
-:root[data-theme='light'] .slab { box-shadow: inset 3px 0 0 var(--ds-border), 0 6px 0 -1px var(--ds-surface), 0 7px 0 -1px var(--ds-border), 0 24px 40px -28px rgb(11 22 38 / 0.28); }
-:root[data-theme='light'] .slab:is(:hover, .on, .reflection) { box-shadow: inset 3px 0 0 var(--ds-accent), 0 6px 0 -1px var(--ds-surface), 0 7px 0 -1px var(--ds-border), 0 24px 40px -28px rgb(11 22 38 / 0.28); }
-:root[data-theme='light'] .slab.dim { box-shadow: inset 3px 0 0 var(--ds-border); }
+:root[data-theme='light'] .slab { box-shadow: inset 0 1px 0 var(--ds-sheen), inset 3px 0 0 var(--ds-border), 0 6px 0 -1px var(--ds-surface), 0 7px 0 -1px var(--ds-border), 0 24px 40px -28px rgb(11 22 38 / 0.28); }
+:root[data-theme='light'] .slab:is(:hover, .on, .reflection) { box-shadow: inset 0 1px 0 var(--ds-sheen), inset 3px 0 0 var(--ds-accent), 0 6px 0 -1px var(--ds-surface), 0 7px 0 -1px var(--ds-border), 0 24px 40px -28px rgb(11 22 38 / 0.28); }
+:root[data-theme='light'] .slab.dim { box-shadow: inset 0 1px 0 var(--ds-sheen), inset 3px 0 0 var(--ds-border); }
 :root[data-theme='light'] .console { box-shadow: inset 0 1px 0 var(--ds-sheen), 0 8px 0 -2px var(--ds-surface-elevated), 0 9px 0 -2px var(--ds-border), 0 36px 60px -36px rgb(11 22 38 / 0.35); }
 
 /* ── Ice (light) theme ── */

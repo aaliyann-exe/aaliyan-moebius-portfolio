@@ -35,7 +35,7 @@ onUnmounted(() => off?.())
   <!-- pointer shortcut only; the navigation bar is the accessible route -->
   <!-- small screens get a top hairline so the rail never crosses body text -->
   <div class="pointer-events-none fixed inset-x-0 top-0 z-50 h-0.5 md:hidden" aria-hidden="true">
-    <div ref="bar" class="bar h-full" />
+    <div ref="bar" class="bar magma-meter h-full" />
   </div>
   <div class="pointer-events-none fixed inset-y-0 left-5 z-20 hidden w-px md:block lg:left-8" aria-hidden="true">
     <div class="absolute inset-0 bg-line" />
@@ -76,7 +76,7 @@ onUnmounted(() => off?.())
 </template>
 
 <style scoped>
-.bar { background: var(--ds-accent); transform-origin: left; }
+.bar { position: relative; background: var(--ds-accent); transform-origin: left; }
 
 /* rings collapse into the foot of the rail, toward the singularity */
 .converge { position: absolute; bottom: 14px; left: 0.5px; opacity: 0; transition: opacity 400ms var(--ease-out-quint); }

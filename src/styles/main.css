@@ -522,14 +522,42 @@ html.has-custom-cursor:not(:has(dialog:modal)) * { cursor: none !important; }
   box-shadow: 0 0 0 5px color-mix(in oklab, var(--ds-frost-glint) 28%, transparent);
 }
 
-/* frosted panels */
-:root[data-theme='light'] :is(.cx-panel, .cx-obsidian, .ds-probe, .ds-tab-badge) {
+/* A moving highlight leaves the measured fill and its scroll transform intact. */
+:root:not([data-theme='light']) .magma-meter {
+  overflow: hidden;
+  background: linear-gradient(100deg, #86152b, #f06019 55%, #ffc355 82%, #b92920);
+  box-shadow: 0 0 5px rgb(255 105 33 / 0.62), 0 0 12px rgb(232 63 18 / 0.32);
+}
+:root:not([data-theme='light']) .magma-meter::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: linear-gradient(105deg, transparent 24%, #ffad32aa 44%, #ffe5a4 50%, transparent 68%);
+}
+@media (prefers-reduced-motion: no-preference) {
+  :root:not([data-theme='light']) .magma-meter::after {
+    animation: magma-flow 8s ease-in-out infinite;
+  }
+}
+@keyframes magma-flow {
+  from { transform: translateX(-100%); }
+  to { transform: translateX(100%); }
+}
+
+/* Frost only the outer pane when cards are nested. */
+:root[data-theme='light'] :is(.cx-panel, .cx-obsidian, .proximity-card, div.card, .ds-probe, .ds-tab-badge) {
+  color: var(--ds-text);
+  border: 1px solid var(--ds-ice-border);
   background: var(--ds-glass);
-  -webkit-backdrop-filter: blur(14px) saturate(160%);
-  backdrop-filter: blur(14px) saturate(160%);
+  -webkit-backdrop-filter: blur(12px) saturate(145%);
+  backdrop-filter: blur(12px) saturate(145%);
   box-shadow: var(--ds-shadow-soft), inset 0 1px 0 var(--ds-sheen);
 }
-:root[data-theme='light'] .cx-panel { border: 1px solid var(--ds-border); }
+:root[data-theme='light'] :is(.cx-panel, .cx-obsidian, .proximity-card, div.card, .ds-probe, .ds-tab-badge) :is(.cx-panel, .cx-obsidian, .proximity-card, div.card, .ds-probe, .ds-tab-badge) {
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
 :root[data-theme='light'] .cx-btn {
   border-color: var(--ds-border);
   background: var(--ds-surface-elevated);
@@ -577,7 +605,7 @@ html.has-custom-cursor:not(:has(dialog:modal)) * { cursor: none !important; }
 
 /* touch GPUs: cheaper blur over the live WebGL layer; desktop unchanged */
 @media (pointer: coarse) {
-  :root[data-theme='light'] :is(.cx-panel, .cx-obsidian, .ds-probe, .ds-tab-badge) {
+  :root[data-theme='light'] :is(.ds-probe, .ds-tab-badge) {
     background: color-mix(in srgb, var(--ds-glass) 92%, var(--ds-surface-elevated));
     -webkit-backdrop-filter: blur(6px) saturate(140%);
     backdrop-filter: blur(6px) saturate(140%);
