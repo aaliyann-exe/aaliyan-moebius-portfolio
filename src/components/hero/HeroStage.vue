@@ -423,12 +423,25 @@ onUnmounted(() => {
 :root[data-theme='light'] .window::after { background: linear-gradient(105deg, transparent 38%, var(--ds-sheen) 50%, transparent 62%); }
 :root[data-theme='light'] .figure:hover .bar { filter: drop-shadow(0 0 6px var(--ds-frost-glint)); }
 
-/* Ice glass pass */
 :root[data-theme='light'] .secondary {
-  background: var(--ds-glass, linear-gradient(135deg, rgb(255 255 255 / 0.50) 0%, rgb(216 240 255 / 0.20) 52%, rgb(186 226 252 / 0.30) 100%));
-  -webkit-backdrop-filter: blur(14px) saturate(175%);
-  backdrop-filter: blur(14px) saturate(175%);
-  border-color: var(--ds-ice-border, rgb(255 255 255 / 0.72));
-  box-shadow: var(--ds-ice-glass-shadow, 0 12px 32px -12px rgb(11 32 58 / 0.18), inset 0 1px 0 rgb(255 255 255 / 0.92));
+  isolation: isolate;
+  background: var(--ds-ice-glass-control);
+  -webkit-backdrop-filter: var(--ds-ice-filter);
+  backdrop-filter: var(--ds-ice-filter);
+  border: 1px solid var(--ds-ice-border);
+  border-top-color: var(--ds-ice-border-top);
+  border-left-color: var(--ds-ice-border-left);
+  box-shadow: var(--ds-ice-glass-shadow);
+}
+
+:root[data-theme='light'] .secondary:hover {
+  box-shadow: var(--ds-ice-glass-shadow-hover);
+}
+
+:root:not([data-theme='light']) .secondary:hover,
+:root:not([data-theme='light']) .primary:hover,
+:root:not([data-theme='light']) .cta:hover {
+  border-color: #ffc355 #f06019 #86152b #ffe5a4;
+  box-shadow: inset 0 0 0 1px #f06019, 0 0 12px rgb(255 105 33 / 0.58);
 }
 </style>

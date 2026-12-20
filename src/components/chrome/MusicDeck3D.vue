@@ -441,7 +441,7 @@ onUnmounted(() => {
           </button>
           <label class="level data-text">
             <span class="sr-only">Volume</span>
-            <input v-model.number="audio.volume" type="range" min="0" max="1" step="0.01" />
+            <input v-model.number="audio.volume" type="range" :style="{ '--lava-fill': (volumeLabel) + '%' }" min="0" max="1" step="0.01" />
             <span class="value tabular-nums">{{ volumeLabel }}</span>
           </label>
         </div>
@@ -743,23 +743,57 @@ button:disabled { opacity: 0.4; }
 :root[data-theme='light'] :is(.opener:is(:hover, :focus-visible), .readout:hover, .level:hover .value, .notice:hover, .sleeve:hover .caption .name, .sleeve:hover .caption .data-text) { text-shadow: none; }
 :root[data-theme='light'] .opener:is(:hover, :focus-visible) { color: var(--ds-accent); }
 
-/* Ice glass pass */
 :root[data-theme='light'] .console,
 :root[data-theme='light'] .glass,
 :root[data-theme='light'] .stage {
-  background: var(--ds-ice-glass-bg, linear-gradient(135deg, rgb(255 255 255 / 0.50) 0%, rgb(216 240 255 / 0.20) 52%, rgb(186 226 252 / 0.30) 100%));
-  -webkit-backdrop-filter: blur(14px) saturate(175%);
-  backdrop-filter: blur(14px) saturate(175%);
-  border-color: var(--ds-ice-border, rgb(255 255 255 / 0.72));
-  box-shadow: var(--ds-ice-glass-shadow, 0 12px 32px -12px rgb(11 32 58 / 0.18), inset 0 1px 0 rgb(255 255 255 / 0.92));
+  isolation: isolate;
+  background: var(--ds-ice-glass-bg);
+  -webkit-backdrop-filter: var(--ds-ice-filter);
+  backdrop-filter: var(--ds-ice-filter);
+  border: 1px solid var(--ds-ice-border);
+  border-top-color: var(--ds-ice-border-top);
+  border-left-color: var(--ds-ice-border-left);
+  box-shadow: var(--ds-ice-glass-shadow);
 }
+
 :root[data-theme='light'] .sleeve,
 :root[data-theme='light'] .key:not(.main):not([aria-pressed='true']) {
-  background: var(--ds-glass, linear-gradient(135deg, rgb(255 255 255 / 0.50) 0%, rgb(216 240 255 / 0.20) 52%, rgb(186 226 252 / 0.30) 100%));
-  -webkit-backdrop-filter: blur(14px) saturate(175%);
-  backdrop-filter: blur(14px) saturate(175%);
-  border-color: var(--ds-ice-border, rgb(255 255 255 / 0.72));
-  box-shadow: var(--ds-ice-glass-shadow, 0 12px 32px -12px rgb(11 32 58 / 0.18), inset 0 1px 0 rgb(255 255 255 / 0.92));
+  isolation: isolate;
+  background: var(--ds-ice-glass-control);
+  -webkit-backdrop-filter: var(--ds-ice-filter);
+  backdrop-filter: var(--ds-ice-filter);
+  border: 1px solid var(--ds-ice-border);
+  border-top-color: var(--ds-ice-border-top);
+  border-left-color: var(--ds-ice-border-left);
+  box-shadow: var(--ds-ice-glass-shadow);
+}
+
+:root[data-theme='light'] .console:hover,
+:root[data-theme='light'] .glass:hover,
+:root[data-theme='light'] .stage:hover,
+:root[data-theme='light'] .sleeve:hover,
+:root[data-theme='light'] .key:not(.main):not([aria-pressed='true']):hover {
+  box-shadow: var(--ds-ice-glass-shadow-hover);
+}
+
+:root:not([data-theme='light']) .console:hover,
+:root:not([data-theme='light']) .glass:hover,
+:root:not([data-theme='light']) .stage:hover,
+:root:not([data-theme='light']) .sleeve:hover,
+:root:not([data-theme='light']) .key:not(.main):not([aria-pressed='true']):hover,
+:root:not([data-theme='light']) .key:hover,
+:root:not([data-theme='light']) .opener:hover,
+:root:not([data-theme='light']) .close:hover {
+  border-color: #ffc355 #f06019 #86152b #ffe5a4;
+  box-shadow: inset 0 0 0 1px #f06019, 0 0 12px rgb(255 105 33 / 0.58);
+}
+
+:root:not([data-theme='light']) .level input {
+  appearance: none;
+  height: 1.25rem;
+  accent-color: #ffc355;
+  background: linear-gradient(90deg, #86152b, #f06019, #ffc355, #ffe5a4) left center / var(--lava-fill) 4px no-repeat, linear-gradient(#621424, #621424) center / 100% 4px no-repeat;
+  filter: drop-shadow(0 0 3px rgb(255 105 33 / 0.58));
 }
 
 /* touch GPUs: cheaper blur over the live WebGL layer; desktop unchanged */
@@ -768,11 +802,6 @@ button:disabled { opacity: 0.4; }
     background: color-mix(in srgb, var(--ds-surface-elevated) 95%, transparent);
     -webkit-backdrop-filter: blur(6px);
     backdrop-filter: blur(6px);
-  }
-  :root[data-theme='light'] .glass {
-    background: color-mix(in srgb, var(--ds-glass-strong) 90%, var(--ds-surface-elevated));
-    -webkit-backdrop-filter: blur(6px) saturate(140%);
-    backdrop-filter: blur(6px) saturate(140%);
   }
 }
 </style>

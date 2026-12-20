@@ -567,12 +567,24 @@ onUnmounted(() => {
 :root[data-theme='light'] .card::before { background: radial-gradient(8rem circle at var(--spot-x, 50%) var(--spot-y, 0%), var(--ds-frost-glint), transparent) border-box; }
 :root[data-theme='light'] .glare { background: linear-gradient(115deg, transparent 38%, rgb(255 255 255 / 0.55) 50%, transparent 62%); }
 
-/* Ice glass pass */
 :root[data-theme='light'] .card {
-  background: var(--ds-ice-glass-bg, linear-gradient(135deg, rgb(255 255 255 / 0.50) 0%, rgb(216 240 255 / 0.20) 52%, rgb(186 226 252 / 0.30) 100%));
-  -webkit-backdrop-filter: blur(14px) saturate(175%);
-  backdrop-filter: blur(14px) saturate(175%);
-  border-color: var(--ds-ice-border, rgb(255 255 255 / 0.72));
-  box-shadow: var(--ds-ice-glass-shadow, 0 12px 32px -12px rgb(11 32 58 / 0.18), inset 0 1px 0 rgb(255 255 255 / 0.92));
+  isolation: isolate;
+  background: var(--ds-ice-glass-bg);
+  -webkit-backdrop-filter: var(--ds-ice-filter);
+  backdrop-filter: var(--ds-ice-filter);
+  border: 1px solid var(--ds-ice-border);
+  border-top-color: var(--ds-ice-border-top);
+  border-left-color: var(--ds-ice-border-left);
+  box-shadow: var(--ds-ice-glass-shadow);
+}
+
+:root[data-theme='light'] .card:hover {
+  box-shadow: var(--ds-ice-glass-shadow-hover);
+}
+
+:root:not([data-theme='light']) .card:hover,
+:root:not([data-theme='light']) .cue:hover {
+  border-color: #ffc355 #f06019 #86152b #ffe5a4;
+  box-shadow: inset 0 0 0 1px #f06019, 0 0 12px rgb(255 105 33 / 0.58);
 }
 </style>

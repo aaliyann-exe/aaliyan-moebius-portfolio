@@ -656,7 +656,6 @@ kbd { padding: 0 0.35rem; border: 1px solid var(--ds-border); border-bottom-widt
 /* ── Ice (light) theme ── */
 :root[data-theme='light'] .chamber { background: radial-gradient(120% 80% at 80% 0%, color-mix(in srgb, var(--ds-frost-glint) 12%, transparent), transparent 60%), rgb(244 248 252 / 0.98); }
 
-/* Ice glass pass */
 :root[data-theme='light'] .bar,
 :root[data-theme='light'] .cell,
 :root[data-theme='light'] .chamber,
@@ -664,18 +663,50 @@ kbd { padding: 0 0.35rem; border: 1px solid var(--ds-border); border-bottom-widt
 :root[data-theme='light'] .slab,
 :root[data-theme='light'] .port,
 :root[data-theme='light'] .lab-body {
-  background: var(--ds-ice-glass-bg, linear-gradient(135deg, rgb(255 255 255 / 0.50) 0%, rgb(216 240 255 / 0.20) 52%, rgb(186 226 252 / 0.30) 100%));
-  -webkit-backdrop-filter: blur(14px) saturate(175%);
-  backdrop-filter: blur(14px) saturate(175%);
-  border-color: var(--ds-ice-border, rgb(255 255 255 / 0.72));
-  box-shadow: var(--ds-ice-glass-shadow, 0 12px 32px -12px rgb(11 32 58 / 0.18), inset 0 1px 0 rgb(255 255 255 / 0.92));
+  isolation: isolate;
+  background: var(--ds-ice-glass-bg);
+  -webkit-backdrop-filter: var(--ds-ice-filter);
+  backdrop-filter: var(--ds-ice-filter);
+  border: 1px solid var(--ds-ice-border);
+  border-top-color: var(--ds-ice-border-top);
+  border-left-color: var(--ds-ice-border-left);
+  box-shadow: var(--ds-ice-glass-shadow);
 }
+
 :root[data-theme='light'] .tip,
 :root[data-theme='light'] .jump-link {
-  background: var(--ds-glass, linear-gradient(135deg, rgb(255 255 255 / 0.50) 0%, rgb(216 240 255 / 0.20) 52%, rgb(186 226 252 / 0.30) 100%));
-  -webkit-backdrop-filter: blur(14px) saturate(175%);
-  backdrop-filter: blur(14px) saturate(175%);
-  border-color: var(--ds-ice-border, rgb(255 255 255 / 0.72));
-  box-shadow: var(--ds-ice-glass-shadow, 0 12px 32px -12px rgb(11 32 58 / 0.18), inset 0 1px 0 rgb(255 255 255 / 0.92));
+  isolation: isolate;
+  background: var(--ds-ice-glass-control);
+  -webkit-backdrop-filter: var(--ds-ice-filter);
+  backdrop-filter: var(--ds-ice-filter);
+  border: 1px solid var(--ds-ice-border);
+  border-top-color: var(--ds-ice-border-top);
+  border-left-color: var(--ds-ice-border-left);
+  box-shadow: var(--ds-ice-glass-shadow);
+}
+
+:root[data-theme='light'] .bar:hover,
+:root[data-theme='light'] .cell:hover,
+:root[data-theme='light'] .chamber:hover,
+:root[data-theme='light'] .console:hover,
+:root[data-theme='light'] .slab:hover,
+:root[data-theme='light'] .port:hover,
+:root[data-theme='light'] .lab-body:hover,
+:root[data-theme='light'] .tip:hover,
+:root[data-theme='light'] .jump-link:hover {
+  box-shadow: var(--ds-ice-glass-shadow-hover);
+}
+
+:root:not([data-theme='light']) .bar:hover,
+:root:not([data-theme='light']) .cell:hover,
+:root:not([data-theme='light']) .chamber:hover,
+:root:not([data-theme='light']) .console:hover,
+:root:not([data-theme='light']) .slab:hover,
+:root:not([data-theme='light']) .port:hover,
+:root:not([data-theme='light']) .lab-body:hover,
+:root:not([data-theme='light']) .tip:hover,
+:root:not([data-theme='light']) .jump-link:hover {
+  border-color: #ffc355 #f06019 #86152b #ffe5a4;
+  box-shadow: inset 0 0 0 1px #f06019, 0 0 12px rgb(255 105 33 / 0.58);
 }
 </style>
