@@ -205,4 +205,65 @@ onUnmounted(() => off?.())
 :root[data-theme='light'] .stop:is(:hover, :focus-visible) .tick,
 :root[data-theme='light'] .subtick:hover { background: var(--ds-accent); box-shadow: 0 0 8px var(--ds-frost-glint); }
 :root[data-theme='light'] .readout:hover { text-shadow: none; }
+
+/* ── Fire: molten lava chrome ── */
+:root:not([data-theme='light']) .trail {
+  width: 2px;
+  left: -0.5px;
+  background: linear-gradient(180deg, #86152b 0%, #f06019 28%, #ffc355 50%, #f06019 72%, #b92920 100%);
+  background-size: 100% 220%;
+  box-shadow: 0 0 8px 1px rgb(255 105 33 / 0.55), 0 0 18px 2px rgb(240 96 25 / 0.28);
+}
+:root:not([data-theme='light']) .trail::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(180deg, transparent 0%, rgb(255 229 164 / 0.85) 50%, transparent 100%);
+  background-size: 100% 24%;
+  background-repeat: no-repeat;
+  mix-blend-mode: screen;
+}
+:root:not([data-theme='light']) .pulse {
+  width: 3px;
+  left: -1px;
+  background: linear-gradient(transparent, #86152b 30%, #f06019 70%, #ffc355);
+  filter: drop-shadow(0 0 5px rgb(255 105 33 / 0.8));
+  border-radius: 2px;
+}
+:root:not([data-theme='light']) .head {
+  top: -5px;
+  left: -4.5px;
+  width: 10px;
+  height: 10px;
+  background: radial-gradient(#ffe5a4, #ffc355 35%, #f06019 72%, #86152b);
+  box-shadow: 0 0 10px 3px rgb(255 105 33 / 0.7), 0 0 22px 6px rgb(240 96 25 / 0.35);
+}
+:root:not([data-theme='light']) .is-lit .tick,
+:root:not([data-theme='light']) .stop:hover .tick {
+  background: linear-gradient(90deg, #f06019, #ffc355);
+  box-shadow: 0 0 8px rgb(255 105 33 / 0.8);
+}
+:root:not([data-theme='light']) .converge i {
+  border-color: #f06019;
+  box-shadow: 0 0 10px rgb(255 105 33 / 0.8), inset 0 0 6px rgb(255 195 85 / 0.5);
+}
+@media (prefers-reduced-motion: no-preference) {
+  :root:not([data-theme='light']) .trail { animation: spine-lava 9s linear infinite; }
+  :root:not([data-theme='light']) .trail::after { animation: spine-glint 5s linear infinite; }
+}
+@keyframes spine-lava { to { background-position: 0 -220%; } }
+@keyframes spine-glint { from { background-position: 0 -30%; } to { background-position: 0 130%; } }
+
+/* ── Ice: directional-bevel glass tip ── */
+:root[data-theme='light'] .tip {
+  isolation: isolate;
+  background: var(--ds-ice-glass-bg, var(--ds-surface-elevated));
+  border: 1px solid var(--ds-ice-border, transparent);
+  border-top-color: var(--ds-ice-border-top, var(--ds-ice-border, transparent));
+  border-left-color: var(--ds-ice-border-left, var(--ds-ice-border, transparent));
+  box-shadow: var(--ds-ice-glass-shadow, var(--ds-shadow-soft));
+  backdrop-filter: var(--ds-ice-filter, none);
+  -webkit-backdrop-filter: var(--ds-ice-filter, none);
+}
+:root[data-theme='light'] .stop:is(:hover, :focus-visible) .tip { box-shadow: var(--ds-ice-glass-shadow, var(--ds-shadow-soft)); }
 </style>

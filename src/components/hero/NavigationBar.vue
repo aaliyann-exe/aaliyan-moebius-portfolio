@@ -33,6 +33,7 @@ const shortcut = isMac ? 'Cmd K' : 'Ctrl K'
 const pill = ref<HTMLElement | null>(null)
 const list = ref<HTMLElement | null>(null)
 const ring = ref<SVGCircleElement | null>(null)
+const reduceMotion = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches
 const marker = ref({ x: 0, width: 0 })
 
 let pending = 0
@@ -142,8 +143,18 @@ onUnmounted(() => {
         <button type="button" class="badge tactile flex items-center gap-2" :aria-label="`${PROFILE.fullName}, act ${act.roman} of VII. Back to top`" @click="scrollToAct('hero')">
           <span class="relative grid size-11 place-items-center">
             <svg class="absolute inset-0 size-full -rotate-90" viewBox="0 0 44 44" aria-hidden="true">
+              <defs>
+              <linearGradient :id="'nav-lava-ring'" gradientUnits="userSpaceOnUse" x1="0" y1="0" x2="44" y2="44">
+                <stop offset="0" stop-color="#86152b" />
+                <stop offset="0.3" stop-color="#f06019" />
+                <stop offset="0.55" stop-color="#ffc355" />
+                <stop offset="0.75" stop-color="#ffe5a4" />
+                <stop offset="1" stop-color="#b92920" />
+                <animateTransform v-if="!reduceMotion" attributeName="gradientTransform" type="rotate" from="0 22 22" to="360 22 22" dur="8s" repeatCount="indefinite" />
+              </linearGradient>
+            </defs>
               <circle cx="22" cy="22" r="20" fill="none" stroke="var(--ds-border)" stroke-width="2" />
-              <circle ref="ring" cx="22" cy="22" r="20" fill="none" stroke="var(--ds-accent)" stroke-width="2" pathLength="1" stroke-dasharray="1" stroke-dashoffset="1" />
+              <circle ref="ring" class="lava-ring" cx="22" cy="22" r="20" fill="none" stroke="var(--ds-accent)" stroke-width="2" pathLength="1" stroke-dasharray="1" stroke-dashoffset="1" />
             </svg>
             <span class="cat-avatar relative block size-8 overflow-hidden rounded-full">
               <img :src="CAT_AVATARS.pfp" alt="" width="32" height="32" draggable="false" class="size-full object-cover" />
@@ -609,20 +620,38 @@ onUnmounted(() => {
 }
 :root[data-theme='light'] .row::before { background: linear-gradient(var(--ds-accent), var(--ds-frost-glint)); }
 
-/* Ice glass pass */
-:root[data-theme='light'] :is(.island, .island.is-condensed, .palette) {
-  background: var(--ds-ice-glass-bg, linear-gradient(135deg, rgb(255 255 255 / 0.50) 0%, rgb(216 240 255 / 0.20) 52%, rgb(186 226 252 / 0.30) 100%));
-  -webkit-backdrop-filter: blur(14px) saturate(175%);
-  backdrop-filter: blur(14px) saturate(175%);
-  border-color: var(--ds-ice-border, rgb(255 255 255 / 0.72));
-  box-shadow: var(--ds-ice-glass-shadow, 0 12px 32px -12px rgb(11 32 58 / 0.18), inset 0 1px 0 rgb(255 255 255 / 0.92));
+/* ── Fire: molten lava ring ── */
+:root:not([data-theme='light']) .lava-ring {
+  stroke: url(#nav-lava-ring);
+  filter: drop-shadow(0 0 4px rgb(255 105 33 / 0.8));
 }
-:root[data-theme='light'] :is(.trigger, .audio, .theme-toggle, .badge, .row) {
-  background-color: transparent;
-  background-image: var(--ds-ice-glass-bg, linear-gradient(135deg, rgb(255 255 255 / 0.50) 0%, rgb(216 240 255 / 0.20) 52%, rgb(186 226 252 / 0.30) 100%));
-  -webkit-backdrop-filter: blur(14px) saturate(175%);
-  backdrop-filter: blur(14px) saturate(175%);
-  border-color: var(--ds-ice-border, rgb(255 255 255 / 0.72));
-  box-shadow: var(--ds-ice-glass-shadow, 0 12px 32px -12px rgb(11 32 58 / 0.18), inset 0 1px 0 rgb(255 255 255 / 0.92));
+
+:root:not([data-theme='light']) .island:hover {
+  border-color: rgb(240 96 25 / 0.7);
+  box-shadow: 0 10px 30px color-mix(in srgb, var(--ds-surface) 60%, transparent), 0 0 14px rgb(255 105 33 / 0.4), inset 0 0 22px -12px #ffc355;
+}
+:root:not([data-theme='light']) :is(.trigger, .audio):is(:hover, :focus-visible) {
+  border-color: #f06019;
+  color: #ffe5a4;
+  box-shadow: 0 0 12px rgb(255 105 33 / 0.55), inset 0 0 12px -6px #ffc355;
+}
+:root:not([data-theme='light']) .badge:is(:hover, :focus-visible) { box-shadow: 0 0 0 1px #f06019, 0 0 12px rgb(255 105 33 / 0.5); }
+:root:not([data-theme='light']) .link::after { background: linear-gradient(90deg, #86152b, #f06019, #ffc355); box-shadow: 0 0 8px rgb(255 105 33 / 0.8); }
+
+/* Ice: directional-bevel glass */
+:root[data-theme='light'] .island {
+  isolation: isolate;
+  background: var(--ds-ice-glass-bg, var(--ds-glass));
+  border: 1px solid var(--ds-ice-border, var(--ds-border));
+  border-top-color: var(--ds-ice-border-top, var(--ds-ice-border, var(--ds-border)));
+  border-left-color: var(--ds-ice-border-left, var(--ds-ice-border, var(--ds-border)));
+  box-shadow: var(--ds-ice-glass-shadow, var(--ds-shadow-soft));
+  backdrop-filter: var(--ds-ice-filter, blur(20px) saturate(180%));
+  -webkit-backdrop-filter: var(--ds-ice-filter, blur(20px) saturate(180%));
+}
+:root[data-theme='light'] .island:hover { box-shadow: var(--ds-ice-glass-shadow-hover, var(--ds-ice-glass-shadow, var(--ds-shadow-soft))); border-color: var(--ds-accent); }
+:root[data-theme='light'] :is(.trigger, .audio, .theme-toggle) {
+  border-top-color: var(--ds-ice-border-top, var(--ds-border));
+  border-left-color: var(--ds-ice-border-left, var(--ds-border));
 }
 </style>

@@ -136,7 +136,7 @@ function rest(): void {
   >
     <div class="sp-card">
       <header class="sp-head">
-        <img class="sp-logo" src="/assets/spotify-logo.png" alt="Spotify" width="32" height="32" loading="lazy" decoding="async" />
+        <img class="sp-logo" src="/assets/spotify-logo.png" alt="Spotify" width="32" height="32" />
         <span class="sp-status">{{ status }}</span>
         <span class="sp-eq" aria-hidden="true"><i /><i /><i /><i /></span>
       </header>
@@ -152,8 +152,6 @@ function rest(): void {
           :alt="`Album cover: ${data.album}`"
           width="88"
           height="88"
-          loading="lazy"
-          decoding="async"
         />
         <div v-else class="sp-art sp-art--empty" aria-hidden="true" />
         <div class="sp-meta">
@@ -331,20 +329,29 @@ function rest(): void {
 :root[data-theme='light'] .sp-art:hover { box-shadow: 0 0 0 1px var(--ds-accent), 0 10px 22px -8px color-mix(in srgb, var(--ds-frost-glint) 55%, transparent); }
 :root[data-theme='light'] .sp-btn:hover { box-shadow: inset 2px 0 0 var(--ds-accent), var(--ds-shadow-soft); }
 
-/* Ice glass pass */
+/* ── Fire: flowing molten lava progress ── */
+:root:not([data-theme='light']) .sp-bar i {
+  background: linear-gradient(90deg, #86152b, #f06019, #ffc355, #f06019, #b92920, #86152b);
+  background-size: 300% 100%;
+  box-shadow: 0 0 8px rgb(255 105 33 / 0.8);
+}
+@media (prefers-reduced-motion: no-preference) {
+  :root:not([data-theme='light']) .sp-bar i { animation: sp-lava 4s linear infinite; }
+}
+@keyframes sp-lava { to { background-position: -300% 0; } }
+:root:not([data-theme='light']) .sp-bar { overflow: visible; }
+
+/* Ice: directional-bevel glass */
 :root[data-theme='light'] .sp-card {
-  background: var(--ds-ice-glass-bg, linear-gradient(135deg, rgb(255 255 255 / 0.50) 0%, rgb(216 240 255 / 0.20) 52%, rgb(186 226 252 / 0.30) 100%));
-  -webkit-backdrop-filter: blur(14px) saturate(175%);
-  backdrop-filter: blur(14px) saturate(175%);
-  border-color: var(--ds-ice-border, rgb(255 255 255 / 0.72));
-  box-shadow: var(--ds-ice-glass-shadow, 0 12px 32px -12px rgb(11 32 58 / 0.18), inset 0 1px 0 rgb(255 255 255 / 0.92));
+  isolation: isolate;
+  background: var(--ds-ice-glass-bg, var(--ds-glass-strong));
+  border: 1px solid var(--ds-ice-border, var(--ds-border));
+  border-top-color: var(--ds-ice-border-top, var(--ds-ice-border, var(--ds-border)));
+  border-left-color: var(--ds-ice-border-left, var(--ds-ice-border, var(--ds-border)));
+  box-shadow: var(--ds-ice-glass-shadow, var(--ds-shadow-soft));
+  backdrop-filter: var(--ds-ice-filter, blur(14px) saturate(150%));
+  -webkit-backdrop-filter: var(--ds-ice-filter, blur(14px) saturate(150%));
 }
-:root[data-theme='light'] .sp-btn:not([aria-pressed='true']),
-:root[data-theme='light'] .sp-link {
-  background: var(--ds-glass, linear-gradient(135deg, rgb(255 255 255 / 0.50) 0%, rgb(216 240 255 / 0.20) 52%, rgb(186 226 252 / 0.30) 100%));
-  -webkit-backdrop-filter: blur(14px) saturate(175%);
-  backdrop-filter: blur(14px) saturate(175%);
-  border-color: var(--ds-ice-border, rgb(255 255 255 / 0.72));
-  box-shadow: var(--ds-ice-glass-shadow, 0 12px 32px -12px rgb(11 32 58 / 0.18), inset 0 1px 0 rgb(255 255 255 / 0.92));
-}
+:root[data-theme='light'] .sp:is(:hover, :focus-within) .sp-card { box-shadow: var(--ds-ice-glass-shadow-hover, var(--ds-ice-glass-shadow, var(--ds-shadow-soft))); }
+:root[data-theme='light'] .sp-bar i { background: var(--ds-accent); }
 </style>

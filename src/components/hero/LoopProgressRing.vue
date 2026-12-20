@@ -1,10 +1,11 @@
 <script setup lang="ts">
-import { computed, onMounted, onUnmounted, ref } from 'vue'
+import { computed, ref } from 'vue'
 import RippleHeading from '@/components/ui/RippleHeading.vue'
-import { registerTickerCallback, scrollToAct, scrollToTop, useContinuumState } from '@/composables/useMasterTicker'
+import { scrollToAct, scrollToTop, useContinuumState } from '@/composables/useMasterTicker'
 import { ACTS } from '@/data/portfolio'
 
 const state = useContinuumState()
+const reduceMotion = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches
 const hovered = ref<number | null>(null)
 const act = computed(() => ACTS[state.activeActIndex] ?? ACTS[0])
 const next = computed(() => ACTS[state.activeActIndex + 1])
@@ -12,24 +13,6 @@ const percent = computed(() => String(Math.min(99, Math.floor(state.scrollProgre
 const label = computed(() =>
   `${act.value?.label}, ${percent.value}% scrolled. ${next.value ? `Go to ${next.value.label}` : 'Return to start'}`,
 )
-
-const ring = ref<SVGCircleElement | null>(null)
-const litKey = computed(() => ACTS.map(a => (state.scrollProgress >= a.scrollStart - 0.001 ? '1' : '0')).join(''))
-const isLit = (i: number) => litKey.value[i] === '1'
-// The ring offset is written from the master ticker instead of re-rendering per frame.
-let last = -1
-let off: (() => void) | null = null
-function paint(force = false) {
-  const p = state.scrollProgress
-  if (!force && Math.abs(p - last) < 0.0005) return
-  last = p
-  ring.value?.setAttribute('stroke-dashoffset', String(100 - p * 100))
-}
-onMounted(() => {
-  paint(true)
-  off = registerTickerCallback(() => paint())
-})
-onUnmounted(() => off?.())
 
 function advance() {
   if (next.value) scrollToAct(next.value.id)
@@ -70,18 +53,27 @@ function advance() {
       </span>
       <span class="relative grid size-12 place-items-center">
         <svg class="absolute inset-0 size-full -rotate-90 overflow-visible" viewBox="0 0 56 56" aria-hidden="true">
+          <defs>
+              <linearGradient :id="'loop-lava-ring'" gradientUnits="userSpaceOnUse" x1="0" y1="0" x2="56" y2="56">
+                <stop offset="0" stop-color="#86152b" />
+                <stop offset="0.3" stop-color="#f06019" />
+                <stop offset="0.55" stop-color="#ffc355" />
+                <stop offset="0.75" stop-color="#ffe5a4" />
+                <stop offset="1" stop-color="#b92920" />
+                <animateTransform v-if="!reduceMotion" attributeName="gradientTransform" type="rotate" from="0 28 28" to="360 28 28" dur="8s" repeatCount="indefinite" />
+              </linearGradient>
+            </defs>
           <circle cx="28" cy="28" r="23" fill="none" stroke="var(--ds-border)" stroke-width="1.5" />
           <circle
-            ref="ring"
-            cx="28" cy="28" r="23" fill="none" stroke="var(--ds-accent)" stroke-width="1.5"
-            pathLength="100" stroke-dasharray="100" stroke-dashoffset="100"
+            class="lava-ring" cx="28" cy="28" r="23" fill="none" stroke="var(--ds-accent)" stroke-width="1.5"
+            pathLength="100" stroke-dasharray="100" :stroke-dashoffset="100 - state.scrollProgress * 100"
           />
           <line
             v-for="(item, i) in ACTS"
             :key="item.id"
             x1="52" y1="28" :x2="hovered === i ? 58 : 55" y2="28"
             :transform="`rotate(${item.scrollStart * 360} 28 28)`"
-            :stroke="hovered === i || isLit(i) ? 'var(--ds-accent)' : 'var(--ds-text-muted)'"
+            :stroke="hovered === i || state.scrollProgress >= item.scrollStart - 0.001 ? 'var(--ds-accent)' : 'var(--ds-text-muted)'"
             :stroke-width="hovered === i ? 2.5 : 1.25"
           />
         </svg>
@@ -182,12 +174,37 @@ function advance() {
 :root[data-theme='light'] .dial:is(:hover, :focus-visible) { box-shadow: 0 0 0 1px color-mix(in srgb, var(--ds-accent) 40%, transparent), inset 0 0 18px -8px var(--ds-frost-glint); }
 :root[data-theme='light'] .dial:is(:hover, :focus-visible) .data-text { text-shadow: none; }
 
-/* Ice glass pass */
-:root[data-theme='light'] .menu {
-  background: var(--ds-ice-glass-bg, linear-gradient(135deg, rgb(255 255 255 / 0.50) 0%, rgb(216 240 255 / 0.20) 52%, rgb(186 226 252 / 0.30) 100%));
-  -webkit-backdrop-filter: blur(14px) saturate(175%);
-  backdrop-filter: blur(14px) saturate(175%);
-  border-color: var(--ds-ice-border, rgb(255 255 255 / 0.72));
-  box-shadow: var(--ds-ice-glass-shadow, 0 12px 32px -12px rgb(11 32 58 / 0.18), inset 0 1px 0 rgb(255 255 255 / 0.92));
+/* ── Fire: molten lava ring ── */
+:root:not([data-theme='light']) .lava-ring {
+  stroke: url(#loop-lava-ring);
+  filter: drop-shadow(0 0 4px rgb(255 105 33 / 0.8));
 }
+
+:root:not([data-theme='light']) .dial:is(:hover, :focus-visible) {
+  border-color: #f06019;
+  box-shadow: 0 0 0 1px rgb(255 195 85 / 0.45), 0 0 14px rgb(255 105 33 / 0.55), inset 0 0 18px -8px #ffc355;
+}
+:root:not([data-theme='light']) .menu:hover {
+  border-color: #f06019;
+  box-shadow: 0 0 12px rgb(255 105 33 / 0.45), inset 0 0 14px -8px #ffc355;
+}
+:root:not([data-theme='light']) .entry::before {
+  background: linear-gradient(#86152b, #f06019 40%, #ffc355);
+  box-shadow: 0 0 8px rgb(255 105 33 / 0.9);
+}
+:root:not([data-theme='light']) .entry:is(:hover, :focus-visible) { background: linear-gradient(90deg, rgb(240 96 25 / 0.18), transparent); }
+
+/* Ice: directional-bevel glass */
+:root[data-theme='light'] :is(.dial, .menu) {
+  isolation: isolate;
+  background: var(--ds-ice-glass-bg, var(--ds-glass-strong));
+  border: 1px solid var(--ds-ice-border, var(--ds-border));
+  border-top-color: var(--ds-ice-border-top, var(--ds-ice-border, var(--ds-border)));
+  border-left-color: var(--ds-ice-border-left, var(--ds-ice-border, var(--ds-border)));
+  box-shadow: var(--ds-ice-glass-shadow, var(--ds-shadow-lift));
+  backdrop-filter: var(--ds-ice-filter, blur(16px) saturate(170%));
+  -webkit-backdrop-filter: var(--ds-ice-filter, blur(16px) saturate(170%));
+}
+:root[data-theme='light'] .dial:is(:hover, :focus-visible),
+:root[data-theme='light'] .menu:hover { box-shadow: var(--ds-ice-glass-shadow-hover, var(--ds-ice-glass-shadow, var(--ds-shadow-lift))); border-color: var(--ds-accent); }
 </style>

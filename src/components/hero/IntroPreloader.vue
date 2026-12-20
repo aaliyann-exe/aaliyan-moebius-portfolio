@@ -189,6 +189,18 @@ onUnmounted(finish)
 }
 .pct { min-width: 2ch; text-align: right; }
 
+/* ── Fire (dark) theme: flowing molten lava bar ── */
+:root:not([data-theme='light']) .bar { overflow: visible; }
+:root:not([data-theme='light']) .bar i {
+  background: linear-gradient(90deg, #86152b, #f06019, #ffc355, #ffe5a4, #b92920, #86152b);
+  background-size: 300% 100%;
+  box-shadow: 0 0 8px rgb(255 105 33 / 0.8), 0 0 14px rgb(232 63 18 / 0.45);
+}
+@media (prefers-reduced-motion: no-preference) {
+  :root:not([data-theme='light']) .bar i { animation: preloader-lava 3.6s linear infinite; }
+}
+@keyframes preloader-lava { to { background-position: -300% 0; } }
+
 /* ── Ice (light) theme ── */
 :root[data-theme='light'] .stroke:not(.s3) { stroke: var(--ds-text); }
 </style>
