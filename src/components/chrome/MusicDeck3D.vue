@@ -743,6 +743,25 @@ button:disabled { opacity: 0.4; }
 :root[data-theme='light'] :is(.opener:is(:hover, :focus-visible), .readout:hover, .level:hover .value, .notice:hover, .sleeve:hover .caption .name, .sleeve:hover .caption .data-text) { text-shadow: none; }
 :root[data-theme='light'] .opener:is(:hover, :focus-visible) { color: var(--ds-accent); }
 
+/* Ice glass pass */
+:root[data-theme='light'] .console,
+:root[data-theme='light'] .glass,
+:root[data-theme='light'] .stage {
+  background: var(--ds-ice-glass-bg, linear-gradient(135deg, rgb(255 255 255 / 0.50) 0%, rgb(216 240 255 / 0.20) 52%, rgb(186 226 252 / 0.30) 100%));
+  -webkit-backdrop-filter: blur(14px) saturate(175%);
+  backdrop-filter: blur(14px) saturate(175%);
+  border-color: var(--ds-ice-border, rgb(255 255 255 / 0.72));
+  box-shadow: var(--ds-ice-glass-shadow, 0 12px 32px -12px rgb(11 32 58 / 0.18), inset 0 1px 0 rgb(255 255 255 / 0.92));
+}
+:root[data-theme='light'] .sleeve,
+:root[data-theme='light'] .key:not(.main):not([aria-pressed='true']) {
+  background: var(--ds-glass, linear-gradient(135deg, rgb(255 255 255 / 0.50) 0%, rgb(216 240 255 / 0.20) 52%, rgb(186 226 252 / 0.30) 100%));
+  -webkit-backdrop-filter: blur(14px) saturate(175%);
+  backdrop-filter: blur(14px) saturate(175%);
+  border-color: var(--ds-ice-border, rgb(255 255 255 / 0.72));
+  box-shadow: var(--ds-ice-glass-shadow, 0 12px 32px -12px rgb(11 32 58 / 0.18), inset 0 1px 0 rgb(255 255 255 / 0.92));
+}
+
 /* touch GPUs: cheaper blur over the live WebGL layer; desktop unchanged */
 @media (pointer: coarse) {
   .glass {

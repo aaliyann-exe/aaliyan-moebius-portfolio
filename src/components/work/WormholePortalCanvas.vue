@@ -345,4 +345,13 @@ canvas { display: block; width: 100%; height: 100%; }
 /* ── Ice (light) theme ── */
 :root[data-theme='light'] .readout { background: var(--ds-glass-strong); -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px); box-shadow: var(--ds-shadow-soft); }
 :root[data-theme='light'] .diver { box-shadow: var(--ds-shadow-lift); }
+
+/* Ice glass pass */
+:root[data-theme='light'] .readout {
+  background: var(--ds-ice-glass-bg, linear-gradient(135deg, rgb(255 255 255 / 0.50) 0%, rgb(216 240 255 / 0.20) 52%, rgb(186 226 252 / 0.30) 100%));
+  -webkit-backdrop-filter: blur(14px) saturate(175%);
+  backdrop-filter: blur(14px) saturate(175%);
+  border-color: var(--ds-ice-border, rgb(255 255 255 / 0.72));
+  box-shadow: var(--ds-ice-glass-shadow, 0 12px 32px -12px rgb(11 32 58 / 0.18), inset 0 1px 0 rgb(255 255 255 / 0.92));
+}
 </style>

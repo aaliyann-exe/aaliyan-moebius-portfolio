@@ -565,4 +565,22 @@ h2:hover { color: var(--ds-particle-gold); }
     linear-gradient(90deg, rgb(11 22 38 / 0.05) 1px, transparent 1px);
 }
 :root[data-theme='light'] .strata { background: var(--ds-scrim); -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px); }
+
+/* Ice glass pass */
+:root[data-theme='light'] .hud,
+:root[data-theme='light'] .panel,
+:root[data-theme='light'] .strata {
+  background: var(--ds-ice-glass-bg, linear-gradient(135deg, rgb(255 255 255 / 0.50) 0%, rgb(216 240 255 / 0.20) 52%, rgb(186 226 252 / 0.30) 100%));
+  -webkit-backdrop-filter: blur(14px) saturate(175%);
+  backdrop-filter: blur(14px) saturate(175%);
+  border-color: var(--ds-ice-border, rgb(255 255 255 / 0.72));
+  box-shadow: var(--ds-ice-glass-shadow, 0 12px 32px -12px rgb(11 32 58 / 0.18), inset 0 1px 0 rgb(255 255 255 / 0.92));
+}
+:root[data-theme='light'] .key:not([aria-pressed='true']) {
+  background: var(--ds-glass, linear-gradient(135deg, rgb(255 255 255 / 0.50) 0%, rgb(216 240 255 / 0.20) 52%, rgb(186 226 252 / 0.30) 100%));
+  -webkit-backdrop-filter: blur(14px) saturate(175%);
+  backdrop-filter: blur(14px) saturate(175%);
+  border-color: var(--ds-ice-border, rgb(255 255 255 / 0.72));
+  box-shadow: var(--ds-ice-glass-shadow, 0 12px 32px -12px rgb(11 32 58 / 0.18), inset 0 1px 0 rgb(255 255 255 / 0.92));
+}
 </style>

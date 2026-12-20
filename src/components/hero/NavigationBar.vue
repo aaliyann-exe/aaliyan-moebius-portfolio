@@ -608,4 +608,21 @@ onUnmounted(() => {
   box-shadow: var(--ds-shadow-lift), inset 0 1px 0 var(--ds-sheen);
 }
 :root[data-theme='light'] .row::before { background: linear-gradient(var(--ds-accent), var(--ds-frost-glint)); }
+
+/* Ice glass pass */
+:root[data-theme='light'] :is(.island, .island.is-condensed, .palette) {
+  background: var(--ds-ice-glass-bg, linear-gradient(135deg, rgb(255 255 255 / 0.50) 0%, rgb(216 240 255 / 0.20) 52%, rgb(186 226 252 / 0.30) 100%));
+  -webkit-backdrop-filter: blur(14px) saturate(175%);
+  backdrop-filter: blur(14px) saturate(175%);
+  border-color: var(--ds-ice-border, rgb(255 255 255 / 0.72));
+  box-shadow: var(--ds-ice-glass-shadow, 0 12px 32px -12px rgb(11 32 58 / 0.18), inset 0 1px 0 rgb(255 255 255 / 0.92));
+}
+:root[data-theme='light'] :is(.trigger, .audio, .theme-toggle, .badge, .row) {
+  background-color: transparent;
+  background-image: var(--ds-ice-glass-bg, linear-gradient(135deg, rgb(255 255 255 / 0.50) 0%, rgb(216 240 255 / 0.20) 52%, rgb(186 226 252 / 0.30) 100%));
+  -webkit-backdrop-filter: blur(14px) saturate(175%);
+  backdrop-filter: blur(14px) saturate(175%);
+  border-color: var(--ds-ice-border, rgb(255 255 255 / 0.72));
+  box-shadow: var(--ds-ice-glass-shadow, 0 12px 32px -12px rgb(11 32 58 / 0.18), inset 0 1px 0 rgb(255 255 255 / 0.92));
+}
 </style>

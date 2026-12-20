@@ -108,4 +108,13 @@ function showBeat(i: number) {
 .beat { padding-inline-start: .85rem; border-inline-start: 2px solid var(--ds-border); user-select: text; }
 .beat:is(:hover, :focus-visible) { border-color: var(--ds-accent); background-color: var(--ds-surface-interactive); }
 @media (prefers-reduced-motion: reduce) { .cat-avatar .cat-hover { scale: none; } }
+
+/* Ice glass pass */
+:root[data-theme='light'] .principle {
+  background: var(--ds-glass, linear-gradient(135deg, rgb(255 255 255 / 0.50) 0%, rgb(216 240 255 / 0.20) 52%, rgb(186 226 252 / 0.30) 100%));
+  -webkit-backdrop-filter: blur(14px) saturate(175%);
+  backdrop-filter: blur(14px) saturate(175%);
+  border-color: var(--ds-ice-border, rgb(255 255 255 / 0.72));
+  box-shadow: var(--ds-ice-glass-shadow, 0 12px 32px -12px rgb(11 32 58 / 0.18), inset 0 1px 0 rgb(255 255 255 / 0.92));
+}
 </style>

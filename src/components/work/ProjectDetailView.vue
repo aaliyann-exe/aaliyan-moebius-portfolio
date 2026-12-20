@@ -655,4 +655,27 @@ kbd { padding: 0 0.35rem; border: 1px solid var(--ds-border); border-bottom-widt
 
 /* ── Ice (light) theme ── */
 :root[data-theme='light'] .chamber { background: radial-gradient(120% 80% at 80% 0%, color-mix(in srgb, var(--ds-frost-glint) 12%, transparent), transparent 60%), rgb(244 248 252 / 0.98); }
+
+/* Ice glass pass */
+:root[data-theme='light'] .bar,
+:root[data-theme='light'] .cell,
+:root[data-theme='light'] .chamber,
+:root[data-theme='light'] .console,
+:root[data-theme='light'] .slab,
+:root[data-theme='light'] .port,
+:root[data-theme='light'] .lab-body {
+  background: var(--ds-ice-glass-bg, linear-gradient(135deg, rgb(255 255 255 / 0.50) 0%, rgb(216 240 255 / 0.20) 52%, rgb(186 226 252 / 0.30) 100%));
+  -webkit-backdrop-filter: blur(14px) saturate(175%);
+  backdrop-filter: blur(14px) saturate(175%);
+  border-color: var(--ds-ice-border, rgb(255 255 255 / 0.72));
+  box-shadow: var(--ds-ice-glass-shadow, 0 12px 32px -12px rgb(11 32 58 / 0.18), inset 0 1px 0 rgb(255 255 255 / 0.92));
+}
+:root[data-theme='light'] .tip,
+:root[data-theme='light'] .jump-link {
+  background: var(--ds-glass, linear-gradient(135deg, rgb(255 255 255 / 0.50) 0%, rgb(216 240 255 / 0.20) 52%, rgb(186 226 252 / 0.30) 100%));
+  -webkit-backdrop-filter: blur(14px) saturate(175%);
+  backdrop-filter: blur(14px) saturate(175%);
+  border-color: var(--ds-ice-border, rgb(255 255 255 / 0.72));
+  box-shadow: var(--ds-ice-glass-shadow, 0 12px 32px -12px rgb(11 32 58 / 0.18), inset 0 1px 0 rgb(255 255 255 / 0.92));
+}
 </style>

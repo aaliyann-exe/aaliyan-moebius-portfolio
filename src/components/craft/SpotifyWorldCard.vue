@@ -330,4 +330,21 @@ function rest(): void {
 :root[data-theme='light'] .sp-head:hover .sp-status { text-shadow: none; }
 :root[data-theme='light'] .sp-art:hover { box-shadow: 0 0 0 1px var(--ds-accent), 0 10px 22px -8px color-mix(in srgb, var(--ds-frost-glint) 55%, transparent); }
 :root[data-theme='light'] .sp-btn:hover { box-shadow: inset 2px 0 0 var(--ds-accent), var(--ds-shadow-soft); }
+
+/* Ice glass pass */
+:root[data-theme='light'] .sp-card {
+  background: var(--ds-ice-glass-bg, linear-gradient(135deg, rgb(255 255 255 / 0.50) 0%, rgb(216 240 255 / 0.20) 52%, rgb(186 226 252 / 0.30) 100%));
+  -webkit-backdrop-filter: blur(14px) saturate(175%);
+  backdrop-filter: blur(14px) saturate(175%);
+  border-color: var(--ds-ice-border, rgb(255 255 255 / 0.72));
+  box-shadow: var(--ds-ice-glass-shadow, 0 12px 32px -12px rgb(11 32 58 / 0.18), inset 0 1px 0 rgb(255 255 255 / 0.92));
+}
+:root[data-theme='light'] .sp-btn:not([aria-pressed='true']),
+:root[data-theme='light'] .sp-link {
+  background: var(--ds-glass, linear-gradient(135deg, rgb(255 255 255 / 0.50) 0%, rgb(216 240 255 / 0.20) 52%, rgb(186 226 252 / 0.30) 100%));
+  -webkit-backdrop-filter: blur(14px) saturate(175%);
+  backdrop-filter: blur(14px) saturate(175%);
+  border-color: var(--ds-ice-border, rgb(255 255 255 / 0.72));
+  box-shadow: var(--ds-ice-glass-shadow, 0 12px 32px -12px rgb(11 32 58 / 0.18), inset 0 1px 0 rgb(255 255 255 / 0.92));
+}
 </style>
