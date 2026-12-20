@@ -181,7 +181,7 @@ onUnmounted(() => {
 
                 <div v-if="current.skillLevel" class="grid gap-2">
                   <div class="meter" aria-hidden="true">
-                    <span v-for="(level, i) in LEVELS" :key="level" :class="{ on: i <= LEVELS.indexOf(current.skillLevel) }" />
+                    <span v-for="(level, i) in LEVELS" :key="level" :class="{ on: i <= LEVELS.indexOf(current.skillLevel), 'magma-meter': i <= LEVELS.indexOf(current.skillLevel) }" />
                   </div>
                   <p class="data-text m-0 text-accent">{{ current.skillLevel }}</p>
                   <p v-if="current.skillNote" class="m-0">{{ current.skillNote }}</p>
@@ -284,7 +284,7 @@ button.pill:active { scale: 0.97; }
 .meter span { transition: background-color 180ms var(--ease-out-quint), opacity 180ms; }
 .meter:hover span.on, .meter:hover span:not(.on) { opacity: 1; }
 .meter:hover span:not(.on) { background: color-mix(in srgb, var(--ds-accent) 28%, var(--ds-border)); }
-.meter:hover span.on { background: var(--ds-particle-gold); }
+.meter:hover span.on { background-color: var(--ds-particle-gold); }
 .card p.data-text.text-accent:hover { color: var(--ds-particle-gold); }
 .card { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1rem; }
 .showcase {
@@ -297,7 +297,8 @@ button.pill:active { scale: 0.97; }
 .inspector.tile--warm .showcase { color: var(--ds-particle-gold); }
 .meter { display: grid; grid-template-columns: repeat(3, 1fr); gap: 0.3rem; }
 .meter span { position: relative; height: 0.4rem; border-radius: 999px; background: var(--ds-border); }
-.meter span.on { background: var(--ds-accent); }
+.meter span.on { background-color: var(--ds-accent); }
+:root:not([data-theme='light']) .meter span.on { overflow: hidden; background: linear-gradient(100deg, #86152b, #f06019 55%, #ffc355 82%, #b92920); box-shadow: 0 0 5px rgb(255 105 33 / 0.62), 0 0 12px rgb(232 63 18 / 0.32); }
 
 @media (min-width: 1024px) {
   .matrix { grid-template-columns: minmax(0, 62fr) minmax(0, 38fr); }
