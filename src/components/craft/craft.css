@@ -9,6 +9,13 @@
   background: var(--ds-surface-interactive); color: var(--ds-text);
   font: inherit; font-size: 0.95rem; text-decoration: none; cursor: pointer;
 }
+:root[data-theme='light'] :is(.cx-panel, .cx-obsidian, .cx-btn) {
+  background: var(--ds-ice-glass-bg);
+  border: 1px solid var(--ds-ice-border);
+  -webkit-backdrop-filter: var(--ds-ice-filter);
+  backdrop-filter: var(--ds-ice-filter);
+  box-shadow: var(--ds-ice-glass-shadow);
+}
 .cx-btn:is(:hover, :focus-visible) { border-color: var(--ds-accent); }
 .cx-btn:focus-visible { outline: 2px solid var(--ds-focus); outline-offset: 2px; }
 @media (prefers-reduced-motion: no-preference) {

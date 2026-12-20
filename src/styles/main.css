@@ -545,25 +545,24 @@ html.has-custom-cursor:not(:has(dialog:modal)) * { cursor: none !important; }
   to { transform: translateX(100%); }
 }
 
-/* Frost only the outer pane when cards are nested. */
-:root[data-theme='light'] :is(.cx-panel, .cx-obsidian, .proximity-card, div.card, .ds-probe, .ds-tab-badge) {
-  color: var(--ds-text);
+:root[data-theme='light'] :where(
+  .cx-panel, .cx-obsidian, .proximity-card, .card, .panel, .pill, .cx-btn, .btn, .button,
+  button, textarea, select, input:not([type]), input:is([type='text'], [type='search'], [type='email'], [type='url'], [type='tel'], [type='password'], [type='number'], [type='button'], [type='submit'])
+) {
+  background: var(--ds-ice-glass-bg);
   border: 1px solid var(--ds-ice-border);
-  background: var(--ds-glass);
-  -webkit-backdrop-filter: blur(12px) saturate(145%);
-  backdrop-filter: blur(12px) saturate(145%);
-  box-shadow: var(--ds-shadow-soft), inset 0 1px 0 var(--ds-sheen);
+  -webkit-backdrop-filter: var(--ds-ice-filter);
+  backdrop-filter: var(--ds-ice-filter);
+  box-shadow: var(--ds-ice-glass-shadow);
 }
-:root[data-theme='light'] :is(.cx-panel, .cx-obsidian, .proximity-card, div.card, .ds-probe, .ds-tab-badge) :is(.cx-panel, .cx-obsidian, .proximity-card, div.card, .ds-probe, .ds-tab-badge) {
-  -webkit-backdrop-filter: none;
-  backdrop-filter: none;
+/* The third nested pane keeps its gradient and rim while reusing the outer blur. */
+:root[data-theme='light'] :is(.cx-panel, .cx-obsidian, .proximity-card, .card, .panel) :is(.cx-panel, .cx-obsidian, .proximity-card, .card, .panel) :is(.cx-panel, .cx-obsidian, .proximity-card, .card, .panel) {
+  --ds-ice-filter: none;
 }
-:root[data-theme='light'] .cx-btn {
-  border-color: var(--ds-border);
-  background: var(--ds-surface-elevated);
-  box-shadow: 0 1px 0 var(--ds-sheen) inset, 0 4px 12px -8px rgb(11 22 38 / 0.25);
+:root[data-theme='light'] .cx-btn:is(:hover, :focus-visible) {
+  background-color: var(--ds-surface-interactive);
+  border-color: var(--ds-accent);
 }
-:root[data-theme='light'] .cx-btn:is(:hover, :focus-visible) { background: var(--ds-surface-interactive); }
 :root[data-theme='light'] .cx-btn[aria-pressed='true'] { background: var(--ds-accent); color: var(--ds-on-accent); }
 
 /* hover primitives: glows read as frost instead of embers */
@@ -603,11 +602,8 @@ html.has-custom-cursor:not(:has(dialog:modal)) * { cursor: none !important; }
 ::view-transition-old(root),
 ::view-transition-new(root) { animation-duration: 420ms; animation-timing-function: cubic-bezier(0.22, 1, 0.36, 1); }
 
-/* touch GPUs: cheaper blur over the live WebGL layer; desktop unchanged */
 @media (pointer: coarse) {
-  :root[data-theme='light'] :is(.ds-probe, .ds-tab-badge) {
-    background: color-mix(in srgb, var(--ds-glass) 92%, var(--ds-surface-elevated));
-    -webkit-backdrop-filter: blur(6px) saturate(140%);
-    backdrop-filter: blur(6px) saturate(140%);
+  :root[data-theme='light'] {
+    --ds-ice-filter: blur(8px) saturate(175%);
   }
 }
