@@ -276,7 +276,8 @@ export class ParticleContinuumEngine {
     const fixed = state.isReducedMotion
     const dt = Math.max(0, Math.min(deltaMs / 1000, 0.064))
     this.updateTheme(dt, fixed)
-    const count = (this.lowTier ? lowCount : fullCount) / (this.iceTarget ? 2 : 1)
+    const capacity = this.lowTier ? lowCount : fullCount
+    const count = this.iceTarget ? Math.round(capacity * 0.4) : capacity
     if (fixed !== this.staticPose || this.geometry.drawRange.count !== count) this.dirty = true
     this.staticPose = fixed
     if (this.geometry.drawRange.count !== count) this.geometry.setDrawRange(0, count)

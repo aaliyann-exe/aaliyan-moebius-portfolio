@@ -30,16 +30,12 @@ float waveFade(float age, float edgeTime) {
 
 const palette = /* glsl */ `
 vec3 fireTier(float t) {
-  vec3 hot = mix(vec3(0.73, 0.009, 0.038), vec3(1.0, 0.19, 0.018), smoothstep(0.0, 0.34, t));
+  vec3 hot = mix(vec3(0.52, 0.005, 0.028), vec3(1.0, 0.19, 0.018), smoothstep(0.0, 0.34, t));
   hot = mix(hot, vec3(1.0, 0.69, 0.16), smoothstep(0.30, 0.70, t));
-  return mix(hot, vec3(0.68, 0.83, 1.0), smoothstep(0.69, 1.0, t));
+  return mix(hot, vec3(1.0, 0.97, 0.79), smoothstep(0.69, 1.0, t));
 }
 vec3 iceTier(float t) {
   return mix(vec3(0.025, 0.16, 0.33), vec3(0.12, 0.48, 0.73), t);
-}
-vec3 blueFlame(float heat) {
-  vec3 blue = mix(vec3(0.015, 0.06, 0.82), vec3(0.08, 0.56, 1.0), smoothstep(0.06, 0.62, heat));
-  return mix(blue, vec3(0.86, 0.96, 1.0), smoothstep(0.60, 1.0, heat));
 }
 `
 
@@ -92,8 +88,8 @@ vec2 focusGrain(vec2 delta, float strength, float angle) {
   float r = length(delta);
   float pull = pow(strength, 0.72) * mix(0.68, 1.0, smoothstep(0.12, 0.72, grain.x));
   float theta = atan(delta.y, delta.x + 0.00001);
-  float turn = theta + (angle * mix(0.84, 1.16, grain.y) + atan(r) * mix(3.0, 3.6, ice)) * pull;
-  float orbit = holdRadius(1.0, ice) * mix(0.32, 1.30, pow(grain.z, 0.76));
+  float turn = theta + (angle * mix(0.84, 1.16, grain.y) + atan(r) * mix(5.6, 3.6, ice)) * pull;
+  float orbit = holdRadius(1.0, ice) * mix(0.52, 1.0, ice) * mix(0.32, 1.30, pow(grain.z, 0.76));
   // Rotation changes the angle only. The target radius is always closer to the well.
   float distanceToWell = mix(r, min(r * 0.65, orbit), pull);
   return vec2(cos(turn), sin(turn)) * distanceToWell;
@@ -189,6 +185,7 @@ void main() {
     vec2 radial = plane - well;
     float gathered = 1.0 - smoothstep(2.2, 6.7, length(radial));
     offset = focusGrain(radial, charge, spin) - radial;
+    p.z = mix(p.z, 0.65 * sin(phase + spin) * grain.z, charge * gathered * (1.0 - ice));
     flash += charge * gathered * (0.65 + 0.55 * grain.w);
     tier = max(tier, 0.84 * charge * gathered);
     freeze = max(freeze, smoothstep(0.52, 1.0, charge) * gathered);
@@ -243,7 +240,7 @@ void main() {
   vec3 thermal = fireTier(clamp(dust.x * 0.69 - warmth * 0.18, 0.0, 0.7));
   thermal = mix(thermal, fireTier(tier), dust.z);
   thermal = mix(thermal, vec3(1.0, 0.86, 0.56), core * dust.w * (1.0 - tier) * 0.55);
-  thermal = mix(thermal, blueFlame(0.34 + 0.65 * core), freeze);
+  thermal = mix(thermal, fireTier(0.34 + 0.65 * core), freeze);
   vec3 frozen = iceTier(0.12 + dust.x * 0.48 + dust.z * 0.20);
   frozen = mix(frozen, vec3(0.69, 0.91, 1.0), core * dust.w * 0.48);
   float opacity = mix(ember * dust.y, flake * dust.y * 1.48, ice) + mix(ember, flake, ice) * dust.z * 0.56;
@@ -267,7 +264,7 @@ void main() {
   float heldCharge = releaseHold[gl_InstanceID].y;
   gain = waveFade(age, waveEdgeTime(energy)) * min(wave.w, 1.0);
   // Fire draws its flame circle only for a held release; ordinary fire clicks use the heat-haze pass.
-  fireGain = heldCharge > 0.0 ? 1.0 : 0.0;
+  fireGain = heldCharge;
   if (gain <= 0.0 || (fireGain == 0.0 && ice == 0.0)) {
     gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
     return;
@@ -314,18 +311,16 @@ void main() {
     vec2 flame = unit * (11.0 - band * 2.5) + band * vec2(2.8, -4.1);
     float turbulence = grainNoise(flame + vec2(-age * 7.0, age * 3.0));
     float detail = grainNoise(flame * 2.15 + vec2(age * 5.0, -age * 8.0));
-    float front = -0.25 + 0.19 * (turbulence - 0.5);
-    float tip = 0.12 + 0.79 * pow(turbulence, 1.8) + 0.17 * detail;
-    float base = smoothstep(-0.64, -0.28, band);
-    float body = base * (1.0 - smoothstep(tip - 0.19, tip, band));
-    float core = trace(band - front, 0.19) * (0.74 + 0.26 * detail);
-    float strand = trace(detail - 0.53 + band * 0.15, 0.14) * body;
-    float heat = clamp(core + body * (0.35 + strand * 0.34) - max(band, 0.0) * 0.42, 0.0, 1.0);
+    float front = 0.42 + 0.16 * (turbulence - 0.5);
+    float behind = front - band;
+    float core = trace(behind, mix(0.14, 0.075, fireGain));
+    float trail = smoothstep(-0.04, 0.10, behind) * exp(-2.9 * max(behind, 0.0));
+    float strand = trace(detail - 0.52 + behind * 0.22, 0.16);
+    float heat = clamp(core * (0.74 + 0.26 * fireGain) + trail * (0.38 + 0.32 * strand), 0.0, 1.0);
     vec3 fire = mix(vec3(0.34, 0.003, 0.014), vec3(1.0, 0.12, 0.012), smoothstep(0.0, 0.42, heat));
     fire = mix(fire, vec3(1.0, 0.87, 0.46), smoothstep(0.37, 0.78, heat));
     fire = mix(fire, vec3(1.0, 0.99, 0.82), smoothstep(0.78, 1.0, heat));
-    alpha = min(1.0, body * (0.61 + 0.38 * strand) + core * 0.74
-      + 0.24 * trace(band - tip + 0.11, 0.34));
+    alpha = min(1.0, core + trail * (0.42 + 0.48 * strand));
     color = fire;
   }
   if (ice > 0.0) {
@@ -399,7 +394,7 @@ void main() {
     vec2 tangent = vec2(-outward.y, outward.x);
     vec2 convection = heatFlow(radial, wave.z);
     float rim = front - convection.x * 0.28;
-    float lens = rim * exp(-7.0 * rim * rim);
+    float lens = rim * exp(-15.0 * rim * rim) - 0.12 * (1.0 - smoothstep(0.0, 0.16, abs(rim + 0.38)));
     float strength = gain * (1.0 - smoothstep(0.12, 1.0, abs(front))) * (1.0 + energy * 0.5);
     coverage += strength;
     offset += (outward * (lens * 0.48 + convection.x * 0.21) + tangent * convection.y * 0.13) * strength;
@@ -427,7 +422,7 @@ varying vec2 local;
 ${waveMotion}
 void main() {
   local = position.xy;
-  float size = holdRadius(charge, ice) * 1.95 + stillGlow * 0.27;
+  float size = holdRadius(charge, ice) * mix(1.95 - charge * 0.53, 1.95, ice) + stillGlow * 0.27;
   gl_Position = projectionMatrix * modelViewMatrix * vec4(well + local * size, 0.0, 1.0);
 }
 `
@@ -472,7 +467,7 @@ void main() {
   vec3 color = vec3(0.0);
   if (ice < 1.0) {
     float a = atan(p.y, p.x + 0.00001);
-    float turn = a - spin + r * 9.4;
+    float turn = a - spin + r * (9.4 + charge * 5.2);
     vec2 flow = vec2(cos(turn), sin(turn));
     float gas = grainNoise(flow * (4.4 + r * 2.0) + vec2(clockTime * 1.20, -clockTime * 0.85));
     float cells = grainNoise(p * 21.0 + flow * 2.8 + vec2(clockTime * 0.4, 0.0));
@@ -484,7 +479,7 @@ void main() {
     float heat = clamp(0.17 + shade * (0.32 + gas * 0.57 + cells * 0.26) + corona * 0.29, 0.0, 1.0);
     vec3 fire = mix(vec3(0.70, 0.012, 0.006), vec3(1.0, 0.55, 0.085), smoothstep(0.12, 0.62, heat));
     fire = mix(fire, vec3(1.0, 0.96, 0.73), smoothstep(0.62, 1.0, heat));
-    color = mix(fire, blueFlame(heat), smoothstep(0.48, 1.0, charge));
+    color = mix(fire, fireTier(heat + 0.24 * shade * shade), smoothstep(0.48, 1.0, charge));
     alpha = surface * 0.96 + corona * 0.72 + exp(-5.2 * r * r) * 0.18;
   }
   if (ice > 0.0) {
