@@ -296,7 +296,7 @@ button.pill:active { scale: 0.97; }
 }
 .inspector.tile--warm .showcase { color: var(--ds-particle-gold); }
 .meter { display: grid; grid-template-columns: repeat(3, 1fr); gap: 0.3rem; }
-.meter span { height: 0.4rem; border-radius: 999px; background: var(--ds-border); }
+.meter span { position: relative; height: 0.4rem; border-radius: 999px; background: var(--ds-border); }
 .meter span.on { background: var(--ds-accent); }
 
 @media (min-width: 1024px) {

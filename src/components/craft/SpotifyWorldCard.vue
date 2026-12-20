@@ -136,7 +136,7 @@ function rest(): void {
   >
     <div class="sp-card">
       <header class="sp-head">
-        <img class="sp-logo" src="/assets/spotify-logo.png" alt="Spotify" width="32" height="32" />
+        <img class="sp-logo" src="/assets/spotify-logo.png" alt="Spotify" width="32" height="32" loading="lazy" decoding="async" />
         <span class="sp-status">{{ status }}</span>
         <span class="sp-eq" aria-hidden="true"><i /><i /><i /><i /></span>
       </header>

@@ -267,7 +267,7 @@ onMounted(async () => {
               @mouseenter="tempoNote = `${w.label}: ${plural(w.total, 'contribution')} across the year.`" @focus="tempoNote = `${w.label}: ${plural(w.total, 'contribution')} across the year.`"
               @mouseleave="tempoNote = ''" @blur="tempoNote = ''"
             >
-              <span class="track"><span class="fill" :style="{ height: `${(w.total / tempo.weekMax) * 100}%` }" /></span>
+              <span class="track"><span class="fill magma-meter" :style="{ height: `${(w.total / tempo.weekMax) * 100}%` }" /></span>
               <span class="lab">{{ w.label }}</span>
             </button>
           </div>
@@ -280,7 +280,7 @@ onMounted(async () => {
               @mouseenter="tempoNote = `${m.label}: ${plural(m.total, 'contribution')}.`" @focus="tempoNote = `${m.label}: ${plural(m.total, 'contribution')}.`"
               @mouseleave="tempoNote = ''" @blur="tempoNote = ''"
             >
-              <span class="track"><span class="fill" :style="{ height: `${(m.total / tempo.monthMax) * 100}%` }" /></span>
+              <span class="track"><span class="fill magma-meter" :style="{ height: `${(m.total / tempo.monthMax) * 100}%` }" /></span>
               <span class="lab">{{ m.label }}</span>
             </button>
           </div>
@@ -371,7 +371,7 @@ onMounted(async () => {
 .bars--m { grid-template-columns: repeat(var(--n), minmax(0, 1fr)); gap: 0.35rem; }
 .bar { display: grid; gap: 0.35rem; padding: 0; border: 0; background: none; color: var(--ds-text-muted); font: inherit; font-size: 0.72rem; cursor: pointer; min-width: 0; }
 .track { display: flex; align-items: end; height: 6.5rem; border-radius: 3px; background: var(--ds-surface-interactive); overflow: hidden; }
-.fill { display: block; width: 100%; background: var(--ds-accent); border-radius: 3px 3px 0 0; transform-origin: bottom; }
+.fill { position: relative; display: block; width: 100%; background: var(--ds-accent); border-radius: 3px 3px 0 0; transform-origin: bottom; }
 .bar:hover .fill, .bar:focus-visible .fill { background: var(--ds-particle-gold); }
 .bar:hover, .bar:focus-visible { color: var(--ds-text); }
 .bar:focus-visible { outline: 2px solid var(--ds-focus); outline-offset: 2px; }
