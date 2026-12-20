@@ -789,7 +789,7 @@ onUnmounted(() => {
       <figure ref="medallion" class="medallion" :class="{ 'medallion--rendered': portraitReady }"
         @pointermove="hoverPortrait" @pointerleave="scene?.setHovered(null)">
         <div class="portrait-fallback">
-          <img src="/portraits/childhood-cutout.webp" alt="Childhood portrait of Aaliyan" width="430" height="707" loading="lazy" decoding="async">
+          <img src="/portraits/childhood-cutout.png" alt="Childhood portrait of Aaliyan" width="430" height="707" loading="lazy" decoding="async">
         </div>
       </figure>
 
@@ -925,13 +925,19 @@ onUnmounted(() => {
 :root[data-theme='light'] .player:focus-within :deep(.sp-card) { box-shadow: 0 0 0 1px color-mix(in srgb, var(--ds-frost-glint) 40%, transparent), var(--ds-shadow-lift); }
 :root[data-theme='light'] .name { box-shadow: var(--ds-shadow-soft); }
 
-/* Ice glass pass */
-:root[data-theme='light'] .name,
-:root[data-theme='light'] .chip {
-  background: var(--ds-glass, linear-gradient(135deg, rgb(255 255 255 / 0.50) 0%, rgb(216 240 255 / 0.20) 52%, rgb(186 226 252 / 0.30) 100%));
-  -webkit-backdrop-filter: blur(14px) saturate(175%);
-  backdrop-filter: blur(14px) saturate(175%);
-  border-color: var(--ds-ice-border, rgb(255 255 255 / 0.72));
-  box-shadow: var(--ds-ice-glass-shadow, 0 12px 32px -12px rgb(11 32 58 / 0.18), inset 0 1px 0 rgb(255 255 255 / 0.92));
+/* Ice thin-glass: directional bevel */
+:root[data-theme='light'] .name {
+  isolation: isolate; background: var(--ds-ice-glass-bg, linear-gradient(145deg, rgb(255 255 255 / 0.52), rgb(214 236 248 / 0.3)));
+  -webkit-backdrop-filter: var(--ds-ice-filter, blur(14px) saturate(150%)); backdrop-filter: var(--ds-ice-filter, blur(14px) saturate(150%));
+  border: 1px solid var(--ds-ice-border, rgb(120 178 208 / 0.42)); border-top-color: var(--ds-ice-border-top, rgb(255 255 255 / 0.9)); border-left-color: var(--ds-ice-border-left, rgb(255 255 255 / 0.7));
+  box-shadow: var(--ds-ice-glass-shadow, inset 1px 1px 0 rgb(255 255 255 / 0.85), inset -1px -1px 0 rgb(120 178 208 / 0.28), 0 8px 22px -10px rgb(11 22 38 / 0.28));
+}
+:root[data-theme='light'] .name:is(:hover, :focus-visible) { box-shadow: var(--ds-ice-glass-shadow-hover, inset 1px 1px 0 rgb(255 255 255 / 0.95), inset -1px -1px 0 rgb(120 178 208 / 0.4), 0 12px 28px -10px rgb(11 22 38 / 0.36)); }
+
+/* Fire lava hover border */
+:root:not([data-theme='light']) .name--toy:is(:hover, :focus-visible),
+:root:not([data-theme='light']) .chip .name:is(:hover, :focus-visible) {
+  border-color: #f06019; border-top-color: #ffe5a4; border-left-color: #ffc355; border-bottom-color: #86152b;
+  box-shadow: inset 0 1px 0 rgb(255 229 164 / 0.55), inset 0 -1px 0 #86152b, 0 0 0 1px rgb(240 96 25 / 0.55), 0 0 18px -2px rgb(255 105 33 / 0.58);
 }
 </style>

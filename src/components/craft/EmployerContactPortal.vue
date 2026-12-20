@@ -267,11 +267,6 @@ onUnmounted(() => {
   backdrop-filter: blur(18px) saturate(1.15);
   box-shadow: 0 8px 24px rgba(0, 0, 0, 0.12);
 }
-:global(:root[data-theme='light'] #contact .console) {
-  background: rgba(244, 248, 252, 0.84);
-  backdrop-filter: blur(18px) saturate(1.2);
-  border-color: rgba(2, 132, 199, 0.18);
-}
 
 /* dispatch console: grounded in page flow, 3-column grid on wide screens */
 @media (min-width: 64rem) {
@@ -331,12 +326,28 @@ onUnmounted(() => {
   .row:is(:hover, :focus-visible) .cat img { scale: none; }
 }
 
-/* Ice glass pass */
-:global(:root[data-theme='light'] #contact .console) {
-  background: var(--ds-ice-glass-bg, linear-gradient(135deg, rgb(255 255 255 / 0.50) 0%, rgb(216 240 255 / 0.20) 52%, rgb(186 226 252 / 0.30) 100%));
-  -webkit-backdrop-filter: blur(14px) saturate(175%);
-  backdrop-filter: blur(14px) saturate(175%);
-  border-color: var(--ds-ice-border, rgb(255 255 255 / 0.72));
-  box-shadow: var(--ds-ice-glass-shadow, 0 12px 32px -12px rgb(11 32 58 / 0.18), inset 0 1px 0 rgb(255 255 255 / 0.92));
+/* Ice thin-glass: directional bevel */
+:root[data-theme='light'] .mail {
+  isolation: isolate; background: var(--ds-ice-glass-control, linear-gradient(145deg, rgb(255 255 255 / 0.62), rgb(200 228 243 / 0.38)));
+  -webkit-backdrop-filter: var(--ds-ice-filter, blur(14px) saturate(150%)); backdrop-filter: var(--ds-ice-filter, blur(14px) saturate(150%));
+  border: 1px solid var(--ds-ice-border, rgb(120 178 208 / 0.42)); border-top-color: var(--ds-ice-border-top, rgb(255 255 255 / 0.9)); border-left-color: var(--ds-ice-border-left, rgb(255 255 255 / 0.7));
+  box-shadow: var(--ds-ice-glass-shadow, inset 1px 1px 0 rgb(255 255 255 / 0.85), inset -1px -1px 0 rgb(120 178 208 / 0.28), 0 8px 22px -10px rgb(11 22 38 / 0.28));
 }
+:root[data-theme='light'] .mail:is(:hover, :focus-visible) { box-shadow: var(--ds-ice-glass-shadow-hover, inset 1px 1px 0 rgb(255 255 255 / 0.95), inset -1px -1px 0 rgb(120 178 208 / 0.4), 0 12px 28px -10px rgb(11 22 38 / 0.36)); }
+
+/* Fire lava hover border */
+:root:not([data-theme='light']) .email:is(:hover, :focus-visible),
+:root:not([data-theme='light']) .mail:is(:hover, :focus-visible),
+:root:not([data-theme='light']) .row:is(:hover, :focus-visible) {
+  border-color: #f06019; border-top-color: #ffe5a4; border-left-color: #ffc355; border-bottom-color: #86152b;
+  box-shadow: inset 0 1px 0 rgb(255 229 164 / 0.55), inset 0 -1px 0 #86152b, 0 0 0 1px rgb(240 96 25 / 0.55), 0 0 18px -2px rgb(255 105 33 / 0.58);
+}
+:root:not([data-theme='light']) .trace rect { stroke: #f06019; stroke-width: 1.5; opacity: 0.95; filter: drop-shadow(0 0 4px rgb(255 105 33 / 0.58)) drop-shadow(0 0 10px rgb(255 195 85 / 0.35)); }
+:root[data-theme='light'] .console {
+  isolation: isolate; background: var(--ds-ice-glass-bg, linear-gradient(145deg, rgb(255 255 255 / 0.52), rgb(214 236 248 / 0.3)));
+  -webkit-backdrop-filter: var(--ds-ice-filter, blur(14px) saturate(150%)); backdrop-filter: var(--ds-ice-filter, blur(14px) saturate(150%));
+  border: 1px solid var(--ds-ice-border, rgb(120 178 208 / 0.42)); border-top-color: var(--ds-ice-border-top, rgb(255 255 255 / 0.9)); border-left-color: var(--ds-ice-border-left, rgb(255 255 255 / 0.7));
+  box-shadow: var(--ds-ice-glass-shadow, inset 1px 1px 0 rgb(255 255 255 / 0.85), inset -1px -1px 0 rgb(120 178 208 / 0.28), 0 8px 22px -10px rgb(11 22 38 / 0.28));
+}
+:root[data-theme='light'] .console:is(:hover, :focus-visible) { box-shadow: var(--ds-ice-glass-shadow-hover, inset 1px 1px 0 rgb(255 255 255 / 0.95), inset -1px -1px 0 rgb(120 178 208 / 0.4), 0 12px 28px -10px rgb(11 22 38 / 0.36)); }
 </style>

@@ -181,7 +181,7 @@ onUnmounted(() => {
 
                 <div v-if="current.skillLevel" class="grid gap-2">
                   <div class="meter" aria-hidden="true">
-                    <span v-for="(level, i) in LEVELS" :key="level" :class="i <= LEVELS.indexOf(current.skillLevel) ? 'on magma-meter' : ''" />
+                    <span v-for="(level, i) in LEVELS" :key="level" :class="{ on: i <= LEVELS.indexOf(current.skillLevel) }" />
                   </div>
                   <p class="data-text m-0 text-accent">{{ current.skillLevel }}</p>
                   <p v-if="current.skillNote" class="m-0">{{ current.skillNote }}</p>
@@ -284,7 +284,7 @@ button.pill:active { scale: 0.97; }
 .meter span { transition: background-color 180ms var(--ease-out-quint), opacity 180ms; }
 .meter:hover span.on, .meter:hover span:not(.on) { opacity: 1; }
 .meter:hover span:not(.on) { background: color-mix(in srgb, var(--ds-accent) 28%, var(--ds-border)); }
-.meter:hover span.on { background-color: var(--ds-particle-gold); }
+.meter:hover span.on { background: var(--ds-particle-gold); }
 .card p.data-text.text-accent:hover { color: var(--ds-particle-gold); }
 .card { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1rem; }
 .showcase {
@@ -296,8 +296,8 @@ button.pill:active { scale: 0.97; }
 }
 .inspector.tile--warm .showcase { color: var(--ds-particle-gold); }
 .meter { display: grid; grid-template-columns: repeat(3, 1fr); gap: 0.3rem; }
-.meter span { position: relative; height: 0.4rem; border-radius: 999px; background: var(--ds-border); }
-.meter span.on { background-color: var(--ds-accent); }
+.meter span { height: 0.4rem; border-radius: 999px; background: var(--ds-border); }
+.meter span.on { background: var(--ds-accent); }
 
 @media (min-width: 1024px) {
   .matrix { grid-template-columns: minmax(0, 62fr) minmax(0, 38fr); }
@@ -332,21 +332,32 @@ button.pill:active { scale: 0.97; }
 @keyframes card-in { from { opacity: 0; translate: 1.25rem 0; scale: 0.97; } }
 @keyframes drawer-in { from { opacity: 0; translate: 100% 0; } }
 
-/* Ice glass pass */
+/* Ice thin-glass: directional bevel */
+:root[data-theme='light'] .tile,
 :root[data-theme='light'] .inspector,
 :root[data-theme='light'] .showcase {
-  background: var(--ds-ice-glass-bg, linear-gradient(135deg, rgb(255 255 255 / 0.50) 0%, rgb(216 240 255 / 0.20) 52%, rgb(186 226 252 / 0.30) 100%));
-  -webkit-backdrop-filter: blur(14px) saturate(175%);
-  backdrop-filter: blur(14px) saturate(175%);
-  border-color: var(--ds-ice-border, rgb(255 255 255 / 0.72));
-  box-shadow: var(--ds-ice-glass-shadow, 0 12px 32px -12px rgb(11 32 58 / 0.18), inset 0 1px 0 rgb(255 255 255 / 0.92));
+  isolation: isolate; background: var(--ds-ice-glass-bg, linear-gradient(145deg, rgb(255 255 255 / 0.52), rgb(214 236 248 / 0.3)));
+  -webkit-backdrop-filter: var(--ds-ice-filter, blur(14px) saturate(150%)); backdrop-filter: var(--ds-ice-filter, blur(14px) saturate(150%));
+  border: 1px solid var(--ds-ice-border, rgb(120 178 208 / 0.42)); border-top-color: var(--ds-ice-border-top, rgb(255 255 255 / 0.9)); border-left-color: var(--ds-ice-border-left, rgb(255 255 255 / 0.7));
+  box-shadow: var(--ds-ice-glass-shadow, inset 1px 1px 0 rgb(255 255 255 / 0.85), inset -1px -1px 0 rgb(120 178 208 / 0.28), 0 8px 22px -10px rgb(11 22 38 / 0.28));
 }
-:root[data-theme='light'] .tile:not([aria-pressed='true']),
-:root[data-theme='light'] .pill:not([aria-pressed='true']) {
-  background: var(--ds-glass, linear-gradient(135deg, rgb(255 255 255 / 0.50) 0%, rgb(216 240 255 / 0.20) 52%, rgb(186 226 252 / 0.30) 100%));
-  -webkit-backdrop-filter: blur(14px) saturate(175%);
-  backdrop-filter: blur(14px) saturate(175%);
-  border-color: var(--ds-ice-border, rgb(255 255 255 / 0.72));
-  box-shadow: var(--ds-ice-glass-shadow, 0 12px 32px -12px rgb(11 32 58 / 0.18), inset 0 1px 0 rgb(255 255 255 / 0.92));
+:root[data-theme='light'] .tile:is(:hover, :focus-visible),
+:root[data-theme='light'] .inspector:is(:hover, :focus-visible),
+:root[data-theme='light'] .showcase:is(:hover, :focus-visible) { box-shadow: var(--ds-ice-glass-shadow-hover, inset 1px 1px 0 rgb(255 255 255 / 0.95), inset -1px -1px 0 rgb(120 178 208 / 0.4), 0 12px 28px -10px rgb(11 22 38 / 0.36)); }
+:root[data-theme='light'] .pill {
+  isolation: isolate; background: var(--ds-ice-glass-control, linear-gradient(145deg, rgb(255 255 255 / 0.62), rgb(200 228 243 / 0.38)));
+  -webkit-backdrop-filter: var(--ds-ice-filter, blur(14px) saturate(150%)); backdrop-filter: var(--ds-ice-filter, blur(14px) saturate(150%));
+  border: 1px solid var(--ds-ice-border, rgb(120 178 208 / 0.42)); border-top-color: var(--ds-ice-border-top, rgb(255 255 255 / 0.9)); border-left-color: var(--ds-ice-border-left, rgb(255 255 255 / 0.7));
+  box-shadow: var(--ds-ice-glass-shadow, inset 1px 1px 0 rgb(255 255 255 / 0.85), inset -1px -1px 0 rgb(120 178 208 / 0.28), 0 8px 22px -10px rgb(11 22 38 / 0.28));
+}
+:root[data-theme='light'] .pill:is(:hover, :focus-visible) { box-shadow: var(--ds-ice-glass-shadow-hover, inset 1px 1px 0 rgb(255 255 255 / 0.95), inset -1px -1px 0 rgb(120 178 208 / 0.4), 0 12px 28px -10px rgb(11 22 38 / 0.36)); }
+
+/* Fire lava hover border */
+:root:not([data-theme='light']) .tile:is(:hover, :focus-visible),
+:root:not([data-theme='light']) .inspector:is(:hover, :focus-visible),
+:root:not([data-theme='light']) .pill:is(:hover, :focus-visible),
+:root:not([data-theme='light']) .inspector--drawer:is(:hover, :focus-visible) {
+  border-color: #f06019; border-top-color: #ffe5a4; border-left-color: #ffc355; border-bottom-color: #86152b;
+  box-shadow: inset 0 1px 0 rgb(255 229 164 / 0.55), inset 0 -1px 0 #86152b, 0 0 0 1px rgb(240 96 25 / 0.55), 0 0 18px -2px rgb(255 105 33 / 0.58);
 }
 </style>

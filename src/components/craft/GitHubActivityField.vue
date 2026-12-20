@@ -267,7 +267,7 @@ onMounted(async () => {
               @mouseenter="tempoNote = `${w.label}: ${plural(w.total, 'contribution')} across the year.`" @focus="tempoNote = `${w.label}: ${plural(w.total, 'contribution')} across the year.`"
               @mouseleave="tempoNote = ''" @blur="tempoNote = ''"
             >
-              <span class="track"><span class="fill magma-meter" :style="{ height: `${(w.total / tempo.weekMax) * 100}%` }" /></span>
+              <span class="track"><span class="fill" :style="{ height: `${(w.total / tempo.weekMax) * 100}%` }" /></span>
               <span class="lab">{{ w.label }}</span>
             </button>
           </div>
@@ -280,7 +280,7 @@ onMounted(async () => {
               @mouseenter="tempoNote = `${m.label}: ${plural(m.total, 'contribution')}.`" @focus="tempoNote = `${m.label}: ${plural(m.total, 'contribution')}.`"
               @mouseleave="tempoNote = ''" @blur="tempoNote = ''"
             >
-              <span class="track"><span class="fill magma-meter" :style="{ height: `${(m.total / tempo.monthMax) * 100}%` }" /></span>
+              <span class="track"><span class="fill" :style="{ height: `${(m.total / tempo.monthMax) * 100}%` }" /></span>
               <span class="lab">{{ m.label }}</span>
             </button>
           </div>
@@ -371,8 +371,8 @@ onMounted(async () => {
 .bars--m { grid-template-columns: repeat(var(--n), minmax(0, 1fr)); gap: 0.35rem; }
 .bar { display: grid; gap: 0.35rem; padding: 0; border: 0; background: none; color: var(--ds-text-muted); font: inherit; font-size: 0.72rem; cursor: pointer; min-width: 0; }
 .track { display: flex; align-items: end; height: 6.5rem; border-radius: 3px; background: var(--ds-surface-interactive); overflow: hidden; }
-.fill { position: relative; display: block; width: 100%; background: var(--ds-accent); border-radius: 3px 3px 0 0; transform-origin: bottom; }
-.bar:hover .fill, .bar:focus-visible .fill { background-color: var(--ds-particle-gold); }
+.fill { display: block; width: 100%; background: var(--ds-accent); border-radius: 3px 3px 0 0; transform-origin: bottom; }
+.bar:hover .fill, .bar:focus-visible .fill { background: var(--ds-particle-gold); }
 .bar:hover, .bar:focus-visible { color: var(--ds-text); }
 .bar:focus-visible { outline: 2px solid var(--ds-focus); outline-offset: 2px; }
 .lab { text-align: center; font-family: var(--ds-font-mono); }
@@ -416,13 +416,7 @@ onMounted(async () => {
   .cell { transition: translate 160ms var(--ease-out-quint), scale 160ms var(--ease-out-quint), filter 200ms, opacity 240ms, background-color 240ms; }
   .cell.lift { translate: 0 -3px; scale: 1.7; }
   .cell.near { scale: 1.15; }
-  .cell.beacon { scale: 1.6; }
-  /* glow ring is a static shadow on a pseudo-element; only opacity/transform animate (compositor-only) */
-  .cell.beacon::after {
-    content: ''; position: absolute; inset: 0; border-radius: inherit; pointer-events: none; will-change: transform, opacity;
-    box-shadow: 0 0 0 0.35rem color-mix(in oklab, var(--ds-particle-gold) 80%, transparent);
-    animation: beacon 1.1s var(--ease-out-expo) infinite;
-  }
+  .cell.beacon { animation: beacon 1.1s var(--ease-out-expo) infinite; }
   .fill { animation: grow 620ms var(--ease-out-expo) backwards; }
   .repo { transition: translate 200ms var(--ease-out-expo), border-color 160ms, opacity 200ms; }
   .repo:hover, .repo:focus-within { translate: 0 -2px; }
@@ -432,7 +426,7 @@ onMounted(async () => {
   .cell.lift { outline-width: 2px; }
 }
 @keyframes grow { from { transform: scaleY(0); } to { transform: scaleY(1); } }
-@keyframes beacon { 0% { opacity: 1; transform: scale(0.9); } 100% { opacity: 0; transform: scale(2.6); } }
+@keyframes beacon { 0% { box-shadow: 0 0 0 0 color-mix(in oklab, var(--ds-particle-gold) 80%, transparent); scale: 1.6; } 100% { box-shadow: 0 0 0 0.9rem transparent; scale: 1.6; } }
 .stat:is(:hover, :focus-visible) { box-shadow: -2px 0 var(--ds-accent); background: var(--ds-surface-interactive); }
 .stat:is(:hover, :focus-visible) dd, .gh-readout:hover, .gh-range:hover,
 .spec-key li:hover, .gh-pushes li:is(:hover, :focus-within) .when { color: var(--ds-particle-gold); }
@@ -444,13 +438,29 @@ onMounted(async () => {
 /* ── Ice (light) theme ── */
 :root[data-theme='light'] .cell.lift { box-shadow: 0 0.35rem 0.75rem rgb(11 22 38 / 0.2); }
 
-/* Ice glass pass */
+/* Ice thin-glass: directional bevel */
 :root[data-theme='light'] .repo,
 :root[data-theme='light'] .stat {
-  background: var(--ds-glass, linear-gradient(135deg, rgb(255 255 255 / 0.50) 0%, rgb(216 240 255 / 0.20) 52%, rgb(186 226 252 / 0.30) 100%));
-  -webkit-backdrop-filter: blur(14px) saturate(175%);
-  backdrop-filter: blur(14px) saturate(175%);
-  border-color: var(--ds-ice-border, rgb(255 255 255 / 0.72));
-  box-shadow: var(--ds-ice-glass-shadow, 0 12px 32px -12px rgb(11 32 58 / 0.18), inset 0 1px 0 rgb(255 255 255 / 0.92));
+  isolation: isolate; background: var(--ds-ice-glass-bg, linear-gradient(145deg, rgb(255 255 255 / 0.52), rgb(214 236 248 / 0.3)));
+  -webkit-backdrop-filter: var(--ds-ice-filter, blur(14px) saturate(150%)); backdrop-filter: var(--ds-ice-filter, blur(14px) saturate(150%));
+  border: 1px solid var(--ds-ice-border, rgb(120 178 208 / 0.42)); border-top-color: var(--ds-ice-border-top, rgb(255 255 255 / 0.9)); border-left-color: var(--ds-ice-border-left, rgb(255 255 255 / 0.7));
+  box-shadow: var(--ds-ice-glass-shadow, inset 1px 1px 0 rgb(255 255 255 / 0.85), inset -1px -1px 0 rgb(120 178 208 / 0.28), 0 8px 22px -10px rgb(11 22 38 / 0.28));
+}
+:root[data-theme='light'] .repo:is(:hover, :focus-visible),
+:root[data-theme='light'] .stat:is(:hover, :focus-visible) { box-shadow: var(--ds-ice-glass-shadow-hover, inset 1px 1px 0 rgb(255 255 255 / 0.95), inset -1px -1px 0 rgb(120 178 208 / 0.4), 0 12px 28px -10px rgb(11 22 38 / 0.36)); }
+:root[data-theme='light'] .seg {
+  isolation: isolate; background: var(--ds-ice-glass-control, linear-gradient(145deg, rgb(255 255 255 / 0.62), rgb(200 228 243 / 0.38)));
+  -webkit-backdrop-filter: var(--ds-ice-filter, blur(14px) saturate(150%)); backdrop-filter: var(--ds-ice-filter, blur(14px) saturate(150%));
+  border: 1px solid var(--ds-ice-border, rgb(120 178 208 / 0.42)); border-top-color: var(--ds-ice-border-top, rgb(255 255 255 / 0.9)); border-left-color: var(--ds-ice-border-left, rgb(255 255 255 / 0.7));
+  box-shadow: var(--ds-ice-glass-shadow, inset 1px 1px 0 rgb(255 255 255 / 0.85), inset -1px -1px 0 rgb(120 178 208 / 0.28), 0 8px 22px -10px rgb(11 22 38 / 0.28));
+}
+:root[data-theme='light'] .seg:is(:hover, :focus-visible) { box-shadow: var(--ds-ice-glass-shadow-hover, inset 1px 1px 0 rgb(255 255 255 / 0.95), inset -1px -1px 0 rgb(120 178 208 / 0.4), 0 12px 28px -10px rgb(11 22 38 / 0.36)); }
+
+/* Fire lava hover border */
+:root:not([data-theme='light']) .repo:is(:hover, :focus-visible),
+:root:not([data-theme='light']) .stat:is(:hover, :focus-visible),
+:root:not([data-theme='light']) .seg:is(:hover, :focus-visible) {
+  border-color: #f06019; border-top-color: #ffe5a4; border-left-color: #ffc355; border-bottom-color: #86152b;
+  box-shadow: inset 0 1px 0 rgb(255 229 164 / 0.55), inset 0 -1px 0 #86152b, 0 0 0 1px rgb(240 96 25 / 0.55), 0 0 18px -2px rgb(255 105 33 / 0.58);
 }
 </style>
