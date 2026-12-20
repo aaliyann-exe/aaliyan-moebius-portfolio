@@ -4,6 +4,7 @@ import { defineAsyncComponent, defineComponent, h, onMounted, onUnmounted, ref, 
 import { initVisitorTelemetry } from '@/composables/useVisitorTelemetry'
 import { useVaultTrigger } from '@/composables/useVaultTrigger'
 import CraftTelemetryHud from '@/components/chrome/CraftTelemetryHud.vue'
+import ScreenDistortionFilter from '@/components/chrome/ScreenDistortionFilter.vue'
 import HeroStage from '@/components/hero/HeroStage.vue'
 import IntroPreloader from '@/components/hero/IntroPreloader.vue'
 import LoopProgressRing from '@/components/hero/LoopProgressRing.vue'
@@ -150,6 +151,7 @@ onUnmounted(() => {
   <MagneticCursor />
   <MusicDeck3D />
   <CraftTelemetryHud />
+  <ScreenDistortionFilter />
   <main id="main-content" ref="main" tabindex="-1" class="relative z-10">
     <HeroStage />
     <PhilosophyStatement />
