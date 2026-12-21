@@ -19,12 +19,9 @@ const titleAnchor = ref<HTMLElement | null>(null)
 const topBar = ref<HTMLElement | null>(null)
 const bottomBar = ref<HTMLElement | null>(null)
 const copy = ref<HTMLElement | null>(null)
-const letters = [...'AALIYAN']
-const proximity = letters.map(() => 0)
-const offsetX = letters.map(() => 0)
-const offsetY = letters.map(() => 0)
-let wordTiltX = 0
-let wordTiltY = 0
+let ghostX = 0
+let ghostY = 0
+let ghostHot = false
 const risen = ref(props.isLoopClone)
 let lensX = 0
 let lensY = 0
@@ -41,7 +38,6 @@ function go(act: 'work' | 'contact') {
 }
 
 const clamp = (n: number) => Math.max(0, Math.min(1, n))
-const signed = (n: number) => Math.max(-1, Math.min(1, n))
 
 function frame(_time: number, deltaMs: number) {
   if (props.isLoopClone || !stage.value || !ghost.value || !figure.value || !titleAnchor.value || !firstWord.value || !secondWord.value) return
@@ -60,24 +56,31 @@ function frame(_time: number, deltaMs: number) {
   const ease = 1 - Math.exp(-deltaMs / 85)
   const anchor = titleAnchor.value.getBoundingClientRect()
   const word = ghost.value.getBoundingClientRect()
-  const near = active && x >= word.left - 220 && x <= word.right + 220 &&
-    y >= word.top - 220 && y <= word.bottom + 220
-  const glyphs = Array.from(ghost.value.children) as HTMLElement[]
-  const targets = glyphs.map(glyph => {
-    if (!near) return { p: 0, lx: 0, ly: 0 }
-    const box = glyph.getBoundingClientRect()
-    const dx = x - (box.left + box.width / 2)
-    const dy = Math.max(box.top - y, 0, y - box.bottom)
-    return {
-      p: clamp(1 - Math.hypot(dx, dy) / 220),
-      lx: signed(dx / Math.max(1, box.width / 2)),
-      ly: signed((y - (box.top + box.height / 2)) / Math.max(1, box.height / 2)),
+  if (active) {
+    const tx = x - word.left
+    const ty = y - word.top
+    const near = x >= word.left - 240 && x <= word.right + 240 &&
+      y >= word.top - 240 && y <= word.bottom + 240
+    if (near) {
+      if (!ghostHot) {
+        ghostX = tx
+        ghostY = ty
+      } else {
+        const spotEase = 1 - Math.exp(-deltaMs / 55)
+        ghostX += (tx - ghostX) * spotEase
+        ghostY += (ty - ghostY) * spotEase
+      }
+      ghost.value.style.setProperty('--gx', `${ghostX.toFixed(1)}px`)
+      ghost.value.style.setProperty('--gy', `${ghostY.toFixed(1)}px`)
     }
-  })
+    ghost.value.dataset.hot = near ? 'true' : 'false'
+    ghostHot = near
+  } else {
+    ghostHot = false
+    ghost.value.dataset.hot = 'false'
+  }
   const cx = word.left + word.width / 2
   const cy = word.top + word.height / 2
-  wordTiltX += ((near ? signed((x - cx) / Math.max(1, word.width / 2)) : 0) - wordTiltX) * ease
-  wordTiltY += ((near ? signed((y - cy) / Math.max(1, word.height / 2)) : 0) - wordTiltY) * ease
 
   const person = figure.value
   const box = person.getBoundingClientRect()
@@ -95,20 +98,6 @@ function frame(_time: number, deltaMs: number) {
   person.style.setProperty('--lens-y', `${lensY.toFixed(2)}px`)
   person.style.setProperty('--depth', String(e))
   person.style.setProperty('--bar-strength', String(1 - clamp((e - 0.78) / 0.22)))
-  ghost.value.style.setProperty('--stroke', `${24 + e * 12}%`)
-  glyphs.forEach((glyph, i) => {
-    proximity[i] += (targets[i].p - proximity[i]) * ease
-    offsetX[i] += (targets[i].lx - offsetX[i]) * ease
-    offsetY[i] += (targets[i].ly - offsetY[i]) * ease
-    const p = proximity[i]
-    const lx = offsetX[i]
-    const ly = offsetY[i]
-    glyph.style.setProperty('--p', p.toFixed(3))
-    glyph.style.setProperty('--rx', (lx * 24 * p + wordTiltX * 7).toFixed(2))
-    glyph.style.setProperty('--ry', (-ly * 20 * p - wordTiltY * 5).toFixed(2))
-    glyph.style.setProperty('--ex', (-lx * 3.5 * p).toFixed(2))
-    glyph.style.setProperty('--ey', (-ly * 3.5 * p).toFixed(2))
-  })
   // stacked rest pose -> one centered line over the ghost word
   const first = firstWord.value
   const second = secondWord.value
@@ -165,8 +154,9 @@ onUnmounted(() => {
     :style="isLoopClone ? undefined : { minHeight: '155dvh' }"
   >
     <div ref="stage" class="stage flex flex-col" :class="{ ready: risen }">
-      <div ref="ghost" class="ghost font-display pointer-events-none absolute select-none" aria-hidden="true">
-        <span v-for="(letter, i) in letters" :key="i" :style="{ '--spread': i - 3 }">{{ letter }}</span>
+      <div ref="ghost" class="ghost font-display pointer-events-none absolute select-none" aria-hidden="true" data-hot="false">
+        <span class="ghost-base">AALIYAN</span>
+        <span class="ghost-fx" aria-hidden="true">AALIYAN</span>
       </div>
       <div class="glow pointer-events-none absolute" />
       <div ref="figure" class="figure portrait-aperture pointer-events-none absolute">
@@ -178,7 +168,7 @@ onUnmounted(() => {
         <span ref="bottomBar" class="bar bar-bottom" />
       </div>
 
-      <div class="relative w-fit mx-5 mt-24 ml-10 lg:mt-28 lg:ml-20">
+      <div class="title-layer relative w-fit mx-5 mt-24 ml-10 lg:mt-28 lg:ml-20">
         <div ref="titleAnchor">
           <div class="title">
             <component :is="isLoopClone ? 'p' : 'h1'" class="name name-stack font-display" aria-label="AALIYAN AMJAD">
@@ -234,7 +224,17 @@ onUnmounted(() => {
 }
 .name-stack { display: flex; flex-direction: column; align-items: flex-start; width: fit-content; }
 .word { display: inline-block; transform-origin: top left; will-change: transform; }
-.stage { position: sticky; top: 0; height: 100dvh; overflow: clip; }
+.stage { position: sticky; top: 0; height: 100dvh; overflow: clip; isolation: isolate; }
+@property --ghost-inner {
+  syntax: "<length-percentage>";
+  inherits: true;
+  initial-value: 0px;
+}
+@property --ghost-outer {
+  syntax: "<length-percentage>";
+  inherits: true;
+  initial-value: 0px;
+}
 .ghost, .title, .figure, .copy {
   --enter: cubic-bezier(0.16, 1, 0.3, 1);
   opacity: 0;
@@ -250,28 +250,57 @@ onUnmounted(() => {
   line-height: 1;
   letter-spacing: -0.02em;
   white-space: nowrap;
-  perspective: 1100px;
-  transform-style: preserve-3d;
+  z-index: 0;
+  --ghost-inner: 0px;
+  --ghost-outer: 0px;
+  transition: transform 800ms var(--enter) var(--delay, 0ms), opacity 600ms var(--enter) var(--delay, 0ms),
+    --ghost-inner 260ms var(--ease-out-quint), --ghost-outer 260ms var(--ease-out-quint);
 }
-.ghost span {
-  --p: 0;
-  --rx: 0;
-  --ry: 0;
-  --ex: 0;
-  --ey: 0;
-  display: inline-block;
-  font-variation-settings: "opsz" 144, "wght" calc(700 + 100 * var(--p)), "SOFT" calc(100 * var(--p)), "WONK" var(--p);
-  transform:
-    translate3d(calc(var(--ex) * -1.2px), calc(var(--ey) * -1.2px - 8px * var(--p)), calc(44px * var(--p)))
-    rotateX(calc(var(--ry) * 1deg))
-    rotateY(calc(var(--rx) * 1deg));
-  color: color-mix(in srgb, var(--ds-text) calc(9% * var(--p)), transparent);
-  -webkit-text-stroke: 1px color-mix(in srgb, var(--ds-text) calc(var(--stroke, 24%) + 52% * var(--p)), transparent);
-  text-shadow:
-    calc(var(--ex) * 1px) calc(var(--ey) * 1px + 1px * var(--p)) 0 color-mix(in srgb, var(--ds-text-muted) calc(34% * var(--p)), transparent),
-    calc(var(--ex) * 2px) calc(var(--ey) * 2px + 2px * var(--p)) 0 color-mix(in srgb, var(--ds-text-muted) calc(20% * var(--p)), transparent),
-    calc(var(--ex) * 3px) calc(var(--ey) * 3px + 3px * var(--p)) 0 color-mix(in srgb, var(--ds-border) calc(90% * var(--p)), transparent),
-    calc(var(--ex) * 4px) calc(var(--ey) * 4px + 6px * var(--p)) calc(12px * var(--p)) color-mix(in srgb, var(--ds-text) calc(10% * var(--p)), transparent);
+.ghost[data-hot='true'] {
+  --ghost-inner: clamp(72px, 8vw, 130px);
+  --ghost-outer: clamp(190px, 21vw, 340px);
+}
+.ghost-base {
+  display: block;
+  color: transparent;
+  -webkit-text-stroke: 1px color-mix(in oklab, var(--ds-text-muted) 22%, transparent);
+}
+:root[data-theme='light'] .ghost-base {
+  -webkit-text-stroke: 1px color-mix(in oklab, var(--ds-accent) 18%, transparent);
+}
+.ghost-fx {
+  position: absolute;
+  inset: 0;
+  display: block;
+  pointer-events: none;
+  color: transparent;
+  background-clip: text;
+  -webkit-background-clip: text;
+  --ghost-mask: radial-gradient(
+    circle at var(--gx, 50%) var(--gy, 50%),
+    #000 0%,
+    #000 var(--ghost-inner, 0px),
+    rgb(0 0 0 / 0.45) calc(var(--ghost-inner, 0px) + (var(--ghost-outer, 0px) - var(--ghost-inner, 0px)) * 0.52),
+    transparent var(--ghost-outer, 0px)
+  );
+  -webkit-mask-image: var(--ghost-mask);
+  mask-image: var(--ghost-mask);
+  -webkit-mask-repeat: no-repeat;
+  mask-repeat: no-repeat;
+  background-image:
+    repeating-linear-gradient(118deg, rgb(255 243 204 / 0.16) 0 3px, transparent 3px 19px, rgb(122 17 34 / 0.24) 19px 26px, transparent 26px 46px),
+    radial-gradient(circle clamp(200px, 22vw, 360px) at var(--gx, 50%) var(--gy, 50%), #fff3cc 0%, #ffc355 18%, #ff6a45 40%, #d9381e 64%, #7a1122 86%, #2a0710 100%);
+  background-blend-mode: overlay, normal;
+  -webkit-text-stroke: 1px color-mix(in oklab, #ffc355 58%, #ff6a45);
+  filter: drop-shadow(0 0 16px rgb(255 106 69 / 0.36)) drop-shadow(0 0 36px rgb(217 56 30 / 0.20));
+}
+:root[data-theme='light'] .ghost-fx {
+  background-image:
+    linear-gradient(128deg, rgb(255 255 255 / 0.42) 0%, transparent 32%, rgb(56 189 248 / 0.24) 52%, transparent 72%, rgb(255 255 255 / 0.32) 100%),
+    radial-gradient(circle clamp(200px, 22vw, 360px) at var(--gx, 50%) var(--gy, 50%), #ffffff 0%, #e0f2fe 16%, #7dd3fc 36%, #0284c7 62%, #075985 84%, #0c4a6e 100%);
+  background-blend-mode: screen, normal;
+  -webkit-text-stroke: 1px color-mix(in oklab, var(--ds-accent) 52%, var(--ds-frost-glint));
+  filter: drop-shadow(0 0 14px rgb(56 189 248 / 0.34)) drop-shadow(0 0 30px rgb(7 89 133 / 0.16));
 }
 .title { --delay: 120ms; transform: translateX(-72px); }
 .copy { --delay: 320ms; transform: translateY(40px); }
@@ -285,6 +314,7 @@ onUnmounted(() => {
   --hero-open: 0;
   /* full body on load, closes into the top bar as the hero scrolls */
   --inset: calc(100% * (1 - var(--hero-open) * (1 - var(--depth, 0))));
+  z-index: 2;
   right: 2vw;
   bottom: 3dvh;
   height: 76dvh;
@@ -295,7 +325,8 @@ onUnmounted(() => {
     --hero-open 780ms var(--enter);
 }
 .ready :is(.ghost, .title, .figure, .copy) { opacity: 1; transform: none; }
-.copy { filter: opacity(var(--copy-opacity, 1)); }
+.copy { filter: opacity(var(--copy-opacity, 1)); z-index: 3; }
+.title-layer { z-index: 3; }
 .ready .figure { --hero-open: 1; }
 .window {
   position: absolute; inset: 0; clip-path: inset(0 0 var(--inset));
@@ -322,10 +353,13 @@ onUnmounted(() => {
 .is-clone :is(.ghost, .title, .figure, .copy) { transition: none; }
 @media (prefers-reduced-motion: reduce) {
   .stage :is(.ghost, .title, .figure, .copy) { transition: none; transform: none; opacity: 1; }
+  .ghost { transition: none !important; }
+  .ghost-fx { display: none; }
   .figure, .ready .figure { --hero-open: 1; --inset: 0%; }
   .cue { display: none; }
 }
 .glow {
+  z-index: 1;
   right: -30vw;
   top: 12dvh;
   width: 100vw;
