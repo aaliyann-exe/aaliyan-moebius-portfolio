@@ -519,6 +519,7 @@ export function initMasterTicker(): void {
 }
 
 export function destroyMasterTicker(): void {
+  stopChase?.()
   teardown?.()
   teardown = null
 }
@@ -528,16 +529,56 @@ function goTo(y: number): void {
   else window.scrollTo({ top: y, behavior: state.isReducedMotion ? 'auto' : 'smooth' })
 }
 
+const CHASE_EVERY_MS = 200
+const CHASE_SETTLED_MS = 1000
+const CHASE_LIMIT_MS = 10_000
+const TAKEOVER_EVENTS = ['wheel', 'touchstart', 'pointerdown', 'keydown'] as const
+let stopChase: (() => void) | null = null
+
+/** Sections mount while the page is moving and change its length, so keep aiming until the act has stayed put. */
+function chaseAct(index: number): void {
+  stopChase?.()
+  let aim = actTops[index]
+  let arrivedAt = 0
+  const startedAt = performance.now()
+  goTo(aim)
+  const timer = window.setInterval(() => {
+    const now = performance.now()
+    if (now - startedAt > CHASE_LIMIT_MS) return stopChase?.()
+    measure()
+    const top = actTops[index]
+    if (Math.abs(top - aim) > 2) {
+      aim = top
+      arrivedAt = 0
+      goTo(aim)
+    } else if (Math.abs(window.scrollY - aim) > 2) {
+      arrivedAt = 0
+    } else {
+      arrivedAt ||= now
+      if (now - arrivedAt > CHASE_SETTLED_MS) stopChase?.()
+    }
+  }, CHASE_EVERY_MS)
+  // the visitor's own input always wins
+  const cancel = () => stopChase?.()
+  for (const type of TAKEOVER_EVENTS) window.addEventListener(type, cancel, { passive: true })
+  stopChase = () => {
+    window.clearInterval(timer)
+    for (const type of TAKEOVER_EVENTS) window.removeEventListener(type, cancel)
+    stopChase = null
+  }
+}
+
 export function scrollToAct(idOrIndex: ActId | number): void {
   const index = typeof idOrIndex === 'number' ? idOrIndex : ACTS.findIndex((a) => a.id === idOrIndex)
   const act = ACTS[index]
   if (!act) return
   if (!actElement(act.id)) window.dispatchEvent(new CustomEvent('continuum:wake-all'))
   measure()
-  goTo(actTops[index])
+  chaseAct(index)
 }
 
 export function scrollToTop(): void {
+  stopChase?.()
   goTo(0)
 }
 

@@ -2,6 +2,7 @@ import { fileURLToPath, URL } from 'node:url'
 import tailwindcss from '@tailwindcss/vite'
 import vue from '@vitejs/plugin-vue'
 import { defineConfig } from 'vite'
+import { staticPages } from './scripts/static-pages'
 
 const VENDOR_CHUNKS: [string, RegExp][] = [
   ['three', /\/node_modules\/three\//],
@@ -19,7 +20,7 @@ export default defineConfig({
       },
     },
   },
-  plugins: [vue(), tailwindcss()],
+  plugins: [vue(), tailwindcss(), staticPages()],
   resolve: {
     alias: { '@': fileURLToPath(new URL('./src', import.meta.url)) },
   },

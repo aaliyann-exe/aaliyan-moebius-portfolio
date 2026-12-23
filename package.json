@@ -6,7 +6,10 @@
   "scripts": {
     "insights": "node scripts/read-insights.mjs",
     "dev": "vite",
-    "typecheck": "vue-tsc --noEmit",
+    "lint": "oxlint",
+    "typecheck": "vue-tsc --noEmit && tsc -p tsconfig.node.json",
+    "test": "vitest run --reporter=dot",
+    "test:e2e": "playwright test",
     "build": "vue-tsc --noEmit && vite build",
     "preview": "vite preview",
     "resume": "node scripts/build-resume-pdf.mjs"
@@ -21,13 +24,17 @@
     "vue": "^3.5.47"
   },
   "devDependencies": {
+    "@axe-core/playwright": "^4.14.1",
+    "@playwright/test": "^1.66.1",
     "@tailwindcss/vite": "^4.3.5",
     "@types/node": "^22.20.8",
     "@types/three": "^0.187.0",
     "@vitejs/plugin-vue": "^5.2.4",
+    "oxlint": "^1.99.0",
     "tailwindcss": "^4.3.5",
     "typescript": "~5.9",
     "vite": "^6.4.6",
+    "vitest": "^5.1.2",
     "vue-tsc": "^3.4.1"
   }
 }

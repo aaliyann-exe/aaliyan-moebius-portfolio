@@ -1,0 +1,9 @@
+{
+  "$schema": "./node_modules/oxlint/configuration_schema.json",
+  "plugins": ["typescript", "unicorn", "oxc", "vue", "import"],
+  "categories": { "correctness": "error", "suspicious": "off" },
+  "ignorePatterns": ["dist", "node_modules", ".claude", ".orchestration", "public"],
+  "overrides": [
+    { "files": ["api/*.ts"], "rules": { "no-control-regex": "off" } }
+  ]
+}
