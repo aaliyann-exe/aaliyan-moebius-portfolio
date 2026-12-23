@@ -95,6 +95,8 @@ export class ParticleContinuumEngine {
 
   constructor(private readonly canvas: HTMLCanvasElement, context: WebGL2RenderingContext, state: ContinuumState) {
     this.renderer = new WebGLRenderer({ canvas, context, alpha: false, antialias: false })
+    // reading shader logs back stalls the GPU; keep it for development
+    this.renderer.debug.checkShaderErrors = import.meta.env.DEV
     this.lastSeq = state.particleControls.shockwaveSeq
     try {
       this.renderer.setClearColor(this.iceTarget ? ICE_SURFACE : FIRE_SURFACE)

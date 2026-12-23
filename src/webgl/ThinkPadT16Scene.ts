@@ -219,9 +219,13 @@ export class ThinkPadT16Scene {
   private frierenAt = -1
   /** TrackPoint in canvas px, plus lid travel 0..1; refreshed by render(). */
   readonly nub = { x: 0, y: 0, visible: false }
+  private viewW = 1
+  private viewH = 1
 
   constructor(private readonly canvas: HTMLCanvasElement, context: WebGL2RenderingContext) {
     this.renderer = new WebGLRenderer({ canvas, context, alpha: true, antialias: !WEAK })
+    // reading shader logs back stalls the GPU; keep it for development
+    this.renderer.debug.checkShaderErrors = import.meta.env.DEV
     this.artwork = heroDisplay()
     this.model = makeThinkPad(this.artwork.map)
     // Neutral studio probe for the Ice silver finishes (weighted to zero in Fire).
@@ -265,6 +269,8 @@ export class ThinkPadT16Scene {
 
   resize() {
     const w = Math.max(1, this.canvas.clientWidth), h = Math.max(1, this.canvas.clientHeight)
+    this.viewW = w
+    this.viewH = h
     this.renderer.setDrawingBufferSize(w, h, Math.min(WEAK ? 1.25 : 1.5, devicePixelRatio || 1))
     this.camera.aspect = w / h
     this.camera.updateProjectionMatrix()
@@ -360,8 +366,8 @@ export class ThinkPadT16Scene {
     this.camera.lookAt(this.target)
     this.camera.updateMatrixWorld()
     this.model.tip.getWorldPosition(this.tip).project(this.camera)
-    this.nub.x = (this.tip.x + 1) / 2 * this.canvas.clientWidth
-    this.nub.y = (1 - this.tip.y) / 2 * this.canvas.clientHeight
+    this.nub.x = (this.tip.x + 1) / 2 * this.viewW
+    this.nub.y = (1 - this.tip.y) / 2 * this.viewH
     this.nub.visible = this.tip.z > -1 && this.tip.z < 1
     this.renderer.render(this.world, this.camera)
   }

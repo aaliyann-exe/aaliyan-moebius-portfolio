@@ -80,7 +80,11 @@ export class PersonalWorldsScene {
   constructor(canvas: HTMLCanvasElement, onExplode?: () => void, lite = false, onPortraitReady = () => {}) {
     this.maxDpr = lite ? 1.25 : 1.5
     this.renderer = new WebGLRenderer({ canvas, alpha: true, antialias: !lite })
+    // reading shader logs back stalls the GPU; keep it for development
+    this.renderer.debug.checkShaderErrors = import.meta.env.DEV
     this.renderer.autoClear = false
+    // glass and ice refract a half-size copy of the scene; the slots are too small to show it
+    this.renderer.transmissionResolutionScale = 0.5
 
     const models: WorldModelController<SceneId>[] = [
       createPortraitMonolith(onPortraitReady), createPerfumeModel(), createCoffeeModel(),

@@ -86,13 +86,15 @@ const playhead = ref<HTMLElement | null>(null)
 const month = ref(monthAt(target.value))
 let current = target.value
 let scrolled = 0
+let glow = ''
 let receivers: { el: HTMLElement; x: number }[] = []
 function place(x: number) {
   current = x
   if (playhead.value) playhead.value.style.transform = `translate3d(${x}%, 0, 0)`
   month.value = monthAt(x)
   for (const { el, x: receiverX } of receivers) {
-    el.style.setProperty('--prox', Math.max(0, 1 - Math.abs(receiverX - x) / 9).toFixed(2))
+    const prox = Math.max(0, 1 - Math.abs(receiverX - x) / 9).toFixed(2)
+    if (el.style.getPropertyValue('--prox') !== prox) el.style.setProperty('--prox', prox)
   }
 }
 let unregister: (() => void) | null = null
@@ -137,7 +139,9 @@ onMounted(() => {
       const vh = getViewportSize().height
       const boxTop = loomDocTop - state.rawScrollY
       scrolled = Math.min(1, Math.max(0, (vh - boxTop) / (vh + loomHeight)))
-      loom.value!.style.setProperty('--glow', scrolled.toFixed(3))
+      // the glow drives an SVG filter, so it moves in coarse steps
+      const nextGlow = (Math.round(scrolled * 12) / 12).toFixed(2)
+      if (nextGlow !== glow) loom.value!.style.setProperty('--glow', glow = nextGlow)
       for (const packet of packets) {
         const speed = packet.el.dataset.track === activeTrack.value ? 0.19 : 0.105
         packet.phase = (packet.phase + Math.min(64, deltaMs) * speed) % 500
@@ -462,7 +466,7 @@ const AXIS = [
   .rail--eng { stroke: var(--eng); }
   .rail--uni { stroke: var(--uni); }
   .is-eng .rail--eng, .is-par .rail--uni { opacity: 1; }
-  .packet { display: none; stroke: var(--c); stroke-dasharray: 12 488; stroke-linecap: round; filter: drop-shadow(0 0 3px var(--c)); }
+  .packet { display: none; stroke: var(--c); stroke-dasharray: 12 488; stroke-linecap: round; }
   .packet[data-track='engineering'] { --c: var(--eng); }
   .packet[data-track='academia'] { --c: var(--uni); }
   .loom[data-track='engineering'] .rail--eng, .loom[data-track='academia'] .rail--uni { filter: drop-shadow(0 0 calc(2px + var(--glow, 0) * 7px) currentColor); opacity: 1; }

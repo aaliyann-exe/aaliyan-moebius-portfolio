@@ -236,15 +236,18 @@ function drawConduit(p: number, time: number) {
   if (alpha <= 0) { current.ignite(0); return }
   const { x, y } = current.nub
   const start = window.innerWidth >= 1024 ? 32 : window.innerWidth >= 768 ? 20 : 12
-  const path = `M ${start} 0 C ${start} ${y * 0.72}, ${x - (x - start) * 0.55} ${y + 46}, ${x} ${y}`
+  const c1y = y * 0.72, c2x = x - (x - start) * 0.55, c2y = y + 46
+  const path = `M ${start} 0 C ${start} ${c1y}, ${c2x} ${c2y}, ${x} ${y}`
   const [halo, core, pulse] = svg.children as unknown as [SVGPathElement, SVGPathElement, SVGCircleElement]
   halo.setAttribute('d', path)
   core.setAttribute('d', path)
   halo.style.strokeDashoffset = core.style.strokeDashoffset = String(1 - grow)
   const travel = (time * 0.55) % 1
-  const at = core.getPointAtLength(core.getTotalLength() * travel * grow)
-  pulse.setAttribute('cx', String(at.x))
-  pulse.setAttribute('cy', String(at.y))
+  // evaluated on the curve itself; getPointAtLength forces layout every frame
+  const t = travel * grow, u = 1 - t
+  const a = u * u * u, b = 3 * u * u * t, c = 3 * u * t * t, d = t * t * t
+  pulse.setAttribute('cx', String((a + b) * start + c * c2x + d * x))
+  pulse.setAttribute('cy', String(b * c1y + c * c2y + d * y))
   current.ignite(grow === 1 ? alpha * Math.max(0, (travel - 0.8) / 0.2) : 0)
 }
 

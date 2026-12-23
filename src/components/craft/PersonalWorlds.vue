@@ -417,7 +417,11 @@ let centre = { x: 0, y: 0, r: 100 }
 let lastPointer: { x: number; y: number } | null = null
 /** within the observer margin; the scene only exists while this holds */
 let near = false
+/** actually in the viewport; frames are skipped otherwise */
+let onScreen = false
+let fieldBox: DOMRect | null = null
 let unregister: (() => void) | null = null
+let unregisterRead: (() => void) | null = null
 let resizer: ResizeObserver | null = null
 
 /** layout reads happen here, never per frame */
@@ -620,12 +624,14 @@ function draw(time: number, dt: number) {
   }
 }
 
+/** runs in the ticker's read phase, before any component writes styles this frame */
+function readField() {
+  fieldBox = onScreen && state.pointer.active && !state.isReducedMotion ? canvas.value?.getBoundingClientRect() ?? null : null
+}
+
 function frame(time: number, deltaMs: number) {
   const el = canvas.value
-  if (!near || gameOpen.value || !root.value) return
-  // exact viewport test: the observer margin is much wider than the screen
-  const box = root.value.getBoundingClientRect()
-  if (box.bottom <= 0 || box.top >= window.innerHeight) return
+  if (!near || !onScreen || gameOpen.value) return
   flushDrag()
   // toys keep rendering under reduced motion so poking them still responds
   lastTime = time
@@ -639,10 +645,9 @@ function frame(time: number, deltaMs: number) {
   if (!el || !ctx) return
   const dt = Math.min(deltaMs, 32) / 16.67
   let cursor: { x: number; y: number } | null = null
-  if (state.pointer.active) {
-    const r = el.getBoundingClientRect()
-    const x = state.pointer.x - r.left
-    const y = state.pointer.y - r.top
+  if (state.pointer.active && fieldBox) {
+    const x = state.pointer.x - fieldBox.left
+    const y = state.pointer.y - fieldBox.top
     if (x >= 0 && y >= 0 && x <= width && y <= height) cursor = { x, y }
   }
   const speed = cursor && lastPointer ? Math.hypot(cursor.x - lastPointer.x, cursor.y - lastPointer.y) : 0
@@ -679,6 +684,7 @@ watch(() => state.isReducedMotion, settle)
 watch(hovered, () => { if (state.isReducedMotion) draw(0, 0) })
 
 let sceneObserver: IntersectionObserver | null = null
+let screenObserver: IntersectionObserver | null = null
 
 function onContextLost() {
   scene.value?.dispose()
@@ -746,13 +752,18 @@ onMounted(() => {
     if (near) void createScene()
     else releaseTimer = window.setTimeout(releaseScene, RELEASE_DELAY_MS)
   }, { rootMargin: `${Math.max(320, Math.round(window.innerHeight * 1.5))}px 0px` })
-  if (root.value) sceneObserver.observe(root.value)
+  screenObserver = new IntersectionObserver((entries) => { onScreen = entries[entries.length - 1].isIntersecting })
+  if (root.value) {
+    sceneObserver.observe(root.value)
+    screenObserver.observe(root.value)
+  }
   refresh()
   resizer = new ResizeObserver(refresh)
   if (stage.value) resizer.observe(stage.value)
   // the player grows when track data arrives
   const player = stage.value?.querySelector('.slot--music')
   if (player) resizer.observe(player)
+  unregisterRead = registerTickerCallback(readField, 'read')
   unregister = registerTickerCallback(frame)
   stopTheme = onThemeChange((theme) => {
     worldTheme.value = theme
@@ -764,12 +775,14 @@ onMounted(() => {
 onUnmounted(() => {
   unmounted = true
   unregister?.()
+  unregisterRead?.()
   stopTheme?.()
   window.clearTimeout(releaseTimer)
   resizer?.disconnect()
   window.clearTimeout(boomTimer)
   stopDragListeners()
   sceneObserver?.disconnect()
+  screenObserver?.disconnect()
   webglCanvas.value?.removeEventListener('webglcontextlost', onContextLost)
   scene.value?.dispose()
   scene.value = null
