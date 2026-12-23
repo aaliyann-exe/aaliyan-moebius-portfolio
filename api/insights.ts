@@ -8,7 +8,7 @@ export async function GET(request: Request) {
   if (!secret) return json({ error: 'admin_unconfigured' }, 503)
   const params = new URL(request.url).searchParams
   const bearer = request.headers.get('authorization')?.match(/^Bearer (.+)$/i)?.[1]
-  const token = bearer || request.headers.get('x-admin-secret') || params.get('secret')
+  const token = bearer || request.headers.get('x-admin-secret')
   if (!(token && equal(token, secret)) && !hasSession(request)) return json({ error: 'unauthorized' }, 401)
   const rawLimit = Number(params.get('limit') ?? 50)
   const limit = Number.isFinite(rawLimit) ? Math.max(1, Math.min(200, Math.trunc(rawLimit))) : 50

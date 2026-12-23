@@ -13,7 +13,6 @@ const state = useContinuumState()
 const dot = ref<HTMLElement | null>(null)
 const halo = ref<HTMLElement | null>(null)
 const spinner = ref<SVGGElement | null>(null)
-const orbit = ref<SVGCircleElement | null>(null)
 const accretion = ref<SVGGElement | null>(null)
 const hovering = ref(false)
 const kind = ref<Kind>('none')
@@ -41,7 +40,6 @@ const place = (el: HTMLElement | null, px: number, py: number) => {
 // Last values written to the DOM; frames that land on the same rounded value skip the write.
 let haloX = NaN
 let haloY = NaN
-let drawnRadius = ''
 let drawnSpin = ''
 let drawnAccretion = ''
 let drawnOpacity = ''
@@ -94,15 +92,14 @@ function frame(_time: number, deltaMs: number) {
   const speed = mode.value === 'hole' ? 220 + 620 * pull : mode.value === 'pointer' ? (kind.value === 'heading' ? 30 : 48) : 24
   angle = (angle + (speed * deltaMs) / 1000) % 360
 
-  const r = radius.toFixed(2)
-  if (r !== drawnRadius) { drawnRadius = r; orbit.value?.setAttribute('r', r) }
-  const spin = `rotate(${angle.toFixed(1)})`
-  if (spin !== drawnSpin) { drawnSpin = spin; spinner.value?.setAttribute('transform', spin) }
+  const rScale = (radius / 15).toFixed(3)
+  const spin = `rotate(${angle.toFixed(1)}deg) scale(${rScale})`
+  if (spin !== drawnSpin && spinner.value) { drawnSpin = spin; spinner.value.style.transform = spin }
   if (accretion.value) {
     const opacity = mode.value === 'hole' ? (0.3 + pull * 0.7).toFixed(2) : '0'
     if (opacity !== '0') {
-      const ring = `rotate(${((angle * 1.7) % 360).toFixed(1)}) scale(${(0.7 + pull * 0.6).toFixed(3)})`
-      if (ring !== drawnAccretion) { drawnAccretion = ring; accretion.value.setAttribute('transform', ring) }
+      const ring = `rotate(${((angle * 1.7) % 360).toFixed(1)}deg) scale(${(0.7 + pull * 0.6).toFixed(3)})`
+      if (ring !== drawnAccretion) { drawnAccretion = ring; accretion.value.style.transform = ring }
     }
     if (opacity !== drawnOpacity) { drawnOpacity = opacity; accretion.value.style.opacity = opacity }
   }
@@ -129,7 +126,7 @@ onUnmounted(() => {
   >
     <div ref="halo" class="anchor">
       <svg class="orbit" width="80" height="80" viewBox="-40 -40 80 80">
-        <g ref="spinner"><circle ref="orbit" class="dotted" r="15" /></g>
+        <g ref="spinner"><circle class="dotted" r="15" /></g>
         <g ref="accretion" class="accretion">
           <circle r="17" stroke-dasharray="34 12 16 8" />
           <circle r="21" stroke-dasharray="3 9" />
@@ -182,6 +179,7 @@ onUnmounted(() => {
   stroke: var(--ds-text);
   stroke-width: 1.4;
   stroke-dasharray: 2 4.5;
+  vector-effect: non-scaling-stroke;
   transition: stroke 180ms var(--ease-out-quint);
 }
 .is-pointer .dotted,

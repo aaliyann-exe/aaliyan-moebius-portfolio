@@ -1,7 +1,8 @@
 <script setup lang="ts">
+import { clamp01 } from '@/lib/math'
 import { onMounted, onUnmounted, ref } from 'vue'
 import RippleHeading from '@/components/ui/RippleHeading.vue'
-import { registerTickerCallback, scrollToAct, useContinuumState } from '@/composables/useMasterTicker'
+import { getViewportSize, registerTickerCallback, scrollToAct, useContinuumState } from '@/composables/useMasterTicker'
 import { initSectionTransitions } from '@/composables/useSectionTransitions'
 import { ACTS, PORTRAITS, PROFILE } from '@/data/portfolio'
 import GhostWordmark from './GhostWordmark.vue'
@@ -25,9 +26,78 @@ let lensX = 0
 let lensY = 0
 let lensR = 0
 let intro = 0
-let offscreenKey = ''
 let unregister: (() => void) | null = null
 let stopTransitions: (() => void) | null = null
+let resizeObserver: ResizeObserver | null = null
+const colorReady = ref(false)
+
+// Cached layout geometry relative to .stage (measured on mount/resize/fonts-ready, never per frame)
+let secDocTop = 0
+let secHeight = 0
+let stageH = 0
+let anchorRelLeft = 0
+let anchorRelTop = 0
+let wordRelLeft = 0
+let wordRelTop = 0
+let wordWidth = 0
+let wordHeight = 0
+let boxRelLeft = 0
+let boxRelTop = 0
+let boxRelRight = 0
+let upperRel = 0
+let lowerRel = 0
+let w1 = 0
+let h1 = 0
+let w2 = 0
+let h2 = 0
+let measured = false
+
+let lastScrollY = Number.NaN
+let lastPx = Number.NaN
+let lastPy = Number.NaN
+let lastActive = false
+let lastDepth = Number.NaN
+let lastLensR = Number.NaN
+let lastLensX = Number.NaN
+let lastLensY = Number.NaN
+let lastCopyY = Number.NaN
+let lastCopyOpacity = Number.NaN
+let lastCopyInert: boolean | null = null
+let lastFirstTf = ''
+let lastSecondTf = ''
+
+function measureLayout() {
+  if (props.isLoopClone || !stage.value || !ghost.value || !figure.value || !titleAnchor.value || !firstWord.value || !secondWord.value || !topBar.value || !bottomBar.value) return
+  const sec = stage.value.parentElement
+  const sy = window.scrollY
+  if (sec) {
+    const sr = sec.getBoundingClientRect()
+    secDocTop = sr.top + sy
+    secHeight = sr.height
+  }
+  const st = stage.value.getBoundingClientRect()
+  stageH = st.height
+  const ar = titleAnchor.value.getBoundingClientRect()
+  anchorRelLeft = ar.left - st.left
+  anchorRelTop = ar.top - st.top
+  const wr = ghost.value.getBoundingClientRect()
+  wordRelLeft = wr.left - st.left
+  wordRelTop = wr.top - st.top
+  wordWidth = wr.width
+  wordHeight = wr.height
+  const br = figure.value.getBoundingClientRect()
+  boxRelLeft = br.left - st.left
+  boxRelTop = br.top - st.top
+  boxRelRight = br.right - st.left
+  upperRel = topBar.value.getBoundingClientRect().top - st.top
+  lowerRel = bottomBar.value.getBoundingClientRect().bottom - st.top
+  w1 = firstWord.value.offsetWidth
+  h1 = firstWord.value.offsetHeight
+  w2 = secondWord.value.offsetWidth
+  h2 = secondWord.value.offsetHeight
+  measured = true
+  lastScrollY = Number.NaN
+}
 
 const foley = (detail: 'tick' | 'detent') => window.dispatchEvent(new CustomEvent('continuum:foley', { detail }))
 function go(act: 'work' | 'contact') {
@@ -35,87 +105,106 @@ function go(act: 'work' | 'contact') {
   scrollToAct(act)
 }
 
-const clamp = (n: number) => Math.max(0, Math.min(1, n))
 
 function frame(_time: number, deltaMs: number) {
   if (props.isLoopClone || !stage.value || !ghost.value || !figure.value || !titleAnchor.value || !firstWord.value || !secondWord.value) return
-  // Skip the layout read while the stage is offscreen and neither scroll nor viewport moved.
-  const key = `${state.rawScrollY}|${window.innerWidth}|${window.innerHeight}`
-  if (key === offscreenKey) return
-  const plane = stage.value.getBoundingClientRect()
-  const offscreen = plane.bottom <= 0 || plane.top >= window.innerHeight
-  offscreenKey = offscreen ? key : ''
+  if (!measured) measureLayout()
+  const { width: vw, height: vh } = getViewportSize()
+  const scrollY = state.rawScrollY
+  // Sticky stage viewport top computed without getBoundingClientRect()
+  const stageTop = Math.max(secDocTop - scrollY, Math.min(0, secDocTop + secHeight - vh - scrollY))
+  const offscreen = stageTop + stageH <= 0 || stageTop >= vh
   if (offscreen) return
 
-  const depth = state.isReducedMotion ? 0 : clamp(state.rawScrollY / (0.55 * window.innerHeight))
-  const e = depth * depth * (3 - 2 * depth)
   const active = !state.isReducedMotion && !state.isCoarsePointer && state.pointer.active
   const { x, y } = state.pointer
+  const scrollMoved = scrollY !== lastScrollY
+  const pointerMoved = x !== lastPx || y !== lastPy || active !== lastActive
+  const lensSettled = (!active && lensR < 0.05) || (active && Math.abs(lensR - 150) < 0.05 && Math.abs(x - (boxRelLeft + lensX)) < 0.2 && Math.abs(y - (stageTop + boxRelTop + lensY)) < 0.2)
+  if (!scrollMoved && !pointerMoved && lensSettled) return
+
+  lastScrollY = scrollY
+  lastPx = x
+  lastPy = y
+  lastActive = active
+
+  const depth = state.isReducedMotion ? 0 : clamp01(scrollY / (0.55 * vh))
+  const e = depth * depth * (3 - 2 * depth)
   const ease = 1 - Math.exp(-deltaMs / 85)
-  const anchor = titleAnchor.value.getBoundingClientRect()
-  const word = ghost.value.getBoundingClientRect()
-  const cx = word.left + word.width / 2
-  const cy = word.top + word.height / 2
+  const wordLeft = wordRelLeft
+  const wordTop = stageTop + wordRelTop
+  const cx = wordLeft + wordWidth / 2
+  const cy = wordTop + wordHeight / 2
 
   const person = figure.value
-  const box = person.getBoundingClientRect()
-  const upper = topBar.value!.getBoundingClientRect().top
-  const lower = bottomBar.value!.getBoundingClientRect().bottom
-  const hover = active && lower - upper > 2 && x >= box.left && x <= box.right && y >= upper && y <= lower
+  const boxLeft = boxRelLeft
+  const boxTop = stageTop + boxRelTop
+  const upper = stageTop + upperRel
+  const lower = stageTop + lowerRel
+  const hover = active && lower - upper > 2 && x >= boxLeft && x <= boxRelRight && y >= upper && y <= lower
   if (hover) {
+    if (!colorReady.value) colorReady.value = true
     const follow = lensR < 0.1 ? 1 : ease
-    lensX += (x - box.left - lensX) * follow
-    lensY += (y - box.top - lensY) * follow
+    lensX += (x - boxLeft - lensX) * follow
+    lensY += (y - boxTop - lensY) * follow
   }
   lensR += ((hover ? 150 : 0) - lensR) * ease
-  person.style.setProperty('--lens-r', `${lensR.toFixed(2)}px`)
-  person.style.setProperty('--lens-x', `${lensX.toFixed(2)}px`)
-  person.style.setProperty('--lens-y', `${lensY.toFixed(2)}px`)
-  person.style.setProperty('--depth', String(e))
-  person.style.setProperty('--bar-strength', String(1 - clamp((e - 0.78) / 0.22)))
+  if (lensR < 0.05 && !hover) lensR = 0
+  const lr = Math.round(lensR * 100) / 100
+  const lx = Math.round(lensX * 100) / 100
+  const ly = Math.round(lensY * 100) / 100
+  if (lr !== lastLensR) { lastLensR = lr; person.style.setProperty('--lens-r', `${lr}px`) }
+  if (lx !== lastLensX) { lastLensX = lx; person.style.setProperty('--lens-x', `${lx}px`) }
+  if (ly !== lastLensY) { lastLensY = ly; person.style.setProperty('--lens-y', `${ly}px`) }
+  if (e !== lastDepth) {
+    lastDepth = e
+    person.style.setProperty('--depth', String(e))
+    person.style.setProperty('--bar-strength', String(1 - clamp01((e - 0.78) / 0.22)))
+  }
   // stacked rest pose -> one centered line over the ghost word
   const first = firstWord.value
   const second = secondWord.value
-  const w1 = first.offsetWidth
-  const h1 = first.offsetHeight
-  const w2 = second.offsetWidth
-  const h2 = second.offsetHeight
   const gap = Math.max(18, w1 * 0.08)
   const totalW = w1 + gap + w2
-  const endScale = Math.min(0.86, (window.innerWidth * 0.88) / Math.max(1, totalW))
+  const endScale = Math.min(0.86, (vw * 0.88) / Math.max(1, totalW))
   const curScale = 1 + (endScale - 1) * e
+  const anchorLeft = anchorRelLeft
+  const anchorTop = stageTop + anchorRelTop
   const lineLeft = cx - (totalW * endScale) / 2
-  const firstX = lineLeft - anchor.left
-  const firstY = cy - (h1 * endScale) / 2 - anchor.top
-  const secondX = lineLeft + (w1 + gap) * endScale - anchor.left
-  const secondY = cy - (h2 * endScale) / 2 - (anchor.top + h1)
-  first.style.transform = `translate3d(${(firstX * e).toFixed(2)}px, ${(firstY * e).toFixed(2)}px, 0) scale(${curScale.toFixed(4)})`
-  second.style.transform = `translate3d(${(secondX * e).toFixed(2)}px, ${(secondY * e).toFixed(2)}px, 0) scale(${curScale.toFixed(4)})`
-  copy.value!.style.translate = `0 ${e * 24}px`
-  copy.value!.style.setProperty('--copy-opacity', String(1 - e))
-  copy.value!.inert = e > 0.99
-}
-
-function reveal() {
-  risen.value = true
-  window.clearTimeout(intro)
+  const firstX = lineLeft - anchorLeft
+  const firstY = cy - (h1 * endScale) / 2 - anchorTop
+  const secondX = lineLeft + (w1 + gap) * endScale - anchorLeft
+  const secondY = cy - (h2 * endScale) / 2 - (anchorTop + h1)
+  const tf1 = `translate3d(${(firstX * e).toFixed(2)}px, ${(firstY * e).toFixed(2)}px, 0) scale(${curScale.toFixed(4)})`
+  const tf2 = `translate3d(${(secondX * e).toFixed(2)}px, ${(secondY * e).toFixed(2)}px, 0) scale(${curScale.toFixed(4)})`
+  if (tf1 !== lastFirstTf) { lastFirstTf = tf1; first.style.transform = tf1 }
+  if (tf2 !== lastSecondTf) { lastSecondTf = tf2; second.style.transform = tf2 }
+  const copyY = Math.round(e * 2400) / 100
+  if (copyY !== lastCopyY) { lastCopyY = copyY; copy.value!.style.translate = `0 ${copyY}px` }
+  const copyOp = Math.round((1 - e) * 1000) / 1000
+  if (copyOp !== lastCopyOpacity) { lastCopyOpacity = copyOp; copy.value!.style.setProperty('--copy-opacity', String(copyOp)) }
+  const copyInert = e > 0.99
+  if (copyInert !== lastCopyInert) { lastCopyInert = copyInert; copy.value!.inert = copyInert }
 }
 
 onMounted(() => {
   if (props.isLoopClone) return
+  measureLayout()
+  void document.fonts?.ready.then(measureLayout)
+  resizeObserver = new ResizeObserver(measureLayout)
+  if (stage.value) resizeObserver.observe(stage.value)
+  window.addEventListener('resize', measureLayout, { passive: true })
   unregister = registerTickerCallback(frame)
   stopTransitions = initSectionTransitions()
-  if (state.isReducedMotion || ['entering', 'done'].includes(document.documentElement.dataset.introPhase ?? '')) reveal()
-  else {
-    window.addEventListener('continuum:intro-ready', reveal, { once: true })
-    intro = window.setTimeout(reveal, 4200)
-  }
+  // one frame in the resting pose first, so the entrance has something to transition from
+  intro = requestAnimationFrame(() => { risen.value = true })
 })
 onUnmounted(() => {
   unregister?.()
   stopTransitions?.()
-  window.removeEventListener('continuum:intro-ready', reveal)
-  window.clearTimeout(intro)
+  resizeObserver?.disconnect()
+  window.removeEventListener('resize', measureLayout)
+  cancelAnimationFrame(intro)
 })
 </script>
 
@@ -136,7 +225,7 @@ onUnmounted(() => {
       <div ref="figure" class="figure portrait-aperture pointer-events-none absolute">
         <div class="window">
           <img :src="portrait.webp" :alt="isLoopClone ? '' : portrait.alt" class="cutout" decoding="async" fetchpriority="high" draggable="false" />
-          <img :src="portrait.color" alt="" class="cutout color" decoding="async" fetchpriority="low" draggable="false" />
+          <img v-if="!isLoopClone && colorReady" :src="portrait.color" alt="" class="cutout color" loading="lazy" decoding="async" fetchpriority="low" draggable="false" />
         </div>
         <span ref="topBar" class="bar bar-top" />
         <span ref="bottomBar" class="bar bar-bottom" />
@@ -155,9 +244,10 @@ onUnmounted(() => {
 
       <div ref="copy" class="copy relative mt-auto grid gap-4 px-5 pb-24 pl-10 lg:grid-cols-[minmax(0,26rem)_auto] lg:items-end lg:justify-start lg:gap-12 lg:pl-20">
         <div class="copy-block hover-rail max-lg:pr-16">
-          <p class="copy-line font-display text-xl leading-snug text-ink lg:text-2xl">You can select the text as the scene moves.</p>
-          <p class="copy-line mt-2 text-sm text-ink">{{ PROFILE.standing }}</p>
-          <p class="copy-line text-sm text-muted">{{ PROFILE.role }}</p>
+          <p class="copy-line font-display text-xl leading-snug text-ink lg:text-2xl">{{ PROFILE.pitch }}</p>
+          <p class="copy-line mt-2 text-sm text-ink">{{ PROFILE.role }}</p>
+          <p class="copy-line text-sm text-muted">{{ PROFILE.standing }}</p>
+          <p class="copy-line text-sm text-muted">{{ PROFILE.availability }}</p>
         </div>
         <div class="flex flex-col items-start gap-3">
           <div class="flex flex-wrap gap-3">

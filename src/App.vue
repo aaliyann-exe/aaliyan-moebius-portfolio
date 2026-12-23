@@ -4,10 +4,7 @@ import { defineAsyncComponent, defineComponent, h, onMounted, onUnmounted, ref, 
 import { initVisitorTelemetry } from '@/composables/useVisitorTelemetry'
 import { useVaultTrigger } from '@/composables/useVaultTrigger'
 import CraftTelemetryHud from '@/components/chrome/CraftTelemetryHud.vue'
-import ScreenDistortionFilter from '@/components/chrome/ScreenDistortionFilter.vue'
 import HeroStage from '@/components/hero/HeroStage.vue'
-import IntroPreloader from '@/components/hero/IntroPreloader.vue'
-import LoopProgressRing from '@/components/hero/LoopProgressRing.vue'
 import MagneticCursor from '@/components/hero/MagneticCursor.vue'
 import NavigationBar from '@/components/hero/NavigationBar.vue'
 import PhilosophyStatement from '@/components/hero/PhilosophyStatement.vue'
@@ -24,7 +21,15 @@ const { warmthBias } = useLivePresence()
 interface LazySlot { load: () => Promise<unknown>; wanted: Ref<boolean> }
 const slots: LazySlot[] = []
 const slotByEl = new WeakMap<Element, LazySlot>()
-let lazyObserver: IntersectionObserver | null = null
+// Created during setup: child sections register from their own onMounted, which runs before this component's.
+let lazyObserver: IntersectionObserver | null = new IntersectionObserver((entries) => {
+  for (const entry of entries) {
+    if (!entry.isIntersecting) continue
+    lazyObserver?.unobserve(entry.target)
+    const slot = slotByEl.get(entry.target)
+    if (slot) void wake(slot)
+  }
+}, { rootMargin: '900px 0px' })
 let refreshTimer = 0
 
 /** collapses a burst of section mounts into one measure() */
@@ -36,6 +41,10 @@ function scheduleRefresh() {
 function wake(slot: LazySlot): Promise<unknown> {
   slot.wanted.value = true
   return slot.load().then(scheduleRefresh, scheduleRefresh)
+}
+
+function wakeAll(): Promise<unknown> {
+  return Promise.allSettled(slots.map((slot) => wake(slot)))
 }
 
 /** Lazy section; a placeholder holds its height (loop length stays close) until it nears the viewport or idle time arrives. */
@@ -68,7 +77,7 @@ function lazy<T extends Component>(loader: () => Promise<{ default: T }>, minHei
 const MusicDeck3D = lazy(() => import('@/components/chrome/MusicDeck3D.vue'))
 const WorkCarousel = lazy(() => import('@/components/work/WorkCarousel.vue'), '420dvh')
 const TechStackGrid = lazy(() => import('@/components/craft/TechStackGrid.vue'), '100dvh')
-const PersonalWorlds = lazy(() => import('@/components/craft/PersonalWorlds.vue'), '120dvh')
+const PersonalWorlds = lazy(() => import('@/components/craft/PersonalWorlds.vue'), '100dvh')
 const AboutAndTrajectory = lazy(() => import('@/components/craft/AboutAndTrajectory.vue'), '100dvh')
 const EmployerContactPortal = lazy(() => import('@/components/craft/EmployerContactPortal.vue'), '260dvh')
 const ThinkPadLoopPortal = lazy(() => import('@/components/webgl/ThinkPadLoopPortal.vue'), '220dvh')
@@ -76,7 +85,6 @@ const ThinkPadLoopPortal = lazy(() => import('@/components/webgl/ThinkPadLoopPor
 const AdminVaultModal = defineAsyncComponent(() => import('@/components/admin/AdminVaultModal.vue'))
 const vaultOpen = ref(false)
 useVaultTrigger(() => { vaultOpen.value = true })
-const openVault = () => { vaultOpen.value = true }
 let stopTelemetry: (() => void) | undefined
 let disposed = false
 let idleStart: (() => void) | undefined
@@ -87,43 +95,36 @@ function skipToContent() {
   main.value?.focus()
 }
 
+let particleTimer = 0
+let idleHandle = 0
+let telemetryTimer = 0
+
 onMounted(() => {
   initConsoleBridge()
   initMasterTicker()
   initProximityTilt()
-  requestAnimationFrame(() => { particlesReady.value = true })
-  window.addEventListener('aaliyan:open-vault', openVault)
-  // placeholders load on approach; the rest trickle in during idle time after the hero paints
-  lazyObserver = new IntersectionObserver((entries) => {
-    for (const entry of entries) {
-      if (!entry.isIntersecting) continue
-      lazyObserver?.unobserve(entry.target)
-      const slot = slotByEl.get(entry.target)
-      if (slot) void wake(slot)
-    }
-  }, { rootMargin: '600px' })
+  // Defer WebGL particle initialization slightly so hero FCP/LCP paints immediately without a startup long task.
+  particleTimer = window.setTimeout(() => {
+    if (!disposed) particlesReady.value = true
+  }, 180)
+  window.addEventListener('continuum:wake-all', wakeAll)
   const idle = (fn: () => void) => {
     const w: Window = window
-    if (typeof w.requestIdleCallback === 'function') w.requestIdleCallback(fn, { timeout: 2500 })
-    else w.setTimeout(fn, 200)
+    if (typeof w.requestIdleCallback === 'function') idleHandle = w.requestIdleCallback(fn, { timeout: 3000 })
+    else idleHandle = w.setTimeout(fn, 1500)
   }
-  const drain = () => {
-    if (disposed) return
-    const next = slots.find((slot) => !slot.wanted.value)
-    if (next) {
-      void wake(next).then(() => idle(drain))
-      return
-    }
-    // telemetry observes [data-act] once, so it starts after every lazy section is in the DOM
-    void Promise.allSettled(slots.map((slot) => slot.load())).then(() => {
-      window.setTimeout(() => {
-        if (disposed) return
-        stopTelemetry = initVisitorTelemetry()
-        measure()
-      })
+  const start = () => {
+    telemetryTimer = window.setTimeout(() => {
+      if (!disposed) stopTelemetry = initVisitorTelemetry()
+    }, 600)
+    idle(() => {
+      if (disposed) return
+      // Prefetch lazy chunks into browser cache without mounting heavy offscreen DOM/WebGL trees.
+      for (const slot of slots) void slot.load()
+      // Mount the fixed MusicDeck3D dock toggle after initial paint settles.
+      if (slots[0] && !slots[0].wanted.value) void wake(slots[0])
     })
   }
-  const start = () => window.setTimeout(() => idle(drain), 1200)
   idleStart = start
   if (document.readyState === 'complete') start()
   else window.addEventListener('load', start, { once: true })
@@ -131,10 +132,16 @@ onMounted(() => {
 onUnmounted(() => {
   disposed = true
   window.clearTimeout(refreshTimer)
+  window.clearTimeout(particleTimer)
+  window.clearTimeout(telemetryTimer)
+  if (idleHandle) {
+    if (typeof window.cancelIdleCallback === 'function') window.cancelIdleCallback(idleHandle)
+    else window.clearTimeout(idleHandle)
+  }
   lazyObserver?.disconnect()
   lazyObserver = null
   if (idleStart) window.removeEventListener('load', idleStart)
-  window.removeEventListener('aaliyan:open-vault', openVault)
+  window.removeEventListener('continuum:wake-all', wakeAll)
   stopTelemetry?.()
   destroyProximityTilt()
   destroyMasterTicker()
@@ -143,19 +150,16 @@ onUnmounted(() => {
 
 <template>
   <ParticleContinuumCanvas v-if="particlesReady" :warmth-bias="warmthBias" />
-  <IntroPreloader />
   <SignalSpine />
   <a href="#main-content" class="skip-link" @click.prevent="skipToContent">Skip to content</a>
   <NavigationBar />
-  <LoopProgressRing />
   <MagneticCursor />
   <MusicDeck3D />
   <CraftTelemetryHud />
-  <ScreenDistortionFilter />
   <main id="main-content" ref="main" tabindex="-1" class="relative z-10">
     <HeroStage />
-    <PhilosophyStatement />
     <WorkCarousel />
+    <PhilosophyStatement />
     <TechStackGrid />
     <PersonalWorlds />
     <AboutAndTrajectory />

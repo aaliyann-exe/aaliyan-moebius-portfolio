@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, onUnmounted, ref } from 'vue'
+import { onMounted, onUnmounted, ref } from 'vue'
 import RippleHeading from '@/components/ui/RippleHeading.vue'
 import { registerTickerCallback, scrollToAct, useContinuumState } from '@/composables/useMasterTicker'
 import { ACTS } from '@/data/portfolio'
@@ -8,9 +8,9 @@ const state = useContinuumState()
 const bar = ref<HTMLElement | null>(null)
 const trail = ref<HTMLElement | null>(null)
 const head = ref<HTMLElement | null>(null)
-// Discrete flags only: these computeds change at thresholds, not every frame.
-const converging = computed(() => state.scrollProgress > 0.88)
-const litKey = computed(() => ACTS.map(a => (state.scrollProgress >= a.scrollStart - 0.001 ? '1' : '0')).join(''))
+// Discrete flags only: updated at threshold crossings inside paint(), not on every scrollProgress tick.
+const converging = ref(false)
+const litKey = ref('1' + '0'.repeat(ACTS.length - 1))
 const isLit = (i: number) => litKey.value[i] === '1'
 
 // Continuous progress is written straight to the DOM from the master ticker.
@@ -20,6 +20,10 @@ function paint(force = false) {
   const p = state.scrollProgress
   if (!force && Math.abs(p - last) < 0.0005) return
   last = p
+  const conv = p > 0.88
+  if (conv !== converging.value) converging.value = conv
+  const nextLit = ACTS.map(a => (p >= a.scrollStart - 0.001 ? '1' : '0')).join('')
+  if (nextLit !== litKey.value) litKey.value = nextLit
   if (bar.value) bar.value.style.transform = `scaleX(${p})`
   if (trail.value) trail.value.style.transform = `scaleY(${p})`
   if (head.value) head.value.style.transform = `translateY(${p * 100}%)`
@@ -164,17 +168,12 @@ onUnmounted(() => off?.())
 .tip { border: 1px solid transparent; transition: opacity 180ms var(--ease-out-quint), translate 180ms var(--ease-out-quint), border-color 180ms var(--ease-out-quint), box-shadow 220ms var(--ease-out-quint); }
 .stop:is(:hover, :focus-visible) .tip::before,
 .stop:is(:hover, :focus-visible) .tip::after { opacity: 1; }
-.subtick { pointer-events: auto; transition: width 200ms var(--ease-out-quint), opacity 200ms var(--ease-out-quint), background-color 180ms var(--ease-out-quint), box-shadow 220ms var(--ease-out-quint); }
-.subtick::before { content: ''; position: absolute; left: -2px; top: -5px; width: 14px; height: 11px; }
-.subtick:hover { width: 10px; opacity: 1; background: var(--ds-particle-gold); box-shadow: 0 0 6px var(--ds-accent); }
-.readout { pointer-events: auto; transition: color 180ms var(--ease-out-quint), text-shadow 220ms var(--ease-out-quint), scale 160ms var(--ease-out-quint); transform-origin: left center; }
-.readout:hover { color: var(--ds-text); text-shadow: 0 0 10px color-mix(in srgb, var(--ds-accent) 55%, transparent); scale: 1.08; }
 .bar { transition: filter 200ms var(--ease-out-quint); }
 .bar:hover { filter: brightness(1.2); }
 .head { transition: scale 200ms var(--ease-out-quint), box-shadow 220ms var(--ease-out-quint); pointer-events: auto; }
 .head:hover { scale: 1.5; box-shadow: 0 0 16px 4px color-mix(in srgb, var(--ds-accent) 70%, transparent); }
 @media (prefers-reduced-motion: reduce) {
-  .readout:hover, .head:hover { scale: none; }
+  .head:hover { scale: none; }
 }
 
 .head {
@@ -202,26 +201,14 @@ onUnmounted(() => off?.())
 }
 @keyframes flake-spin { to { rotate: 360deg; } }
 :root[data-theme='light'] .tip { box-shadow: var(--ds-shadow-soft); }
-:root[data-theme='light'] .stop:is(:hover, :focus-visible) .tick,
-:root[data-theme='light'] .subtick:hover { background: var(--ds-accent); box-shadow: 0 0 8px var(--ds-frost-glint); }
-:root[data-theme='light'] .readout:hover { text-shadow: none; }
+:root[data-theme='light'] .stop:is(:hover, :focus-visible) .tick { background: var(--ds-accent); box-shadow: 0 0 8px var(--ds-frost-glint); }
 
 /* ── Fire: molten lava chrome ── */
 :root:not([data-theme='light']) .trail {
   width: 2px;
   left: -0.5px;
   background: linear-gradient(180deg, #86152b 0%, #f06019 28%, #ffc355 50%, #f06019 72%, #b92920 100%);
-  background-size: 100% 220%;
   box-shadow: 0 0 8px 1px rgb(255 105 33 / 0.55), 0 0 18px 2px rgb(240 96 25 / 0.28);
-}
-:root:not([data-theme='light']) .trail::after {
-  content: '';
-  position: absolute;
-  inset: 0;
-  background: linear-gradient(180deg, transparent 0%, rgb(255 229 164 / 0.85) 50%, transparent 100%);
-  background-size: 100% 24%;
-  background-repeat: no-repeat;
-  mix-blend-mode: screen;
 }
 :root:not([data-theme='light']) .pulse {
   width: 3px;
@@ -247,13 +234,6 @@ onUnmounted(() => off?.())
   border-color: #f06019;
   box-shadow: 0 0 10px rgb(255 105 33 / 0.8), inset 0 0 6px rgb(255 195 85 / 0.5);
 }
-@media (prefers-reduced-motion: no-preference) {
-  :root:not([data-theme='light']) .trail { animation: spine-lava 9s linear infinite; }
-  :root:not([data-theme='light']) .trail::after { animation: spine-glint 5s linear infinite; }
-}
-@keyframes spine-lava { to { background-position: 0 -220%; } }
-@keyframes spine-glint { from { background-position: 0 -30%; } to { background-position: 0 130%; } }
-
 /* ── Ice: directional-bevel glass tip ── */
 :root[data-theme='light'] .tip {
   isolation: isolate;

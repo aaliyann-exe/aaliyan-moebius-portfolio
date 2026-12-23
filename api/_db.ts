@@ -1,3 +1,4 @@
+import { createHmac } from 'node:crypto'
 import { neon } from '@neondatabase/serverless'
 
 declare const process: { env: Record<string, string | undefined> }
@@ -87,6 +88,31 @@ export function isOwnerIp(ip: string) {
   return getOwnerIps().includes(ip)
 }
 
+/**
+ * Stable pseudonym for a visitor: counts and rate limits need "same visitor?", never the address itself.
+ * Keyed, so the short list of possible IPv4 addresses cannot be hashed back into real ones.
+ * Rows written before this existed still hold raw addresses.
+ */
+export function visitorId(ip: string) {
+  const key = process.env.VISITOR_KEY || process.env.ADMIN_SECRET || process.env.DATABASE_URL
+  if (!key || ip === 'unknown') return 'unknown'
+  return 'v_' + createHmac('sha256', key).update('visitor|' + ip).digest('base64url').slice(0, 22)
+}
+
+/** One decimal is about 11 km: enough for a dot on the world map, too coarse for a street. */
+export function coarseCoordinate(value: string) {
+  const n = Number.parseFloat(value)
+  return Number.isFinite(n) ? n.toFixed(1) : ''
+}
+
+/** Which site sent them, without the page or the search terms they came from. */
+export function referrerOrigin(value: string) {
+  try {
+    const url = new URL(value)
+    return /^https?:$/.test(url.protocol) ? url.origin : ''
+  } catch { return '' }
+}
+
 export function safeDecode(val: string | null) {
   try { return decodeURIComponent(val ?? '') } catch { return val ?? '' }
 }
@@ -109,7 +135,8 @@ export async function readInsights(sql: Sql, limitOrOptions: number | InsightsOp
   const interval = { '24h': '24 hours', '7d': '7 days', '30d': '30 days', all: null }[range]
   const period = sql`(${interval}::interval IS NULL OR created_at >= now() - ${interval}::interval)`
   const ownerIps = getOwnerIps()
-  const external = sql`NOT is_owner AND NOT (ip = ANY(${ownerIps}::text[]))`
+  const ownerKeys = [...ownerIps, ...ownerIps.map(visitorId)]
+  const external = sql`NOT is_owner AND NOT (ip = ANY(${ownerKeys}::text[]))`
   const visible = sql`(${options.excludeOwner === false} OR (${external}))`
   const cohort = sql`FROM visits WHERE ${period} AND ${visible}`
   const breakdown = (field: 'device_type' | 'browser' | 'os') => sql`SELECT coalesce(nullif(${sql.unsafe(field)}, ''), 'Unknown') AS name,

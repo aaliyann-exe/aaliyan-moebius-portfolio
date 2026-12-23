@@ -7,16 +7,17 @@ export const PROFILE = {
   shortName: 'Aaliyan',
   headline: 'I build web pages that stay readable.',
   summary: 'I build web pages that stay readable. First-semester CS student at Air University.',
+  pitch: 'I build online stores, school websites and interactive pages like this one.',
   standing: 'First-semester CS student at Air University.',
   role: 'Software Engineer, Sideline Technologies (PVT) LTD',
-  availability: 'Not actively looking, but open to work.',
-  location: 'Islamabad, Pakistan (on-site work)',
+  availability: 'Open to full-time roles, internships and freelance work.',
+  location: 'Islamabad, Pakistan (on-site and remote)',
   timeZone: 'Asia/Karachi',
   timeZoneLabel: 'Asia/Karachi (PKT, UTC+5)',
   email: 'aaliyanamjad6663@gmail.com',
   website: 'https://aaliyan.vercel.app/',
-  resumeWeb: 'https://aaliyan.vercel.app/resume',
-  resumePdf: 'https://aaliyan.vercel.app/resume.pdf',
+  resumeWeb: '/resume',
+  resumePdf: '/resume.pdf',
   github: 'https://github.com/aaliyann-exe',
   linkedin: 'https://www.linkedin.com/in/aaliyan-amjad/',
 } as const
@@ -120,11 +121,18 @@ export const TIMELINE: readonly TimelineEntry[] = [
 export interface HeroMetric { value: string; label: string }
 
 export const HERO_METRICS: readonly HeroMetric[] = [
-  { value: '06', label: 'shipped projects' },
-  { value: '10,000+', label: 'SKU storefront' },
+  { value: '6', label: 'projects shipped, three of them for clients' },
+  { value: '10,000+', label: 'products in the Ruggedyann store' },
   { value: 'Sept 2022', label: 'programming since' },
-  { value: '100%', label: 'selectable DOM' },
+  { value: 'Dec 2025', label: 'at Sideline Technologies since' },
 ]
+
+export interface CaseStudy {
+  problem: string
+  part: string
+  decisions: readonly string[]
+  result: string
+}
 
 export interface FlagshipProject {
   number: '01' | '02' | '03'
@@ -133,7 +141,7 @@ export interface FlagshipProject {
   year: string
   role: string
   blurb: string
-  description: readonly [string, string, string]
+  caseStudy: CaseStudy
   whatIDoDifferently: string
   tech: readonly string[]
   links: readonly Link[]
@@ -147,11 +155,15 @@ export const FLAGSHIP_PROJECTS: readonly FlagshipProject[] = [
     year: '2025',
     role: 'Solo',
     blurb: 'Structured learning roadmaps for people starting out, written by someone who was recently stuck on all of it.',
-    description: [
-      'When I was learning, the roadmaps I found connected technologies with arrows. I wanted to know whether four days on a supposedly hour-long step was normal. I also wanted to know what I could skip.',
-      'It is a set of ordered paths. You pick roughly where you are, and it gives you the next thing to learn along with a reason that thing comes next. The content is structured data rather than pages of prose, so a path can be reordered or extended without opening a component.',
-      'Choosing what to leave out took the most time. A beginner should be able to pick the next lesson without researching every option first.',
-    ],
+    caseStudy: {
+      problem: 'When I was learning, the roadmaps I found connected technologies with arrows. I wanted to know whether four days on a supposedly hour-long step was normal. I also wanted to know what I could skip.',
+      part: 'I worked alone, on both the lessons and the code.',
+      decisions: [
+        'The content is structured data rather than pages of prose, so a path can be reordered or extended without opening a component.',
+        'Choosing what to leave out took the most time. A beginner should be able to pick the next lesson without researching every option first.',
+      ],
+      result: 'You pick roughly where you are, and it gives you the next thing to learn along with a reason that thing comes next. The site is live and the source is public.',
+    },
     whatIDoDifferently: 'I built the whole path structure before I had written a single step of content, so the shape came from what was easy to model rather than from what a beginner actually needs next. If I started again I would write six real steps first and let the data structure be whatever those six turned out to need.',
     tech: ['Vue 3', 'HTML', 'CSS', 'JavaScript', 'Vite', 'Tailwind CSS', 'Vercel'],
     links: [
@@ -166,11 +178,15 @@ export const FLAGSHIP_PROJECTS: readonly FlagshipProject[] = [
     year: '2025',
     role: 'Solo, built for a client',
     blurb: 'A photo catalogue where customers can ask Zeen for a custom crochet piece.',
-    description: [
-      'Zeen makes crochet pieces to order. Customers used to get a folder of photos and a series of messages explaining what was available.',
-      'Now customers can browse photos and ask about a piece on the storefront. Adding a piece takes one edit to the catalogue data.',
-      'This was my first project for someone else. Labels I thought were obvious needed another pass, so now I write them before I lay out the page.',
-    ],
+    caseStudy: {
+      problem: 'Zeen makes crochet pieces to order. Customers used to get a folder of photos and a series of messages explaining what was available.',
+      part: 'I worked alone. This was my first project for someone else.',
+      decisions: [
+        'The pieces live in one catalogue file, so adding one takes a single edit.',
+        'Labels I thought were obvious needed another pass, so now I write them before I lay out the page.',
+      ],
+      result: 'Customers can browse the photos and ask about a piece on the storefront.',
+    },
     whatIDoDifferently: 'Most customers browse on phones with a weak signal. CSS shrinks the photos on screen, but each phone still downloads the full-size file. I would resize the photos first and test on a phone away from my desk.',
     tech: ['Vue 3', 'HTML', 'CSS', 'JavaScript', 'Vite', 'Tailwind CSS', 'Vercel'],
     links: [{ label: 'Live site', href: 'https://zeen-crochet.vercel.app' }],
@@ -182,13 +198,18 @@ export const FLAGSHIP_PROJECTS: readonly FlagshipProject[] = [
     year: '2026',
     role: 'Solo, directing an AI coding agent',
     blurb: 'This portfolio uses WebGL for the scenery. The text sits in the page so you can select it.',
-    description: [
-      'I wanted a portfolio that felt like a place, and I wanted the 3D to be the kind you could take away without losing anything. So the words are ordinary page content, the landscapes are layers moving behind and in front of them, and the scene reads how far you have scrolled instead of taking the scroll away from you. With reduced motion switched on, the layers hold still and the page reads like any other.',
-      'I built it by writing a long brief and directing an AI coding agent through it one phase at a time. Most of my job turned out to be deciding what counted as finished: every phase had to leave a site someone could be sent, and every claim in the build notes had to come from a real browser rather than from reading the code.',
-      'That second rule exists because of a bug. For four phases, fourteen of the fifteen section links on the 3D version moved the page zero pixels, and every test passed. The tests checked that the links existed and pointed at the right place. None of them pressed one.',
-    ],
+    caseStudy: {
+      problem: 'I wanted a portfolio that felt like a place, and I wanted the 3D to be the kind you could take away without losing anything.',
+      part: 'I wrote a long brief and directed an AI coding agent through it one phase at a time. Most of my job turned out to be deciding what counted as finished.',
+      decisions: [
+        'The words are ordinary page content, and the landscapes are layers moving around them. With reduced motion switched on, the layers hold still and the page reads like any other.',
+        'Every phase had to leave a site someone could be sent.',
+        'Every claim in the build notes had to come from a real browser rather than from reading the code.',
+      ],
+      result: 'The browser rule came from a bug. For four phases, fourteen of the fifteen section links on the 3D version moved the page zero pixels, and every test passed. The tests checked that the links existed and pointed at the right place. None of them pressed one.',
+    },
     whatIDoDifferently: "I trusted one browser engine for too long. The 3D stage was blank in WebKit for most of a phase while every check that read the page's structure stayed green, and it was a screenshot that caught it. I would look at the page in a second browser on the first day, before trusting any number about it.",
-    tech: ['Vue 3', 'TypeScript', 'HTML', 'CSS', 'Three.js', 'GSAP', 'Tailwind CSS', 'Playwright', 'Python', 'Vercel'],
+    tech: ['Vue 3', 'TypeScript', 'HTML', 'CSS', 'Three.js', 'Tailwind CSS', 'Playwright', 'Python', 'Vercel'],
     links: [],
   },
 ]
@@ -254,7 +275,7 @@ export interface UnifiedProject {
   tagline: string
   accentTag: string
   /** personal only */
-  description?: FlagshipProject['description']
+  caseStudy?: CaseStudy
   /** personal only */
   whatIDoDifferently?: string
   /** client only */
@@ -308,14 +329,6 @@ export const SKILLS: readonly Skill[] = [
   { name: 'Three.js', level: 'learning', note: 'Learning it on this site right now. Ask me again in a month.' },
 ]
 
-export interface ToolCategory { name: string; detail: string; tools: readonly string[] }
-
-export const TOOL_CATEGORIES: readonly ToolCategory[] = [
-  { name: 'Writing', detail: 'languages & frameworks', tools: ['HTML', 'CSS', 'JavaScript', 'Vue 3', 'Python'] },
-  { name: 'Building', detail: 'build & styling', tools: ['Vite', 'Tailwind CSS'] },
-  { name: 'Shipping', detail: 'hosting', tools: ['Vercel'] },
-]
-
 export type TechCategory = 'Writing' | 'Building' | '3D & Motion' | 'Client & QA' | 'Shipping'
 
 export interface TechItem {
@@ -350,7 +363,6 @@ export const TECH_STACK: readonly TechItem[] = [
   tech('rest', 'REST APIs', 'Building'),
   tech('git', 'Git', 'Building'),
   tech('threejs', 'Three.js', '3D & Motion'),
-  tech('gsap', 'GSAP', '3D & Motion'),
   tech('blender', 'Blender', '3D & Motion'),
   tech('glsl', 'GLSL Shaders', '3D & Motion'),
   tech('figma', 'Figma', '3D & Motion'),
@@ -400,10 +412,10 @@ export interface Act {
 
 const ACT_SOURCE: readonly Omit<Act, 'scrollStart' | 'scrollEnd'>[] = [
   { id: 'hero', roman: 'I', label: 'Hero', slug: 'hero', heightDvh: 115 },
-  { id: 'philosophy', roman: 'II', label: 'Philosophy', slug: 'philosophy', heightDvh: 250 },
-  { id: 'work', roman: 'III', label: 'Work', slug: 'work', heightDvh: 420 },
+  { id: 'work', roman: 'II', label: 'Work', slug: 'work', heightDvh: 420 },
+  { id: 'philosophy', roman: 'III', label: 'Philosophy', slug: 'philosophy', heightDvh: 250 },
   { id: 'stack', roman: 'IV', label: 'Stack', slug: 'stack', heightDvh: 150 },
-  { id: 'worlds', roman: 'V', label: 'Off-screen', slug: 'worlds', heightDvh: 240 },
+  { id: 'worlds', roman: 'V', label: 'Off-screen', slug: 'worlds', heightDvh: 100 },
   { id: 'about', roman: 'VI', label: 'About', slug: 'about', heightDvh: 175 },
   { id: 'contact', roman: 'VII', label: 'Contact', slug: 'contact', heightDvh: 260 },
 ]

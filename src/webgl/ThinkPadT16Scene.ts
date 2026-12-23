@@ -151,7 +151,7 @@ function heroDisplay() {
     else if (command === 'help') print('whoami \u00b7 work \u00b7 stack \u00b7 hire \u00b7 clear \u00b7 loop')
     else if (command === 'whoami') print('Aaliyan Amjad \u2014 Software Engineer @ Sideline Tech \u00b7 BS CS @ Air Univ.')
     else if (command === 'work') print('Roadmap \u00b7 Zeen Crochet \u00b7 Alluring Rugs \u00b7 Ruggedyann \u00b7 World Life \u00b7 This Site')
-    else if (command === 'stack') print('Vue 3 \u00b7 TypeScript \u00b7 Three.js \u00b7 GLSL \u00b7 GSAP \u00b7 Tailwind v4 \u00b7 Python')
+    else if (command === 'stack') print('Vue 3 \u00b7 TypeScript \u00b7 Three.js \u00b7 GLSL \u00b7 Tailwind v4 \u00b7 Python')
     else if (command === 'hire') { print(PROFILE.email); effect = 'hire' }
     else if (command === 'loop') { print('warping to Act I\u2026'); effect = 'loop' }
     else if (command) print(`cmd not found: ${said} (try 'help')`)
@@ -193,12 +193,14 @@ function heroDisplay() {
   }
 }
 
+const nextTask = () => new Promise<void>((resolve) => { setTimeout(resolve) })
+
 export class ThinkPadT16Scene {
   private readonly world = new Scene()
   private readonly camera = new PerspectiveCamera(33, 1, 0.04, 80)
   private readonly renderer: WebGLRenderer
   private readonly stopTheme: () => void
-  private readonly env: WebGLRenderTarget
+  private env: WebGLRenderTarget | null = null
   private ice = false
   private readonly artwork: ReturnType<typeof heroDisplay>
   private readonly model: ReturnType<typeof makeThinkPad>
@@ -213,24 +215,23 @@ export class ThinkPadT16Scene {
   private readonly ndc = new Vector2()
   private typable = false
   private opened = 0
+  private ready = false
+  private disposed = false
   private readonly tip = new Vector3()
   /** Per-sticker hover springs: h is 0 (rest) .. 1 (lifted); the target is 1 while hovered. */
   private readonly lift: { h: number, v: number, goal: number }[] = []
   private frierenAt = -1
   /** TrackPoint in canvas px, plus lid travel 0..1; refreshed by render(). */
   readonly nub = { x: 0, y: 0, visible: false }
+  private viewW = 1
+  private viewH = 1
 
   constructor(private readonly canvas: HTMLCanvasElement, context: WebGL2RenderingContext) {
     this.renderer = new WebGLRenderer({ canvas, context, alpha: true, antialias: !WEAK })
+    // reading shader logs back stalls the GPU; keep it for development
+    this.renderer.debug.checkShaderErrors = import.meta.env.DEV
     this.artwork = heroDisplay()
     this.model = makeThinkPad(this.artwork.map)
-    // Neutral studio probe for the Ice silver finishes (weighted to zero in Fire).
-    const pmrem = new PMREMGenerator(this.renderer)
-    const room = new RoomEnvironment()
-    this.env = pmrem.fromScene(room, 0.04)
-    room.dispose()
-    pmrem.dispose()
-    this.model.setEnvironment(this.env.texture)
     const ambient = new AmbientLight(0xffefe2, 0.7)
     const sky = new HemisphereLight(0xfff2e6, 0x1c1b24, 0.45)
     this.world.add(this.model.base, ambient, sky)
@@ -263,8 +264,29 @@ export class ThinkPadT16Scene {
     })
   }
 
+  /** Finishes the heavy setup in separate tasks; render() draws nothing until it is done. */
+  async prepare() {
+    await nextTask()
+    if (this.disposed) return
+    // Neutral studio probe for the Ice silver finishes (weighted to zero in Fire).
+    const pmrem = new PMREMGenerator(this.renderer)
+    const room = new RoomEnvironment()
+    this.env = pmrem.fromScene(room, 0.04)
+    room.dispose()
+    pmrem.dispose()
+    this.model.setEnvironment(this.env.texture)
+    await nextTask()
+    if (this.disposed) return
+    await this.renderer.compileAsync(this.world, this.camera)
+    await nextTask()
+    if (this.disposed) return
+    this.ready = true
+  }
+
   resize() {
     const w = Math.max(1, this.canvas.clientWidth), h = Math.max(1, this.canvas.clientHeight)
+    this.viewW = w
+    this.viewH = h
     this.renderer.setDrawingBufferSize(w, h, Math.min(WEAK ? 1.25 : 1.5, devicePixelRatio || 1))
     this.camera.aspect = w / h
     this.camera.updateProjectionMatrix()
@@ -360,10 +382,10 @@ export class ThinkPadT16Scene {
     this.camera.lookAt(this.target)
     this.camera.updateMatrixWorld()
     this.model.tip.getWorldPosition(this.tip).project(this.camera)
-    this.nub.x = (this.tip.x + 1) / 2 * this.canvas.clientWidth
-    this.nub.y = (1 - this.tip.y) / 2 * this.canvas.clientHeight
+    this.nub.x = (this.tip.x + 1) / 2 * this.viewW
+    this.nub.y = (1 - this.tip.y) / 2 * this.viewH
     this.nub.visible = this.tip.z > -1 && this.tip.z < 1
-    this.renderer.render(this.world, this.camera)
+    if (this.ready) this.renderer.render(this.world, this.camera)
   }
 
   private updateStickers(dtMs: number) {
@@ -386,6 +408,7 @@ export class ThinkPadT16Scene {
   }
 
   dispose() {
+    this.disposed = true
     this.stopTheme()
     this.model.disposeStickers()
     const materials = new Set<Material>()
@@ -403,7 +426,7 @@ export class ThinkPadT16Scene {
     }
     for (const map of maps) map.dispose()
     this.artwork.dispose()
-    this.env.dispose()
+    this.env?.dispose()
     this.world.clear()
     this.renderer.dispose()
     this.renderer.forceContextLoss()

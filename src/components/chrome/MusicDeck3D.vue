@@ -1,14 +1,12 @@
 <script setup lang="ts">
-import { computed, markRaw, nextTick, onMounted, onUnmounted, reactive, ref, shallowRef, watch } from 'vue'
+import { computed, markRaw, nextTick, onMounted, onUnmounted, ref, shallowRef, watch } from 'vue'
 import RippleHeading from '@/components/ui/RippleHeading.vue'
 import { registerTickerCallback, useContinuumState } from '@/composables/useMasterTicker'
 import type { MusicDeckScene } from '@/webgl/MusicDeckScene'
 import { createLofiPlayer, foley, TRACKS, type Track } from './lofiEngine'
 import { followLofi, useFoleyState } from './uiFoley'
+import { useDiscDrop } from './useDiscDrop'
 import MusicVisualizer from './MusicVisualizer.vue'
-
-const DISC_MIME = 'application/x-music-disc'
-const DRAG_SLOP = 6
 
 const ICON = {
   play: 'M4 2.5 13.5 8 4 13.5z',
@@ -29,10 +27,7 @@ const override = ref(false)
 const customName = ref('')
 const notice = ref('')
 const webgl = ref(true)
-const dropHover = ref(false)
 const overPlatter = ref(false)
-const drag = reactive({ index: -1, pointer: -1, active: false, x: 0, y: 0, startX: 0, startY: 0 })
-
 const expander = ref<HTMLButtonElement | null>(null)
 let returnTo: HTMLElement | null = null
 const collapser = ref<HTMLButtonElement | null>(null)
@@ -52,7 +47,6 @@ let player: ReturnType<typeof createLofiPlayer> | null = null
 let stopTicker: (() => void) | null = null
 let observer: ResizeObserver | null = null
 let lastVolume = audio.volume || 0.6
-let suppressClick = false
 
 const readSpectrum = (target: Uint8Array) => player?.getFrequencyData(target) ?? false
 
@@ -162,11 +156,6 @@ function onToggleDeck(event: Event) {
   else if (play === undefined) void toggleOpen(!open.value)
 }
 
-function setHover(active: boolean) {
-  dropHover.value = active
-  scene.value?.setDropHover(active)
-}
-
 function ejectFile() {
   if (!customName.value) return
   customName.value = ''
@@ -210,88 +199,16 @@ function toggleMute() {
   } else audio.volume = lastVolume
 }
 
-/* pointer drag: mouse, pen and touch */
-function overStage(x: number, y: number) {
-  const box = stage.value?.getBoundingClientRect()
-  return Boolean(box) && x >= box!.left && x <= box!.right && y >= box!.top && y <= box!.bottom
-}
-
-function resetDrag() {
-  drag.index = -1
-  drag.pointer = -1
-  drag.active = false
-  setHover(false)
-}
-
-function onDiscDown(event: PointerEvent, index: number) {
-  if (!event.isPrimary || event.button !== 0 || (override.value && !customName.value)) return
-  suppressClick = false
-  Object.assign(drag, { index, pointer: event.pointerId, active: false, x: event.clientX, y: event.clientY, startX: event.clientX, startY: event.clientY })
-  ;(event.currentTarget as HTMLElement).setPointerCapture(event.pointerId)
-}
-
-function onDiscMove(event: PointerEvent) {
-  if (event.pointerId !== drag.pointer) return
-  drag.x = event.clientX
-  drag.y = event.clientY
-  if (!drag.active && Math.hypot(drag.x - drag.startX, drag.y - drag.startY) < DRAG_SLOP) return
-  drag.active = true
-  setHover(overStage(drag.x, drag.y))
-}
-
-function onDiscUp(event: PointerEvent) {
-  if (event.pointerId !== drag.pointer) return
-  if (drag.active) {
-    // the click that follows a drag must not load the disc
-    suppressClick = true
-    if (overStage(event.clientX, event.clientY)) loadTrack(drag.index)
-  }
-  resetDrag()
-}
-
-function onDiscClick(index: number) {
-  if (suppressClick) suppressClick = false
-  else loadTrack(index)
-}
-
-/* native drag and drop: sleeve captions and local files */
-const accepts = (event: DragEvent) =>
-  Boolean(event.dataTransfer?.types.some((type) => type === 'Files' || type === DISC_MIME))
-
-function onCaptionDrag(event: DragEvent, index: number) {
-  event.dataTransfer?.setData(DISC_MIME, String(index))
-  if (event.dataTransfer) event.dataTransfer.effectAllowed = 'copy'
-}
-
-function onStageDragOver(event: DragEvent) {
-  if (!accepts(event)) return
-  event.preventDefault()
-  event.stopPropagation()
-  event.dataTransfer!.dropEffect = 'copy'
-  if (!dropHover.value) setHover(true)
-}
-
-function onStageDragLeave(event: DragEvent) {
-  if (!stage.value?.contains(event.relatedTarget as Node | null)) setHover(false)
-}
-
-function onStageDrop(event: DragEvent) {
-  if (!accepts(event)) return
-  event.preventDefault()
-  event.stopPropagation()
-  setHover(false)
-  const file = event.dataTransfer!.files[0]
-  if (file) return void loadFile(file)
-  const index = Number.parseInt(event.dataTransfer!.getData(DISC_MIME), 10)
-  if (TRACKS[index]) loadTrack(index)
-}
-
-/** a file dropped beside the turntable must not navigate away from the page */
-function swallowFiles(event: DragEvent) {
-  if (!accepts(event)) return
-  event.preventDefault()
-  if (event.type === 'dragover') event.dataTransfer!.dropEffect = 'none'
-}
+const {
+  drag, dropHover, setHover, resetDrag, onDiscDown, onDiscMove, onDiscUp, onDiscClick,
+  onCaptionDrag, onStageDragOver, onStageDragLeave, onStageDrop, swallowFiles,
+} = useDiscDrop({
+  stage,
+  locked: () => override.value && !customName.value,
+  onHover: (active) => scene.value?.setDropHover(active),
+  onDisc: loadTrack,
+  onFile: (file) => void loadFile(file),
+})
 
 function onStageClick(event: MouseEvent) {
   if (!scene.value || scene.value.hitPlatter(event.clientX, event.clientY)) audio.togglePlay()

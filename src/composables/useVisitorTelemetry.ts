@@ -1,3 +1,5 @@
+import { useContinuumState } from '@/composables/useMasterTicker'
+
 let arrival: Promise<number | null> | undefined
 let sessionId = ''
 let stop: (() => void) | undefined
@@ -30,31 +32,46 @@ export function initVisitorTelemetry() {
     started = null
   }
   function resume() { if (!document.hidden && started === null) started = performance.now() }
+  let deepest = 0
+  function noteScroll() { deepest = Math.max(deepest, useContinuumState().rawScrollY) }
   function measure() {
     const height = document.documentElement.scrollHeight - innerHeight
-    if (height > 0) scroll = Math.max(scroll, Math.min(100, Math.round(scrollY / height * 100)))
+    if (height > 0) scroll = Math.max(scroll, Math.min(100, Math.round(deepest / height * 100)))
   }
   function flush() {
+    measure()
     const body = JSON.stringify({ action: 'ping', sessionId, durationMs: Math.round(duration + (started === null ? 0 : performance.now() - started)),
       maxScrollPct: scroll, sectionsViewed: [...sections], projectsViewed: [...projects], clicksCount: clicks })
     if (!navigator.sendBeacon?.('/api/visit', body)) void fetch('/api/visit', { method: 'POST', body, keepalive: true }).catch(() => {})
   }
+  const observed = new WeakSet<Element>()
   const observer = new IntersectionObserver(entries => {
     for (const entry of entries) if (entry.isIntersecting) sections.add((entry.target as HTMLElement).dataset.act!)
   })
-  document.querySelectorAll('[data-act]').forEach(el => observer.observe(el))
+  const observeActs = () => {
+    document.querySelectorAll('[data-act]').forEach(el => {
+      if (observed.has(el)) return
+      observed.add(el)
+      observer.observe(el)
+    })
+  }
+  observeActs()
+  // sections mount lazily; batch the lookups instead of running one per DOM change
+  let queued = 0
+  const mo = new MutationObserver(() => { queued ||= window.setTimeout(() => { queued = 0; observeActs() }, 500) })
+  mo.observe(document.body, { childList: true, subtree: true })
   document.addEventListener('click', event => {
     if (!(event.target instanceof Element) || event.target.closest('dialog')) return
     clicks++
     const id = event.target.closest<HTMLElement>('[data-project-id]')?.dataset.projectId
     if (id) projects.add(id)
   }, { capture: true, signal })
-  measure()
-  window.addEventListener('scroll', measure, { passive: true, signal })
+  noteScroll()
+  window.addEventListener('scroll', noteScroll, { passive: true, signal })
   document.addEventListener('visibilitychange', () => { if (document.hidden) { pause(); flush() } else resume() }, { signal })
   window.addEventListener('pagehide', () => { pause(); flush() }, { signal })
   window.addEventListener('pageshow', resume, { signal })
   const timer = window.setInterval(() => { if (!document.hidden) flush() }, 20000)
-  stop = () => { controller.abort(); observer.disconnect(); clearInterval(timer); stop = undefined }
+  stop = () => { controller.abort(); observer.disconnect(); mo.disconnect(); clearInterval(timer); stop = undefined }
   return stop
 }

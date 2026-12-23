@@ -1,3 +1,4 @@
+import { clamp01 } from '@/lib/math'
 import type Lenis from 'lenis'
 import { reactive } from 'vue'
 import { ACTS, type ActId } from '@/data/portfolio'
@@ -6,6 +7,7 @@ import { playShockwaveThump, stopParticleHold, updateParticleHold } from '@/comp
 export type CursorMode = 'default' | 'pointer' | 'lens' | 'hidden'
 export type FormationName = 'nebula' | 'filaments' | 'constellations' | 'frequency' | 'timeline' | 'aperture'
 export type TickerCallback = (time: number, deltaMs: number) => void
+export type TickerPhase = 'read' | 'write'
 
 export interface PointerState {
   /** client px */
@@ -135,6 +137,7 @@ const state: ContinuumState = reactive<ContinuumState>({
   scrollToTop,
 })
 
+const readCallbacks = new Set<TickerCallback>()
 const callbacks = new Set<TickerCallback>()
 let lenis: Lenis | null = null
 let teardown: (() => void) | null = null
@@ -142,6 +145,12 @@ let loopLength = 0
 let actTops: number[] = []
 let lastY = 0
 let scrollDirty = true
+let viewportW = typeof window !== 'undefined' ? window.innerWidth : 1440
+let viewportH = typeof window !== 'undefined' ? window.innerHeight : 900
+
+export function getViewportSize(): { width: number; height: number } {
+  return { width: viewportW, height: viewportH }
+}
 
 /** ref-counted by source, so one overlay closing cannot unlock another */
 const scrollLocks = new Set<string>()
@@ -180,9 +189,10 @@ export function useContinuumState(): ContinuumState {
   return state
 }
 
-export function registerTickerCallback(fn: TickerCallback): () => void {
-  callbacks.add(fn)
-  return () => { callbacks.delete(fn) }
+export function registerTickerCallback(fn: TickerCallback, phase: TickerPhase = 'write'): () => void {
+  const target = phase === 'read' ? readCallbacks : callbacks
+  target.add(fn)
+  return () => { target.delete(fn) }
 }
 
 export function setCursor(mode: CursorMode, label = ''): void {
@@ -216,7 +226,7 @@ export function selectProject(slug: string | null): void {
 let held: { id: number; started: number; x: number; y: number } | null = null
 
 function holdStrength(elapsed: number): number {
-  return Math.min(1, Math.max(0, (elapsed - HOLD_DELAY_MS) / (FULL_CHARGE_MS - HOLD_DELAY_MS)))
+  return clamp01((elapsed - HOLD_DELAY_MS) / (FULL_CHARGE_MS - HOLD_DELAY_MS))
 }
 
 function endHold(release: boolean): void {
@@ -244,93 +254,15 @@ function rampHold(): void {
   controls.blackholeOrigin.y = state.pointer.ny
 }
 
-// ---- full-screen SVG distortion (#continuum-warp), driven from the master tick ----
-const WARP_ON = 0.35
-const WARP_WRITE_MS = 33
-const WARP_FILTER = 'url(#continuum-warp)'
-const warp = {
-  hold: 0,
-  pulse: 0,
-  seq: 0,
-  ice: false,
-  on: false,
-  lastWrite: -1e9,
-  noise: null as SVGFETurbulenceElement | null,
-  map: null as SVGFEDisplacementMapElement | null,
-  targets: [] as HTMLElement[],
-  kind: '',
-}
-
-function setWarpFilter(on: boolean): void {
-  if (on) {
-    warp.targets = Array.from(document.querySelectorAll<HTMLElement>('#main-content, [data-loop-clone]'))
-    for (const el of warp.targets) el.style.filter = WARP_FILTER
-  } else {
-    for (const el of warp.targets) el.style.filter = ''
-    warp.targets = []
-  }
-  warp.on = on
-}
-
-function resetWarp(): void {
-  warp.hold = warp.pulse = 0
-  warp.seq = state.particleControls.shockwaveSeq
-  if (warp.on) setWarpFilter(false)
-}
-
-function updateWarp(time: number, deltaMs: number): void {
-  const controls = state.particleControls
-  if (state.isReducedMotion) {
-    if (warp.on || warp.hold || warp.pulse) resetWarp()
-    return
-  }
-  const ice = document.documentElement.dataset.theme === 'light'
-  // a new shockwave: ordinary click = short burst, charged release = strong pulse
-  if (controls.shockwaveSeq !== warp.seq) {
-    warp.seq = controls.shockwaveSeq
-    const charge = Math.max(0, controls.shockwavePower - 1)
-    warp.pulse = Math.max(warp.pulse, ice ? 7 + 12 * charge : 9 + 17 * charge)
-  }
-  const target = controls.blackholeActive ? (ice ? 2 + 9 : 3 + 15) * controls.blackholeStrength : 0
-  warp.hold += (target - warp.hold) * (1 - Math.exp(-deltaMs / 120))
-  warp.pulse *= Math.exp(-deltaMs / (ice ? 200 : 260))
-  if (warp.hold < 0.02) warp.hold = 0
-  if (warp.pulse < 0.02) warp.pulse = 0
-  const scale = warp.hold + warp.pulse
-  const active = scale > WARP_ON
-  if (active !== warp.on) setWarpFilter(active)
-  if (!active) return
-  const now = time * 1000
-  if (now - warp.lastWrite < WARP_WRITE_MS) return
-  warp.lastWrite = now
-  if (!warp.noise?.isConnected || !warp.map?.isConnected) {
-    warp.noise = document.getElementById('continuum-warp-noise') as SVGFETurbulenceElement | null
-    warp.map = document.getElementById('continuum-warp-map') as SVGFEDisplacementMapElement | null
-    if (!warp.noise || !warp.map) return
-    warp.kind = ''
-  }
-  const kind = ice ? 'ice' : 'fire'
-  if (warp.kind !== kind) {
-    warp.kind = kind
-    warp.noise.setAttribute('type', ice ? 'turbulence' : 'fractalNoise')
-    warp.noise.setAttribute('numOctaves', ice ? '3' : '2')
-  }
-  const t = now / 1000
-  // fire: tall, slowly drifting columns of heat; ice: fine, sharp, static facets
-  warp.noise.setAttribute('baseFrequency', ice
-    ? `${(0.032 + 0.002 * Math.sin(t * 1.3)).toFixed(4)} ${(0.036 + 0.002 * Math.cos(t * 1.1)).toFixed(4)}`
-    : `${(0.007 + 0.002 * Math.sin(t * 2.1)).toFixed(4)} ${(0.016 + 0.005 * Math.sin(t * 3.4)).toFixed(4)}`)
-  warp.noise.setAttribute('seed', String(ice ? 7 : 2 + (Math.floor(t * 9) % 6)))
-  warp.map.setAttribute('scale', scale.toFixed(2))
-}
-
 /** Re-reads loop length and act offsets. */
 export function measure(): void {
   scrollDirty = true
+  viewportW = window.innerWidth
+  viewportH = window.innerHeight
   const y = window.scrollY
   const clone = document.querySelector<HTMLElement>('[data-loop-clone]')
   const cloneTop = clone && clone.offsetHeight > 0 ? clone.getBoundingClientRect().top + y : 0
-  loopLength = cloneTop > 0 ? cloneTop : Math.max(0, document.documentElement.scrollHeight - window.innerHeight)
+  loopLength = cloneTop > 0 ? cloneTop : Math.max(0, document.documentElement.scrollHeight - viewportH)
   actTops = ACTS.map((act) => {
     const el = actElement(act.id)
     return el ? el.getBoundingClientRect().top + y : act.scrollStart * loopLength
@@ -347,10 +279,13 @@ function readScroll(deltaMs: number): void {
   if (state.isInfiniteEnabled && loopLength > 0 && Math.abs(delta) > loopLength / 2) {
     delta -= Math.sign(delta) * loopLength
   }
+  if (Math.abs(delta) < 0.01) delta = 0
   lastY = y
   state.rawScrollY = y
-  state.scrollVelocity = deltaMs > 0 ? delta * (1000 / 60 / deltaMs) : 0
-  state.velocity = Math.max(-1, Math.min(1, state.scrollVelocity / VELOCITY_RANGE))
+  state.scrollVelocity = delta !== 0 && deltaMs > 0 ? delta * (1000 / 60 / deltaMs) : 0
+  state.velocity = Math.abs(state.scrollVelocity) < 0.05
+    ? 0
+    : Math.max(-1, Math.min(1, state.scrollVelocity / VELOCITY_RANGE))
 
   if (loopLength <= 0) {
     state.scrollProgress = 0
@@ -362,7 +297,7 @@ function readScroll(deltaMs: number): void {
     : Math.min(Math.max(y, 0), loopLength)
   state.scrollProgress = position / loopLength
 
-  const probe = position + window.innerHeight * 0.5
+  const probe = position + viewportH * 0.5
   let index = 0
   for (let i = 1; i < actTops.length; i++) if (probe >= actTops[i]) index = i
   if (state.activeActIndex !== index) state.activeActIndex = index
@@ -374,7 +309,7 @@ function tick(time: number, deltaMs: number): void {
   lenis?.raf(time * 1000)
   readScroll(deltaMs)
   rampHold()
-  updateWarp(time, deltaMs)
+  readCallbacks.forEach((fn) => fn(time, deltaMs))
   callbacks.forEach((fn) => fn(time, deltaMs))
 }
 
@@ -397,6 +332,25 @@ function createLenis(): void {
 }
 
 /** native frame loop; time in seconds since start, deltaMs between frames (clamped in tick) */
+/** Drops costly glass blur for the session once two windows in a row average under ~38 fps. */
+const PERF_WINDOW_MS = 2500
+let perfMs = 0
+let perfFrames = 0
+let slowWindows = 0
+let isLite = false
+function watchFrameRate(deltaMs: number): void {
+  // long gaps are loading hitches or a hidden tab, not a slow frame rate
+  if (isLite || deltaMs > 250) return
+  perfMs += deltaMs
+  perfFrames += 1
+  if (perfMs < PERF_WINDOW_MS) return
+  slowWindows = perfMs / perfFrames > 26 ? slowWindows + 1 : 0
+  perfMs = perfFrames = 0
+  if (slowWindows < 2) return
+  isLite = true
+  document.documentElement.dataset.perf = 'lite'
+}
+
 let rafId = 0
 let tickerStart = 0
 let lastFrame = 0
@@ -405,6 +359,7 @@ function frame(now: number): void {
   rafId = requestAnimationFrame(frame)
   const deltaMs = now - lastFrame
   lastFrame = now
+  watchFrameRate(deltaMs)
   tick((now - tickerStart) / 1000, deltaMs)
 }
 
@@ -444,8 +399,8 @@ export function initMasterTicker(): void {
     const p = state.pointer
     p.x = event.clientX
     p.y = event.clientY
-    p.nx = (event.clientX / window.innerWidth) * 2 - 1
-    p.ny = 1 - (event.clientY / window.innerHeight) * 2
+    p.nx = (event.clientX / (viewportW || 1)) * 2 - 1
+    p.ny = 1 - (event.clientY / (viewportH || 1)) * 2
     p.active = true
     if (event.type === 'pointerdown') p.down = true
     // sheen position for the kinetic buttons
@@ -500,10 +455,15 @@ export function initMasterTicker(): void {
     dropHoverBox()
     if (event.isPrimary && (!held || event.pointerId === held.id)) onBlur()
   }
+  let resizeRaf = 0
   const resizeObserver = new ResizeObserver(() => {
     dropHoverBox()
-    measure()
-    lenis?.resize()
+    if (resizeRaf) return
+    resizeRaf = requestAnimationFrame(() => {
+      resizeRaf = 0
+      measure()
+      lenis?.resize()
+    })
   })
 
   reducedQuery.addEventListener('change', onPreferenceChange)
@@ -525,7 +485,6 @@ export function initMasterTicker(): void {
   state.isReducedMotion = reducedQuery.matches
   state.isCoarsePointer = coarseQuery.matches
   createLenis()
-  warp.seq = state.particleControls.shockwaveSeq
   measure()
   lastY = window.scrollY
   tickerStart = performance.now()
@@ -534,8 +493,8 @@ export function initMasterTicker(): void {
   teardown = () => {
     sleepLoop()
     lenisToken++
-    resetWarp()
     window.clearTimeout(pending)
+    if (resizeRaf) cancelAnimationFrame(resizeRaf)
     resizeObserver.disconnect()
     reducedQuery.removeEventListener('change', onPreferenceChange)
     coarseQuery.removeEventListener('change', onPreferenceChange)
@@ -561,6 +520,7 @@ export function initMasterTicker(): void {
 }
 
 export function destroyMasterTicker(): void {
+  stopChase?.()
   teardown?.()
   teardown = null
 }
@@ -570,14 +530,56 @@ function goTo(y: number): void {
   else window.scrollTo({ top: y, behavior: state.isReducedMotion ? 'auto' : 'smooth' })
 }
 
+const CHASE_EVERY_MS = 200
+const CHASE_SETTLED_MS = 1000
+const CHASE_LIMIT_MS = 10_000
+const TAKEOVER_EVENTS = ['wheel', 'touchstart', 'pointerdown', 'keydown'] as const
+let stopChase: (() => void) | null = null
+
+/** Sections mount while the page is moving and change its length, so keep aiming until the act has stayed put. */
+function chaseAct(index: number): void {
+  stopChase?.()
+  let aim = actTops[index]
+  let arrivedAt = 0
+  const startedAt = performance.now()
+  goTo(aim)
+  const timer = window.setInterval(() => {
+    const now = performance.now()
+    if (now - startedAt > CHASE_LIMIT_MS) return stopChase?.()
+    measure()
+    const top = actTops[index]
+    if (Math.abs(top - aim) > 2) {
+      aim = top
+      arrivedAt = 0
+      goTo(aim)
+    } else if (Math.abs(window.scrollY - aim) > 2) {
+      arrivedAt = 0
+    } else {
+      arrivedAt ||= now
+      if (now - arrivedAt > CHASE_SETTLED_MS) stopChase?.()
+    }
+  }, CHASE_EVERY_MS)
+  // the visitor's own input always wins
+  const cancel = () => stopChase?.()
+  for (const type of TAKEOVER_EVENTS) window.addEventListener(type, cancel, { passive: true })
+  stopChase = () => {
+    window.clearInterval(timer)
+    for (const type of TAKEOVER_EVENTS) window.removeEventListener(type, cancel)
+    stopChase = null
+  }
+}
+
 export function scrollToAct(idOrIndex: ActId | number): void {
   const index = typeof idOrIndex === 'number' ? idOrIndex : ACTS.findIndex((a) => a.id === idOrIndex)
-  if (!ACTS[index]) return
+  const act = ACTS[index]
+  if (!act) return
+  if (!actElement(act.id)) window.dispatchEvent(new CustomEvent('continuum:wake-all'))
   measure()
-  goTo(actTops[index])
+  chaseAct(index)
 }
 
 export function scrollToTop(): void {
+  stopChase?.()
   goTo(0)
 }
 

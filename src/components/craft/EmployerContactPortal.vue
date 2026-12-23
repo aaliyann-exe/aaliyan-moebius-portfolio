@@ -18,7 +18,7 @@ const rows = [
   { id: 'resume-pdf', label: 'Résumé (PDF)', href: PROFILE.resumePdf, address: '', note: 'Direct PDF download', arrow: '↓', download: true },
 ]
 
-const { time, label: presenceLabel } = useLivePresence()
+const { time } = useLivePresence()
 let copyTimer = 0
 
 const foley = (detail: 'tick' | 'chime') => window.dispatchEvent(new CustomEvent('continuum:foley', { detail }))
@@ -119,11 +119,10 @@ onUnmounted(() => {
           <div class="headline">
             <RippleHeading id="contact-title" tag="h2" text="Write to me." :radius="200" class="m-0 title" />
           </div>
-          <div tabindex="0" class="telemetry">
+          <div class="telemetry">
             <p class="clock font-mono tabular-nums"><time>{{ time }}</time></p>
             <p class="data-text m-0 text-muted">{{ PROFILE.timeZoneLabel }}</p>
-            <p class="data-text m-0">{{ presenceLabel }}</p>
-            <p class="m-0 loc">Islamabad, Pakistan (on-site &amp; remote)</p>
+            <p class="m-0 loc">{{ PROFILE.location }}</p>
             <p class="availability">{{ PROFILE.availability }}</p>
           </div>
         </header>
@@ -247,7 +246,7 @@ onUnmounted(() => {
 .row:hover .cat .cat-hover, .row:focus-visible .cat .cat-hover { opacity: 1; scale: 1; }
 .cat { border-radius: 50%; overflow: visible; }
 .cat::before { content: ''; position: absolute; inset: -4px; border-radius: 50%; pointer-events: none; opacity: 0; background: radial-gradient(circle, color-mix(in srgb, var(--ds-particle-gold) 45%, transparent) 0%, transparent 70%); transition: opacity 260ms var(--ease-out-quint); }
-.cat::after { content: ''; position: absolute; inset: 0; border-radius: 50%; pointer-events: none; opacity: 0; background: linear-gradient(115deg, transparent 35%, color-mix(in srgb, var(--ds-particle-gold) 70%, white) 50%, transparent 65%); background-size: 250% 100%; background-position: 130% 0; mix-blend-mode: soft-light; }
+.cat::after { content: ''; position: absolute; inset: 0; border-radius: 50%; pointer-events: none; opacity: 0; background: linear-gradient(115deg, transparent 35%, color-mix(in srgb, var(--ds-particle-gold) 70%, white) 50%, transparent 65%); transform: translateX(100%); mix-blend-mode: soft-light; }
 .row:is(:hover, :focus-visible) .cat::before { opacity: 1; }
 @media (prefers-reduced-motion: no-preference) {
   .cat { transition: transform 420ms cubic-bezier(0.34, 1.56, 0.64, 1); }
@@ -255,7 +254,7 @@ onUnmounted(() => {
   .row:is(:hover, :focus-visible) .cat::after { opacity: 1; animation: cat-sheen 760ms ease-out 1 forwards; }
 }
 @keyframes cat-wiggle { 0% { rotate: 0deg; } 25% { rotate: -4deg; } 55% { rotate: 4deg; } 80% { rotate: -2deg; } 100% { rotate: 0deg; } }
-@keyframes cat-sheen { from { background-position: 130% 0; } to { background-position: -30% 0; } }
+@keyframes cat-sheen { from { transform: translateX(100%); } to { transform: translateX(-100%); } }
 
 .console {
   position: relative;
@@ -284,7 +283,7 @@ onUnmounted(() => {
   .dock--l { grid-area: left; }
   .dock--r { grid-area: right; }
   .dock { align-self: stretch; align-content: center; gap: 0.9rem; }
-  .band { grid-area: band; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 0 clamp(1.25rem, 2.5vw, 2.5rem); align-items: end; }
+  .band { grid-area: band; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 0 clamp(1.25rem, 2.5vw, 2.5rem); align-items: start; }
   .row { grid-template-columns: 2.25rem minmax(0, 1fr) auto; padding: 0.85rem 0.25rem; }
   .detail { grid-area: 2 / 2 / 3 / 4; }
   .arrow { grid-area: 1 / 3; font-size: 1.4rem; }

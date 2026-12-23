@@ -9,8 +9,8 @@ import {
 } from './shaders'
 import { FIRE_SURFACE, ICE_SURFACE, isIceTheme, observeIceTheme } from './theme'
 
-const fullCount = 8_192
-const lowCount = 2_048
+const fullCount = 6_144
+const lowCount = 1_536
 const fireSurface = new Color(FIRE_SURFACE).convertLinearToSRGB()
 const iceSurface = new Color(ICE_SURFACE).convertLinearToSRGB()
 const isLowTier = () => (navigator.hardwareConcurrency || 8) <= 4 || window.matchMedia('(pointer: coarse)').matches
@@ -85,7 +85,7 @@ export class ParticleContinuumEngine {
   private dirty = true
   private staticPose = false
   private readonly weak = isWeakDevice()
-  private dprCap = this.weak ? 1.15 : 1.5
+  private dprCap = this.weak ? 1.0 : 1.25
   private slowSeconds = 0
   private dprSampleMs = 0
   private frameMs = 0
@@ -95,6 +95,8 @@ export class ParticleContinuumEngine {
 
   constructor(private readonly canvas: HTMLCanvasElement, context: WebGL2RenderingContext, state: ContinuumState) {
     this.renderer = new WebGLRenderer({ canvas, context, alpha: false, antialias: false })
+    // reading shader logs back stalls the GPU; keep it for development
+    this.renderer.debug.checkShaderErrors = import.meta.env.DEV
     this.lastSeq = state.particleControls.shockwaveSeq
     try {
       this.renderer.setClearColor(this.iceTarget ? ICE_SURFACE : FIRE_SURFACE)
@@ -270,7 +272,8 @@ export class ParticleContinuumEngine {
     }
   }
 
-  tick(state: ContinuumState, deltaMs: number) {
+  /** `frameMs` is the display's frame time; it differs from `deltaMs` when the caller skips frames. */
+  tick(state: ContinuumState, deltaMs: number, frameMs = deltaMs) {
     if (document.hidden) return
     const controls = state.particleControls
     const fixed = state.isReducedMotion
@@ -306,12 +309,12 @@ export class ParticleContinuumEngine {
       warmth.value += (this.warmthTarget - warmth.value) * damp(1.5, dt)
       this.uniforms.cameraDistance.value = pose(this.uniforms.weights.value)
       this.updatePhysics(state, dt)
-      if (deltaMs > 0 && deltaMs <= 250) {
-        this.frameMs = this.frameMs ? this.frameMs + (deltaMs - this.frameMs) * damp(3, dt) : deltaMs
+      if (frameMs > 0 && frameMs <= 250) {
+        this.frameMs = this.frameMs ? this.frameMs + (frameMs - this.frameMs) * damp(3, dt) : frameMs
         this.dprSampleMs += deltaMs
         if (this.dprSampleMs >= 1000) {
           this.dprSampleMs = 0
-          const peak = Math.min(this.weak ? 1.15 : 1.5, window.devicePixelRatio || 1)
+          const peak = Math.min(this.weak ? 1.0 : 1.25, window.devicePixelRatio || 1)
           const current = Math.min(this.dprCap, peak)
           // Weak tier: rolling FPS < 35 for 2s drops DPR to 1.0 and never climbs back.
           this.slowSeconds = this.weak && this.frameMs > 1000 / 35 ? this.slowSeconds + 1 : 0

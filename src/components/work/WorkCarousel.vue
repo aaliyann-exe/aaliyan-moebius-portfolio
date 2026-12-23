@@ -1,20 +1,17 @@
 <script setup lang="ts">
 import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
 import RippleHeading from '@/components/ui/RippleHeading.vue'
-import { measure as measureTicker, registerTickerCallback, useContinuumState } from '@/composables/useMasterTicker'
+import { getViewportSize, measure as measureTicker, registerTickerCallback, useContinuumState } from '@/composables/useMasterTicker'
 import { onThemeChange, useTheme } from '@/composables/useTheme'
 import { ALL_PROJECTS, onProjectShotError, projectShot } from '@/data/portfolio'
+import { clamp, mod, smoothstep } from '@/lib/math'
 import { chamberTransition, host, registerCardRect } from './chamberTransition'
+import { helix, railPath } from './ribbonGeometry'
 import ProjectDetailView from './ProjectDetailView.vue'
 import WormholePortalCanvas from './WormholePortalCanvas.vue'
 
 const COUNT = ALL_PROJECTS.length
 const LAST = COUNT - 1
-const PERSPECTIVE = 2000
-/** radians of orbit between neighbouring cards */
-const TURN = 1.08
-const Z_FRONT = 120
-const Z_BACK = -950
 const DRAG_PX_PER_CARD = 280
 const DRAG_SLOP = 6
 
@@ -58,43 +55,18 @@ let bankVel = 0
 let lastPos = 0
 let drag: { id: number; x: number; from: number; moved: boolean } | null = null
 let swallowClick = false
+let rootDocTop = 0
+let rootHeight = 0
+let rootMeasured = false
 let query: MediaQueryList | null = null
 let observer: ResizeObserver | null = null
 let unregister: (() => void) | null = null
 let unregisterRect: (() => void) | null = null
 
-const mod = (n: number, m: number) => ((n % m) + m) % m
-const clamp = (n: number, min: number, max: number) => Math.min(max, Math.max(min, n))
-const smooth = (n: number) => { const t = clamp(n, 0, 1); return t * t * (3 - 2 * t) }
-
-/** where a card sits on the helix, `d` cards away from the front one */
-function helix(d: number) {
-  const angle = d * TURN
-  const sin = Math.sin(angle)
-  const depth = (1 - Math.cos(clamp(angle, -Math.PI, Math.PI))) / 2
-  return {
-    x: sin * Math.min(size.value.w * 0.4, 680),
-    y: d * Math.min(size.value.h * 0.17, 108),
-    z: Z_FRONT + (Z_BACK - Z_FRONT) * depth,
-    ry: -34 * sin,
-    rz: 5 * sin,
-    depth,
-  }
-}
-
-/** screen-space rails under and over the cards, projected the same way CSS projects them */
+/** the rails under and over the cards */
 const rails = computed(() => {
-  const { w, h, card } = size.value
-  const line = (rise: number) => {
-    let path = ''
-    for (let d = -3; d <= 3.001; d += 0.1) {
-      const p = helix(d)
-      const f = PERSPECTIVE / (PERSPECTIVE - p.z)
-      path += `${path ? 'L' : 'M'}${(w / 2 + p.x * f).toFixed(1)} ${(h / 2 + (p.y + rise) * f).toFixed(1)}`
-    }
-    return path
-  }
-  return w ? { under: line(card * 0.4), over: line(-card * 0.4), mid: line(0) } : null
+  const { w, card } = size.value
+  return w ? { under: railPath(size.value, card * 0.4), over: railPath(size.value, -card * 0.4), mid: railPath(size.value, 0) } : null
 })
 
 function lean(position: number, deltaMs: number) {
@@ -109,22 +81,26 @@ function lean(position: number, deltaMs: number) {
   if (!target && Math.abs(bank) < 0.01 && Math.abs(bankVel) < 0.01) bank = bankVel = 0
 }
 
+let bankWritten = ''
 function frame(_time: number, deltaMs: number) {
   const el = root.value
   if (mode.value === 'strip' && strip.value) {
     // measured in cards, so the lean matches the ribbon's
     lean(strip.value.scrollLeft / (size.value.card * 1.6 || 1), deltaMs)
-    strip.value.style.setProperty('--bank', `${bank.toFixed(2)}deg`)
+    const next = `${bank.toFixed(2)}deg`
+    if (next !== bankWritten) { bankWritten = next; strip.value.style.setProperty('--bank', next) }
     return
   }
   if (!el || mode.value !== 'ribbon' || !size.value.w) return
-  const r = el.getBoundingClientRect()
-  const vh = window.innerHeight
-  if (r.bottom < 0 || r.top > vh) return
+  if (!rootMeasured) measure()
+  const vh = getViewportSize().height
+  const rTop = rootDocTop - state.rawScrollY
+  const rBottom = rTop + rootHeight
+  if (rBottom < 0 || rTop > vh) return
 
-  const travel = r.height - vh
+  const travel = rootHeight - vh
   // short holds at both ends so 01 and 06 rest square to the viewer
-  const progress = travel > 0 ? clamp((-r.top / travel - 0.05) / 0.9, 0, 1) : 0
+  const progress = travel > 0 ? clamp((-rTop / travel - 0.05) / 0.9, 0, 1) : 0
   const next = progress * LAST
   if (!drag) offset *= Math.exp(-Math.abs(next - scrollPos))
   scrollPos = next
@@ -132,19 +108,19 @@ function frame(_time: number, deltaMs: number) {
   if (Math.abs(scrollPos + offset - current) < 0.001) current = scrollPos + offset
 
   lean(current, deltaMs)
-  const enter = smooth(1 - r.top / vh)
+  const enter = smoothstep(1 - rTop / vh)
   const key = `${bank.toFixed(2)}|${current.toFixed(4)}|${enter.toFixed(3)}|${size.value.w}|${size.value.h}`
   if (key === drawn) return
   drawn = key
 
   slots.value.forEach((slot, i) => {
     const d = i - current
-    const p = helix(d)
-    const opacity = (1 - smooth((Math.abs(d) - 2.1) / 1.1)) * (0.2 + 0.8 * enter)
+    const p = helix(size.value, d)
+    const opacity = (1 - smoothstep((Math.abs(d) - 2.1) / 1.1)) * (0.2 + 0.8 * enter)
     slot.style.transform = `translate(-50%, -50%) translate3d(${p.x.toFixed(1)}px, ${p.y.toFixed(1)}px, ${(p.z - (1 - enter) * 700).toFixed(1)}px) rotateY(${(p.ry + bank).toFixed(2)}deg) rotateZ(${p.rz.toFixed(2)}deg)`
     slot.style.opacity = opacity.toFixed(3)
     slot.style.pointerEvents = opacity > 0.1 ? 'auto' : 'none'
-    slot.style.setProperty('--veil', (0.62 * smooth(p.depth * 1.6)).toFixed(3))
+    slot.style.setProperty('--veil', (0.62 * smoothstep(p.depth * 1.6)).toFixed(3))
   })
   if (track.value) track.value.style.opacity = enter.toFixed(3)
   flow.value?.style.setProperty('stroke-dashoffset', `${(current * 260).toFixed(1)}`)
@@ -327,6 +303,12 @@ function measure() {
   const el = viewport.value
   if (!el) return
   size.value = { w: el.clientWidth, h: el.clientHeight, card: slots.value[0]?.offsetHeight ?? 0 }
+  if (root.value) {
+    const r = root.value.getBoundingClientRect()
+    rootDocTop = r.top + window.scrollY
+    rootHeight = r.height
+    rootMeasured = true
+  }
 }
 
 onMounted(() => {
@@ -334,8 +316,10 @@ onMounted(() => {
   onQuery()
   query.addEventListener('change', onQuery)
   window.addEventListener('keydown', onKey)
+  window.addEventListener('resize', measure, { passive: true })
   observer = new ResizeObserver(measure)
   if (viewport.value) observer.observe(viewport.value)
+  if (root.value) observer.observe(root.value)
   unregister = registerTickerCallback(frame)
   unregisterRect = registerCardRect(cardRect)
   // keeps the shared theme ref in sync when the root attribute changes outside setTheme
@@ -349,6 +333,7 @@ onUnmounted(() => {
   observer?.disconnect()
   query?.removeEventListener('change', onQuery)
   window.removeEventListener('keydown', onKey)
+  window.removeEventListener('resize', measure)
   state.setCursor('default')
 })
 </script>
@@ -489,6 +474,8 @@ onUnmounted(() => {
 .card.lifted { opacity: 0; }
 /* atmospheric depth; --veil is 0 on the front card */
 .card::before {
+  --spot-x: inherit;
+  --spot-y: inherit;
   content: '';
   position: absolute;
   z-index: 1;

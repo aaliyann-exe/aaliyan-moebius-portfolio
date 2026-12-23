@@ -1,6 +1,21 @@
 @import "tailwindcss";
 @import "./tokens.css";
 
+/*
+ * Variables written every frame. Non-inheriting, so a write restyles one element instead of its whole
+ * subtree; the few children and pseudo-elements that need the value opt in with `inherit`.
+ */
+@property --sec-enter { syntax: '*'; inherits: false; }
+@property --sec-exit { syntax: '*'; inherits: false; }
+@property --wipe { syntax: '*'; inherits: false; }
+@property --bloom { syntax: '*'; inherits: false; }
+@property --spot-x { syntax: '*'; inherits: false; }
+@property --spot-y { syntax: '*'; inherits: false; }
+@property --prox-alpha { syntax: '*'; inherits: false; }
+@property --tilt-rx { syntax: '*'; inherits: false; }
+@property --tilt-ry { syntax: '*'; inherits: false; }
+@property --tilt-z { syntax: '*'; inherits: false; }
+
 @theme inline {
   --color-surface: var(--ds-surface);
   --color-elevated: var(--ds-surface-elevated);
@@ -85,6 +100,13 @@
   .proximity-card {
     border-color: color-mix(in oklab, var(--ds-accent) calc(var(--prox-alpha, 0) * 100%), var(--ds-border));
   }
+  .proximity-card::before,
+  .proximity-card::after,
+  .spotlight-surface::after {
+    --spot-x: inherit;
+    --spot-y: inherit;
+    --prox-alpha: inherit;
+  }
   .proximity-card::before {
     content: '';
     position: absolute;
@@ -137,7 +159,8 @@
   .draw-rule.is-in { transform: scaleX(1); }
 
   /* useProximityTilt writes --tilt-*; do not set `transform` on the same element. */
-  [data-tilt] {
+  [data-tilt] { isolation: isolate; }
+  [data-tilt][data-tilting] {
     transform: perspective(1100px) rotateX(var(--tilt-rx, 0deg)) rotateY(var(--tilt-ry, 0deg)) translateZ(var(--tilt-z, 0px));
     transform-style: preserve-3d;
   }
@@ -362,8 +385,11 @@
 }
 
 /* added by the custom cursor component while it is rendering */
-html.has-custom-cursor:not(:has(dialog:modal)),
-html.has-custom-cursor:not(:has(dialog:modal)) * { cursor: none !important; }
+/* Never key this off :has(): on the root it restyles the whole document for every DOM change.
+   A modal <dialog> sits above the custom cursor, so it keeps the native one. */
+html.has-custom-cursor,
+html.has-custom-cursor :not(dialog, dialog *) { cursor: none !important; }
+html.has-custom-cursor dialog { cursor: auto; }
 
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after {
@@ -385,6 +411,15 @@ html.has-custom-cursor:not(:has(dialog:modal)) * { cursor: none !important; }
   /* scaled children must not widen the page; clip (unlike hidden) keeps sticky working */
   [data-act] { position: relative; overflow-x: clip; }
 
+  [data-act] > *,
+  [data-act]::before,
+  [data-act]::after {
+    --sec-enter: inherit;
+    --sec-exit: inherit;
+    --wipe: inherit;
+    --bloom: inherit;
+  }
+
   /* overlay layer for the traced edges */
   [data-act='stack'][data-fx~='enter']::after,
   [data-act='worlds'][data-fx~='enter']::after {
@@ -395,6 +430,7 @@ html.has-custom-cursor:not(:has(dialog:modal)) * { cursor: none !important; }
     pointer-events: none;
   }
 
+  [data-act][data-fx] > * { will-change: transform, opacity; }
   [data-act='hero'][data-fx~='exit'] > * { opacity: calc(1 - var(--sec-exit) * 0.6); }
 
   [data-act='work'][data-fx~='enter'] > * {
@@ -403,7 +439,7 @@ html.has-custom-cursor:not(:has(dialog:modal)) * { cursor: none !important; }
     opacity: calc(0.35 + var(--sec-enter) * 0.65);
   }
 
-  /* work -> stack: upward curtain, then a diagonal wipe traced by a hairline scanner */
+  /* work lifts like a curtain; stack arrives on a diagonal wipe traced by a hairline scanner */
   [data-act='work'][data-fx~='exit'] > * {
     clip-path: inset(0 0 calc(var(--sec-exit) * 55%) 0);
     transform: translate3d(0, calc(var(--sec-exit) * -9dvh), 0);
@@ -461,8 +497,8 @@ html.has-custom-cursor:not(:has(dialog:modal)) * { cursor: none !important; }
     opacity: calc(1 - var(--sec-enter));
     pointer-events: none;
   }
-  [data-act='about'][data-fx~='enter']::before { left: calc((1 - var(--sec-enter)) * 50%); }
-  [data-act='about'][data-fx~='enter']::after { right: calc((1 - var(--sec-enter)) * 50%); }
+  [data-act='about'][data-fx~='enter']::before { left: 0; transform: translate3d(calc((1 - var(--sec-enter)) * 50vw), 0, 0); }
+  [data-act='about'][data-fx~='enter']::after { right: 0; transform: translate3d(calc((var(--sec-enter) - 1) * 50vw), 0, 0); }
 
   /* about -> contact: atmospheric recede, monumental horizontal release */
   [data-act='about'][data-fx~='exit'] > * {
@@ -521,6 +557,18 @@ html.has-custom-cursor:not(:has(dialog:modal)) * { cursor: none !important; }
   outline-color: var(--ds-focus);
   box-shadow: 0 0 0 5px color-mix(in oklab, var(--ds-frost-glint) 28%, transparent);
 }
+
+/* set by the master ticker when this machine cannot hold a smooth frame rate */
+:root[data-perf='lite'] :is(.island, .console, .glass, .cx-panel) {
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
+  background-color: var(--ds-surface) !important;
+}
+:root[data-perf='lite'] .magma-meter::after { animation: none !important; }
+/* sections still fade and slide in; the full-screen clips and their traced edges are dropped */
+:root[data-perf='lite'] [data-act][data-fx] > * { clip-path: none !important; }
+:root[data-perf='lite'] [data-act][data-fx]::before,
+:root[data-perf='lite'] [data-act][data-fx]::after { display: none !important; }
 
 /* A moving highlight leaves the measured fill and its scroll transform intact. */
 :root:not([data-theme='light']) .magma-meter {

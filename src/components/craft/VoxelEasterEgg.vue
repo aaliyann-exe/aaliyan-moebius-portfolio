@@ -1,21 +1,18 @@
 <script setup lang="ts">
 import { nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
+import { FocusScope } from 'reka-ui'
+import { clamp } from '@/lib/math'
 import { registerTickerCallback, useContinuumState } from '@/composables/useMasterTicker'
+import { AIR, BEDROCK, COLORS, generateWorld, GRASS, HARDNESS, HOTBAR, makeTiles, NAMES, ROWS, TILE, TNT } from './strata/blocks'
+import { createBlockSound } from './strata/blockSound'
 
 /** Pocket Strata: an original side-view block sandbox, plus a whole-site "voxel grid" skin. */
 const props = defineProps<{ line: string; detail: string }>()
 const open = defineModel<boolean>('open', { required: true })
 const state = useContinuumState()
 
-const TILE = 16
-const ROWS = 12
 const ATTR = 'data-voxel-mode'
 const HIT_REPEAT_MS = 150
-
-const AIR = 0, GRASS = 1, DIRT = 2, STONE = 3, PLANKS = 4, DIAMOND = 5, TNT = 6, LOG = 7, LEAVES = 8, COAL = 9, BEDROCK = 10
-const NAMES = ['Air', 'Grass', 'Dirt', 'Stone', 'Oak Planks', 'Diamond Ore', 'TNT', 'Oak Log', 'Leaves', 'Coal Ore', 'Bedrock']
-const HARDNESS = [0, 2, 2, 3, 2, 4, 1, 3, 1, 3, Infinity]
-const HOTBAR = [GRASS, DIRT, STONE, PLANKS, DIAMOND, TNT]
 
 const panel = ref<HTMLElement | null>(null)
 const canvas = ref<HTMLCanvasElement | null>(null)
@@ -27,44 +24,9 @@ const status = ref('')
 const cols = ref(22)
 const icons = ref<string[]>([])
 
-/* ---------- textures: seeded 8x8 speckle, drawn at 2x ---------- */
-let tiles: HTMLCanvasElement[] = []
-function makeTiles() {
-  let seed = 7
-  const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647
-  const paint = (base: string[], extra?: (px: (x: number, y: number, c: string) => void) => void) => {
-    const c = document.createElement('canvas')
-    c.width = c.height = TILE
-    const g = c.getContext('2d')!
-    const px = (x: number, y: number, color: string) => { g.fillStyle = color; g.fillRect(x * 2, y * 2, 2, 2) }
-    for (let y = 0; y < 8; y++) for (let x = 0; x < 8; x++) px(x, y, base[Math.floor(rnd() * base.length)])
-    extra?.(px)
-    g.fillStyle = 'rgba(255,255,255,0.14)'; g.fillRect(0, 0, TILE, 1); g.fillRect(0, 0, 1, TILE)
-    g.fillStyle = 'rgba(0,0,0,0.28)'; g.fillRect(0, TILE - 1, TILE, 1); g.fillRect(TILE - 1, 0, 1, TILE)
-    return c
-  }
-  const soil = ['#8a5640', '#7a4a38', '#96614a']
-  const rock = ['#77727c', '#6b6671', '#827d86']
-  const gems = (colors: [string, string]) => (px: (x: number, y: number, c: string) => void) => {
-    for (const [x, y] of [[1, 2], [5, 1], [3, 5], [6, 5]]) { px(x, y, colors[0]); px(x + 1, y, colors[1]); px(x, y + 1, colors[1]) }
-  }
-  tiles = [
-    document.createElement('canvas'),
-    paint(soil, (px) => { for (let x = 0; x < 8; x++) { px(x, 0, '#c8d070'); px(x, 1, '#9aa84a'); if (x % 3 !== 1) px(x, 2, '#7f8f3a') } }),
-    paint(soil),
-    paint(rock, (px) => { for (let x = 1; x < 5; x++) px(x, 3, '#58535e'); for (let x = 4; x < 7; x++) px(x, 6, '#58535e') }),
-    paint(['#c9935a', '#bd8750'], (px) => { for (let x = 0; x < 8; x++) { px(x, 2, '#7d5430'); px(x, 5, '#7d5430') } px(2, 1, '#7d5430'); px(5, 4, '#7d5430'); px(1, 6, '#7d5430') }),
-    paint(rock, gems(['#e4f6ff', '#7bb8d9'])),
-    paint(['#c2462b', '#b23d25'], (px) => { for (let x = 0; x < 8; x++) { px(x, 3, '#e5c07b'); px(x, 4, '#e5c07b'); px(x, 0, '#5a241a') } for (const x of [1, 3, 5]) px(x, 3, '#2a1a12'); px(4, 1, '#f3f1ec') }),
-    paint(['#6d4a2f', '#5d3e27'], (px) => { for (let y = 0; y < 8; y++) { px(2, y, '#43291a'); px(5, y, '#8a6140') } }),
-    paint(['#5f7d3a', '#527033', '#71903f'], (px) => { px(2, 2, '#2f4420'); px(5, 4, '#2f4420'); px(3, 6, '#a9bd5c') }),
-    paint(rock, gems(['#2b2830', '#141217'])),
-    paint(['#2c2a31', '#1b1a1f', '#46434d']),
-  ]
-  icons.value = tiles.map((t, i) => (i ? t.toDataURL() : ''))
-}
-
 /* ---------- world ---------- */
+const sound = createBlockSound(() => state.audio.volume)
+let tiles: HTMLCanvasElement[] = []
 let world = new Uint8Array(0)
 let damage = new Uint8Array(0)
 const at = (x: number, y: number) => y * cols.value + x
@@ -77,70 +39,14 @@ function set(x: number, y: number, block: number) {
 }
 
 function generate() {
-  const w = cols.value
-  world = new Uint8Array(w * ROWS)
-  damage = new Uint8Array(w * ROWS)
-  for (let x = 0; x < w; x++) {
-    const top = 7 + Math.round(Math.sin(x * 0.55) * 0.7)
-    for (let y = top; y < ROWS; y++) set(x, y, y === top ? GRASS : y < top + 2 ? DIRT : y === ROWS - 1 ? BEDROCK : STONE)
-  }
-  for (const [fx, y, ore] of [[0.12, 10, COAL], [0.3, 9, COAL], [0.55, 10, DIAMOND], [0.78, 9, COAL], [0.9, 10, DIAMOND]]) {
-    set(Math.floor(w * fx), y, ore)
-  }
-  const tx = Math.floor(w * 0.7)
-  const ground = 7 + Math.round(Math.sin(tx * 0.55) * 0.7)
-  for (let y = ground - 3; y < ground; y++) set(tx, y, LOG)
-  for (let dx = -2; dx <= 2; dx++) for (let dy = 4; dy <= 5; dy++) if (!(Math.abs(dx) === 2 && dy === 5)) set(tx + dx, ground - dy, LEAVES)
-  for (let dx = -1; dx <= 1; dx++) set(tx + dx, ground - 6, LEAVES)
+  world = generateWorld(cols.value)
+  damage = new Uint8Array(world.length)
   parts = []
-}
-
-/* ---------- sound (synthesised, created on first gesture) ---------- */
-let audio: AudioContext | null = null
-let noise: AudioBuffer | null = null
-function context() {
-  if (!audio) {
-    audio = new AudioContext()
-    noise = audio.createBuffer(1, audio.sampleRate, audio.sampleRate)
-    const data = noise.getChannelData(0)
-    for (let i = 0; i < data.length; i++) data[i] = Math.random() * 2 - 1
-  }
-  if (audio.state === 'suspended') void audio.resume()
-  return audio
-}
-function burst(duration: number, cutoff: number, level: number) {
-  const ac = context()
-  const source = ac.createBufferSource()
-  const filter = ac.createBiquadFilter()
-  const gain = ac.createGain()
-  source.buffer = noise
-  filter.type = 'lowpass'
-  filter.frequency.setValueAtTime(cutoff, ac.currentTime)
-  filter.frequency.exponentialRampToValueAtTime(60, ac.currentTime + duration)
-  gain.gain.setValueAtTime(level * state.audio.volume, ac.currentTime)
-  gain.gain.exponentialRampToValueAtTime(0.001, ac.currentTime + duration)
-  source.connect(filter).connect(gain).connect(ac.destination)
-  source.start()
-  source.stop(ac.currentTime + duration)
-}
-function tone(from: number, to: number, duration: number, level: number) {
-  const ac = context()
-  const osc = ac.createOscillator()
-  const gain = ac.createGain()
-  osc.type = 'square'
-  osc.frequency.setValueAtTime(from, ac.currentTime)
-  osc.frequency.exponentialRampToValueAtTime(to, ac.currentTime + duration)
-  gain.gain.setValueAtTime(level * state.audio.volume, ac.currentTime)
-  gain.gain.exponentialRampToValueAtTime(0.001, ac.currentTime + duration)
-  osc.connect(gain).connect(ac.destination)
-  osc.start()
-  osc.stop(ac.currentTime + duration)
 }
 
 /* ---------- actions ---------- */
 let parts: { x: number; y: number; vx: number; vy: number; life: number; color: string }[] = []
 let shake = 0
-const COLORS = ['', '#9aa84a', '#8a5640', '#77727c', '#c9935a', '#7bb8d9', '#c2462b', '#6d4a2f', '#5f7d3a', '#2b2830', '#46434d']
 
 function debris(x: number, y: number, color: string, count: number, force = 1) {
   if (state.isReducedMotion) return
@@ -177,8 +83,8 @@ function detonate(x: number, y: number) {
     debris(cx, cy, '#ff6a45', 14, 2)
   }
   if (!state.isReducedMotion) shake = 1
-  burst(0.7, 900, 0.7)
-  tone(120, 30, 0.45, 0.18)
+  sound.burst(0.7, 900, 0.7)
+  sound.tone(120, 30, 0.45, 0.18)
   status.value = 'TNT detonated'
 }
 
@@ -189,18 +95,18 @@ function hit(x: number, y: number) {
   if (block === AIR) return
   if (block === TNT) return detonate(x, y)
   if (block === BEDROCK) {
-    tone(70, 50, 0.08, 0.1)
+    sound.tone(70, 50, 0.08, 0.1)
     status.value = 'Bedrock will not break'
     return
   }
   damage[i]++
   if (damage[i] >= HARDNESS[block]) {
     destroy(x, y)
-    burst(0.16, 2600, 0.45)
-    tone(420, 110, 0.09, 0.07)
+    sound.burst(0.16, 2600, 0.45)
+    sound.tone(420, 110, 0.09, 0.07)
     status.value = `${NAMES[block]} broken`
   } else {
-    burst(0.05, 1400, 0.25)
+    sound.burst(0.05, 1400, 0.25)
     debris(x, y, COLORS[block], 3, 0.6)
   }
 }
@@ -208,7 +114,7 @@ function hit(x: number, y: number) {
 function place(x: number, y: number) {
   if (!inside(x, y) || world[at(x, y)] !== AIR) return
   set(x, y, selected.value)
-  tone(180, 340, 0.07, 0.08)
+  sound.tone(180, 340, 0.07, 0.08)
   status.value = `${NAMES[selected.value]} placed`
 }
 
@@ -250,8 +156,8 @@ function onCanvasKey(event: KeyboardEvent) {
   const step: Record<string, [number, number]> = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }
   const move = step[event.key]
   if (move) {
-    hover.x = Math.min(cols.value - 1, Math.max(0, hover.x + move[0]))
-    hover.y = Math.min(ROWS - 1, Math.max(0, hover.y + move[1]))
+    hover.x = clamp(hover.x + move[0], 0, cols.value - 1)
+    hover.y = clamp(hover.y + move[1], 0, ROWS - 1)
     hover.show = true
     status.value = `Column ${hover.x + 1}, row ${hover.y + 1}: ${NAMES[world[at(hover.x, hover.y)]]}`
   } else if (event.key === 'Enter' || event.key === ' ') {
@@ -331,7 +237,6 @@ function frame(_: number, deltaMs: number) {
 
 /* ---------- modal + site skin ---------- */
 let unregister: (() => void) | null = null
-let opener: HTMLElement | null = null
 const scrollLock = (locked: boolean) => window.dispatchEvent(new CustomEvent('continuum:scroll-lock', { detail: { locked, source: 'voxel' } }))
 
 function stop() {
@@ -342,12 +247,14 @@ function stop() {
 
 watch(open, async (on) => {
   if (on) {
-    opener = document.activeElement as HTMLElement | null
     scrollLock(true)
     const wanted = window.innerWidth < 640 ? 14 : 22
     const fresh = !world.length || wanted !== cols.value
     cols.value = wanted
-    if (!tiles.length) makeTiles()
+    if (!tiles.length) {
+      tiles = makeTiles()
+      icons.value = tiles.map((t, i) => (i ? t.toDataURL() : ''))
+    }
     if (fresh) { generate(); broken.value = 0 }
     Object.assign(hover, { x: Math.floor(wanted / 2), y: 6, show: false })
     await nextTick()
@@ -355,12 +262,9 @@ watch(open, async (on) => {
     stop()
     unregister = registerTickerCallback(frame)
     draw()
-    panel.value?.focus({ preventScroll: true })
   } else {
     stop()
     scrollLock(false)
-    await nextTick()
-    opener?.focus({ preventScroll: true })
   }
 })
 
@@ -374,20 +278,15 @@ function toggleGridMode() {
   if (gridMode.value) open.value = false
 }
 
-function trapTab(event: KeyboardEvent) {
-  const items = Array.from(panel.value?.querySelectorAll<HTMLElement>('button, canvas') ?? [])
-  const first = items[0]
-  const last = items[items.length - 1]
-  const active = document.activeElement
-  if (!panel.value?.contains(active)) { event.preventDefault(); (event.shiftKey ? last : first)?.focus() }
-  else if (event.shiftKey && (active === first || active === panel.value)) { event.preventDefault(); last?.focus() }
-  else if (!event.shiftKey && active === last) { event.preventDefault(); first?.focus() }
+/** the dialog itself takes focus, so its title is read first; FocusScope hands focus back on close */
+function focusPanel(event: Event) {
+  event.preventDefault()
+  panel.value?.focus({ preventScroll: true })
 }
 
 function onKey(event: KeyboardEvent) {
   if (open.value) {
     if (event.key === 'Escape') { event.preventDefault(); open.value = false }
-    else if (event.key === 'Tab') trapTab(event)
     else if (/^[1-6]$/.test(event.key)) selected.value = HOTBAR[Number(event.key) - 1]
     else if (event.key.toLowerCase() === 'b') placing.value = !placing.value
     return
@@ -402,14 +301,14 @@ onUnmounted(() => {
   stop()
   if (open.value) scrollLock(false)
   setGridMode(false)
-  void audio?.close()
-  audio = null
+  sound.close()
 })
 </script>
 
 <template>
   <Teleport to="body">
     <div v-if="open" class="strata" data-lenis-prevent data-no-blackhole @click.self="open = false">
+      <FocusScope as-child trapped loop @mount-auto-focus="focusPanel">
       <div ref="panel" class="panel" role="dialog" aria-modal="true" aria-labelledby="strata-title" tabindex="-1">
         <header class="head">
           <div>
@@ -451,6 +350,7 @@ onUnmounted(() => {
           {{ gridMode ? 'Restore Normal Site' : 'Transform Whole Site -> Voxel Grid' }}
         </button>
       </div>
+      </FocusScope>
     </div>
 
     <div v-if="gridMode && !open" class="hud" role="region" aria-label="Voxel grid mode" data-no-blackhole>
@@ -530,7 +430,7 @@ h2:hover { color: var(--ds-particle-gold); }
   box-shadow: var(--ds-ice-glass-shadow, inset 1px 1px 0 rgb(255 255 255 / 0.85), inset -1px -1px 0 rgb(120 178 208 / 0.28), 0 8px 22px -10px rgb(11 22 38 / 0.28));
 }
 :root[data-theme='light'] .panel:is(:hover, :focus-visible) { box-shadow: var(--ds-ice-glass-shadow-hover, inset 1px 1px 0 rgb(255 255 255 / 0.95), inset -1px -1px 0 rgb(120 178 208 / 0.4), 0 12px 28px -10px rgb(11 22 38 / 0.36)); }
-:root[data-theme='light'] .key,
+:root[data-theme='light'] .key:not([aria-pressed='true']),
 :root[data-theme='light'] .world {
   isolation: isolate; background: var(--ds-ice-glass-control, linear-gradient(145deg, rgb(255 255 255 / 0.62), rgb(200 228 243 / 0.38)));
   -webkit-backdrop-filter: var(--ds-ice-filter, blur(14px) saturate(150%)); backdrop-filter: var(--ds-ice-filter, blur(14px) saturate(150%));
@@ -545,6 +445,26 @@ h2:hover { color: var(--ds-particle-gold); }
 :root:not([data-theme='light']) .world:is(:hover, :focus-visible) {
   border-color: #f06019; border-top-color: #ffe5a4; border-left-color: #ffc355; border-bottom-color: #86152b;
   box-shadow: inset 0 1px 0 rgb(255 229 164 / 0.55), inset 0 -1px 0 #86152b, 0 0 0 1px rgb(240 96 25 / 0.55), 0 0 18px -2px rgb(255 105 33 / 0.58);
+}
+
+:root[data-theme='light'] .strata { background: var(--ds-scrim); -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px); }
+
+/* Ice glass pass */
+:root[data-theme='light'] .hud,
+:root[data-theme='light'] .panel,
+:root[data-theme='light'] .strata {
+  background: var(--ds-ice-glass-bg, linear-gradient(135deg, rgb(255 255 255 / 0.50) 0%, rgb(216 240 255 / 0.20) 52%, rgb(186 226 252 / 0.30) 100%));
+  -webkit-backdrop-filter: blur(14px) saturate(175%);
+  backdrop-filter: blur(14px) saturate(175%);
+  border-color: var(--ds-ice-border, rgb(255 255 255 / 0.72));
+  box-shadow: var(--ds-ice-glass-shadow, 0 12px 32px -12px rgb(11 32 58 / 0.18), inset 0 1px 0 rgb(255 255 255 / 0.92));
+}
+:root[data-theme='light'] .key:not([aria-pressed='true']) {
+  background: var(--ds-glass, linear-gradient(135deg, rgb(255 255 255 / 0.50) 0%, rgb(216 240 255 / 0.20) 52%, rgb(186 226 252 / 0.30) 100%));
+  -webkit-backdrop-filter: blur(14px) saturate(175%);
+  backdrop-filter: blur(14px) saturate(175%);
+  border-color: var(--ds-ice-border, rgb(255 255 255 / 0.72));
+  box-shadow: var(--ds-ice-glass-shadow, 0 12px 32px -12px rgb(11 32 58 / 0.18), inset 0 1px 0 rgb(255 255 255 / 0.92));
 }
 </style>
 
@@ -588,24 +508,5 @@ h2:hover { color: var(--ds-particle-gold); }
   background-image:
     linear-gradient(rgb(11 22 38 / 0.05) 1px, transparent 1px),
     linear-gradient(90deg, rgb(11 22 38 / 0.05) 1px, transparent 1px);
-}
-:root[data-theme='light'] .strata { background: var(--ds-scrim); -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px); }
-
-/* Ice glass pass */
-:root[data-theme='light'] .hud,
-:root[data-theme='light'] .panel,
-:root[data-theme='light'] .strata {
-  background: var(--ds-ice-glass-bg, linear-gradient(135deg, rgb(255 255 255 / 0.50) 0%, rgb(216 240 255 / 0.20) 52%, rgb(186 226 252 / 0.30) 100%));
-  -webkit-backdrop-filter: blur(14px) saturate(175%);
-  backdrop-filter: blur(14px) saturate(175%);
-  border-color: var(--ds-ice-border, rgb(255 255 255 / 0.72));
-  box-shadow: var(--ds-ice-glass-shadow, 0 12px 32px -12px rgb(11 32 58 / 0.18), inset 0 1px 0 rgb(255 255 255 / 0.92));
-}
-:root[data-theme='light'] .key:not([aria-pressed='true']) {
-  background: var(--ds-glass, linear-gradient(135deg, rgb(255 255 255 / 0.50) 0%, rgb(216 240 255 / 0.20) 52%, rgb(186 226 252 / 0.30) 100%));
-  -webkit-backdrop-filter: blur(14px) saturate(175%);
-  backdrop-filter: blur(14px) saturate(175%);
-  border-color: var(--ds-ice-border, rgb(255 255 255 / 0.72));
-  box-shadow: var(--ds-ice-glass-shadow, 0 12px 32px -12px rgb(11 32 58 / 0.18), inset 0 1px 0 rgb(255 255 255 / 0.92));
 }
 </style>

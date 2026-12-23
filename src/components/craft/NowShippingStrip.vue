@@ -1,13 +1,11 @@
 <script setup lang="ts">
 import { onMounted, onUnmounted, ref, shallowRef } from 'vue'
-import { useLivePresence } from '@/composables/useLivePresence'
 
 interface Now {
   push: { repo: string, url: string, message: string, pushedAt: string } | null
   status: { text: string } | null
 }
 
-const { time, label } = useLivePresence()
 const data = shallowRef<Now | null>(null)
 const loaded = ref(false)
 const ago = ref('')
@@ -39,10 +37,6 @@ onUnmounted(() => controller.abort())
   <section class="now" aria-label="Right now">
     <h3>Right now</h3>
     <dl>
-      <div tabindex="0">
-        <dt>Schedule</dt>
-        <dd>{{ label }} <span class="meta">{{ time.slice(0, 5) }} PKT</span></dd>
-      </div>
       <div>
         <dt>Latest push</dt>
         <dd v-if="data?.push">
@@ -55,7 +49,7 @@ onUnmounted(() => controller.abort())
           <a v-else href="https://github.com/aaliyann-exe" target="_blank" rel="noopener noreferrer">Feed unavailable. See GitHub</a>
         </dd>
       </div>
-      <div v-if="data?.status?.text" tabindex="0">
+      <div v-if="data?.status?.text">
         <dt>Status</dt>
         <dd>{{ data.status.text }}</dd>
       </div>

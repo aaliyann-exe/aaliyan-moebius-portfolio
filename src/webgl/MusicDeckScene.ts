@@ -152,6 +152,8 @@ export class MusicDeckScene {
 
   constructor(private readonly canvas: HTMLCanvasElement) {
     this.renderer = new WebGLRenderer({ canvas, alpha: true, antialias: true })
+    // reading shader logs back stalls the GPU; keep it for development
+    this.renderer.debug.checkShaderErrors = import.meta.env.DEV
     this.renderer.outputColorSpace = SRGBColorSpace
 
     this.discCanvas.width = this.discCanvas.height = 1024

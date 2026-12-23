@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { onMounted, onUnmounted, ref } from 'vue'
-import { registerTickerCallback, useContinuumState } from '@/composables/useMasterTicker'
+import { getViewportSize, registerTickerCallback, useContinuumState } from '@/composables/useMasterTicker'
 
 const props = withDefaults(defineProps<{ isLoopClone?: boolean }>(), { isLoopClone: false })
 
@@ -24,6 +24,8 @@ let dirty = true
 let px = 0
 let py = 0
 let hot = 0
+let box: DOMRect | null = null
+let boxScroll = Number.NaN
 let unregister: (() => void) | null = null
 let resizeObserver: ResizeObserver | null = null
 let themeObserver: MutationObserver | null = null
@@ -35,7 +37,7 @@ function rebuild() {
   if (rect.width <= 0 || rect.height <= 0) return
   width = rect.width
   height = rect.height
-  dpr = Math.min(window.devicePixelRatio || 1, 2)
+  dpr = Math.min(window.devicePixelRatio || 1, 1.5)
   isLight = document.documentElement.dataset.theme === 'light'
   const bw = Math.round(width * dpr)
   const bh = Math.round(height * dpr)
@@ -186,8 +188,17 @@ function frame(_time: number, deltaMs: number) {
     }
     return
   }
-  const rect = el.getBoundingClientRect()
-  if (rect.bottom <= 0 || rect.top >= window.innerHeight) return
+  // the box only moves with scroll or layout, so idle frames never read it
+  if (dirty || state.rawScrollY !== boxScroll) {
+    boxScroll = state.rawScrollY
+    if (boxScroll > getViewportSize().height * 2) box = null
+    else {
+      const r = el.getBoundingClientRect()
+      box = r.bottom <= 0 || r.top >= getViewportSize().height ? null : r
+    }
+  }
+  if (!box) return
+  const rect = box
   const cy = height / 2
   const active = !state.isCoarsePointer && state.pointer.active
   const tx = state.pointer.x - rect.left

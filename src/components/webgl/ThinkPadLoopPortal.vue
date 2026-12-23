@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { clamp01 } from '@/lib/math'
 import { computed, markRaw, onMounted, onUnmounted, shallowRef, watch } from 'vue'
 import { registerTickerCallback, setCursor, triggerShockwave, useContinuumState } from '@/composables/useMasterTicker'
 import { PROFILE } from '@/data/portfolio'
@@ -25,6 +26,25 @@ let intersection: IntersectionObserver | undefined
 let size: ResizeObserver | undefined
 let off: (() => void) | undefined
 
+let portalDocTop = 0
+let portalHeight = 0
+let stageHeight = 0
+let cloneDocTop = 0
+let portalMeasured = false
+
+function measurePortal() {
+  const host = portalRef.value, view = stage.value
+  if (!host || !view) return
+  const sy = window.scrollY
+  const rect = host.getBoundingClientRect()
+  portalDocTop = rect.top + sy
+  portalHeight = rect.height
+  stageHeight = view.clientHeight
+  if (!clone?.isConnected) clone = document.querySelector<HTMLElement>('[data-loop-clone]')
+  if (clone) cloneDocTop = clone.getBoundingClientRect().top + sy
+  portalMeasured = true
+}
+
 function clearHandoff() {
   stage.value?.style.removeProperty('--scene-alpha')
   if (!clone) return
@@ -38,15 +58,20 @@ function clearHandoff() {
 function handoff() {
   const host = portalRef.value, view = stage.value
   if (!host || !view) return -1
-  const rect = host.getBoundingClientRect()
-  const p = Math.min(1, Math.max(0, -rect.top / Math.max(1, rect.height - view.clientHeight)))
-  const t = Math.min(1, Math.max(0, (p - 0.92) / 0.08))
+  if (!portalMeasured) measurePortal()
+  const rectTop = portalDocTop - state.rawScrollY
+  const p = clamp01(-rectTop / Math.max(1, portalHeight - stageHeight))
+  const t = clamp01((p - 0.92) / 0.08)
   const blend = t * t * (3 - 2*t)
   if (!overlapActive.value) return p
-  if (!clone?.isConnected) clone = document.querySelector<HTMLElement>('[data-loop-clone]')
+  if (!clone?.isConnected) {
+    clone = document.querySelector<HTMLElement>('[data-loop-clone]')
+    if (clone) cloneDocTop = clone.getBoundingClientRect().top + window.scrollY
+  }
   if (clone) {
     clone.classList.add('thinkpad-overlap')
-    clone.style.setProperty('--loop-rise', `${-Math.max(0, clone.getBoundingClientRect().top)}px`)
+    const cloneTop = cloneDocTop - state.rawScrollY
+    clone.style.setProperty('--loop-rise', `${-Math.max(0, cloneTop)}px`)
     // Fade through the active theme surface: the screen texture and the live hero never overlap, so no double image
     clone.style.setProperty('--loop-blend', String(Math.max(0, blend * 2 - 1)))
     view.style.setProperty('--surface-alpha', String(blend))
@@ -206,21 +231,24 @@ function drawConduit(p: number, time: number) {
   const svg = conduit.value, current = scene.value
   if (!svg || !current) return
   // opening 0.15..0.85 of lid travel, gone before the camera reaches the LCD
-  const grow = Math.min(1, Math.max(0, (p / 0.32 - 0.15) / 0.45))
-  const alpha = Math.min(1, Math.max(0, (p - 0.048) / 0.05)) * (1 - Math.min(1, Math.max(0, (p - 0.55) / 0.13)))
+  const grow = clamp01((p / 0.32 - 0.15) / 0.45)
+  const alpha = clamp01((p - 0.048) / 0.05) * (1 - clamp01((p - 0.55) / 0.13))
   svg.style.opacity = String(current.nub.visible ? alpha : 0)
   if (alpha <= 0) { current.ignite(0); return }
   const { x, y } = current.nub
   const start = window.innerWidth >= 1024 ? 32 : window.innerWidth >= 768 ? 20 : 12
-  const path = `M ${start} 0 C ${start} ${y * 0.72}, ${x - (x - start) * 0.55} ${y + 46}, ${x} ${y}`
+  const c1y = y * 0.72, c2x = x - (x - start) * 0.55, c2y = y + 46
+  const path = `M ${start} 0 C ${start} ${c1y}, ${c2x} ${c2y}, ${x} ${y}`
   const [halo, core, pulse] = svg.children as unknown as [SVGPathElement, SVGPathElement, SVGCircleElement]
   halo.setAttribute('d', path)
   core.setAttribute('d', path)
   halo.style.strokeDashoffset = core.style.strokeDashoffset = String(1 - grow)
   const travel = (time * 0.55) % 1
-  const at = core.getPointAtLength(core.getTotalLength() * travel * grow)
-  pulse.setAttribute('cx', String(at.x))
-  pulse.setAttribute('cy', String(at.y))
+  // evaluated on the curve itself; getPointAtLength forces layout every frame
+  const t = travel * grow, u = 1 - t
+  const a = u * u * u, b = 3 * u * u * t, c = 3 * u * t * t, d = t * t * t
+  pulse.setAttribute('cx', String((a + b) * start + c * c2x + d * x))
+  pulse.setAttribute('cy', String(b * c1y + c * c2y + d * y))
   current.ignite(grow === 1 ? alpha * Math.max(0, (travel - 0.8) / 0.2) : 0)
 }
 
@@ -314,7 +342,9 @@ async function activate() {
     if (!gl) { unavailable.value = true; return }
     surfaceWithContext = surface
     surface.addEventListener('webglcontextlost', loseContext)
-    scene.value = markRaw(new ThinkPadT16Scene(surface, gl))
+    const next = markRaw(new ThinkPadT16Scene(surface, gl))
+    scene.value = next
+    await next.prepare()
   } catch {
     unavailable.value = true
   } finally {
@@ -362,7 +392,7 @@ onMounted(() => {
   preload = new IntersectionObserver(entries => {
     near = entries[entries.length - 1].isIntersecting
     if (near) void activate()
-  }, { rootMargin: '320px 0px' })
+  }, { rootMargin: '100% 0px' })
   preload.observe(portalRef.value!)
   intersection = new IntersectionObserver(entries => {
     visible = entries[entries.length - 1].isIntersecting
@@ -379,8 +409,13 @@ onMounted(() => {
     }
   })
   intersection.observe(portalRef.value!)
-  size = new ResizeObserver(() => scene.value?.resize())
+  size = new ResizeObserver(() => {
+    measurePortal()
+    scene.value?.resize()
+  })
   size.observe(stage.value!)
+  size.observe(portalRef.value!)
+  window.addEventListener('resize', measurePortal, { passive: true })
   // passive window listeners: the stage never captures wheel or scroll
   window.addEventListener('pointermove', pointerMove, { passive: true })
   window.addEventListener('pointerdown', pointerDown, { passive: true })
@@ -396,6 +431,7 @@ onUnmounted(() => {
   preload?.disconnect()
   intersection?.disconnect()
   size?.disconnect()
+  window.removeEventListener('resize', measurePortal)
   window.removeEventListener('pointermove', pointerMove)
   window.removeEventListener('pointerdown', pointerDown)
   document.documentElement.removeEventListener('pointerleave', pointerLeave)

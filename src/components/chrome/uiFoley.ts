@@ -157,9 +157,6 @@ function play(voices: Voice[]) {
   for (const spec of voices) voice(ctx, spec)
 }
 
-export const playHoverTick = () => play(VOICES.tick)
-export const playDetent = () => play(VOICES.detent)
-export const playChime = () => play(VOICES.chime)
 
 /** `power` follows the particle shockwave scale (about 0..3.2). */
 export function playShockwaveThump(power = 1) {

@@ -94,7 +94,7 @@ function showBeat(i: number) {
 .principle:is(:hover, :focus-visible) span, .identity li:hover { color: var(--ds-particle-gold); }
 .identity:focus-visible .cat-hover { opacity: 1; scale: 1; }
 .cat-avatar::before { content: ''; position: absolute; inset: 0; z-index: 1; pointer-events: none; opacity: 0; box-shadow: inset 0 0 18px color-mix(in srgb, var(--ds-particle-gold) 55%, transparent); }
-.cat-avatar::after { content: ''; position: absolute; inset: 0; z-index: 2; pointer-events: none; opacity: 0; background: linear-gradient(115deg, transparent 35%, color-mix(in srgb, var(--ds-particle-gold) 70%, white) 50%, transparent 65%); background-size: 250% 100%; background-position: 130% 0; mix-blend-mode: soft-light; }
+.cat-avatar::after { content: ''; position: absolute; inset: 0; z-index: 2; pointer-events: none; opacity: 0; background: linear-gradient(115deg, transparent 35%, color-mix(in srgb, var(--ds-particle-gold) 70%, white) 50%, transparent 65%); transform: translateX(100%); mix-blend-mode: soft-light; }
 .identity:is(:hover, :focus-visible) .cat-avatar::before, .cat-avatar:hover::before { opacity: 1; }
 .identity:is(:hover, :focus-visible) .cat-avatar, .cat-avatar:hover { box-shadow: 0 0 14px color-mix(in srgb, var(--ds-particle-gold) 40%, transparent); }
 @media (prefers-reduced-motion: no-preference) {
@@ -104,7 +104,7 @@ function showBeat(i: number) {
   .identity:is(:hover, :focus-visible) .cat-avatar::after, .cat-avatar:hover::after { opacity: 1; animation: cat-sheen 760ms ease-out 1 forwards; }
 }
 @keyframes cat-wiggle { 0% { rotate: 0deg; } 25% { rotate: -4deg; } 55% { rotate: 4deg; } 80% { rotate: -2deg; } 100% { rotate: 0deg; } }
-@keyframes cat-sheen { from { background-position: 130% 0; } to { background-position: -30% 0; } }
+@keyframes cat-sheen { from { transform: translateX(100%); } to { transform: translateX(-100%); } }
 .beat { padding-inline-start: .85rem; border-inline-start: 2px solid var(--ds-border); user-select: text; }
 .beat:is(:hover, :focus-visible) { border-color: var(--ds-accent); background-color: var(--ds-surface-interactive); }
 @media (prefers-reduced-motion: reduce) { .cat-avatar .cat-hover { scale: none; } }

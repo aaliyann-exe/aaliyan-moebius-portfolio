@@ -1,19 +1,12 @@
 <script setup lang="ts">
 import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
-import { DialogClose, DialogContent, DialogOverlay, DialogPortal, DialogRoot, DialogTitle, DialogTrigger } from 'reka-ui'
+import { useCraftInspector } from '@/composables/useCraftInspector'
 import { registerTickerCallback, scrollToAct, useContinuumState } from '@/composables/useMasterTicker'
-import { ACTS, CAT_AVATARS, PROFILE, type ActId } from '@/data/portfolio'
+import { ACTS, CAT_AVATARS, PROFILE } from '@/data/portfolio'
 import { vMagnetic } from './magnetic'
 import MusicVisualizer from '@/components/chrome/MusicVisualizer.vue'
 import { foley, isPlaying, readActiveSpectrum } from '@/components/chrome/lofiEngine'
 import { useTheme } from '@/composables/useTheme'
-
-const links = [
-  { label: 'Email', hint: PROFILE.email, href: `mailto:${PROFILE.email}` },
-  { label: 'GitHub', hint: 'aaliyann-exe', href: PROFILE.github },
-  { label: 'LinkedIn', hint: 'aaliyan-amjad', href: PROFILE.linkedin },
-  { label: 'Resume', hint: 'PDF', href: PROFILE.resumePdf },
-]
 
 const state = useContinuumState()
 const { isLight, toggleTheme } = useTheme()
@@ -25,7 +18,7 @@ function flipTheme() {
 }
 const act = computed(() => ACTS[state.activeActIndex] ?? ACTS[0]!)
 
-const open = ref(false)
+const inspector = useCraftInspector()
 const condensed = ref(false)
 const isMac = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform)
 const shortcut = isMac ? 'Cmd K' : 'Ctrl K'
@@ -33,10 +26,10 @@ const shortcut = isMac ? 'Cmd K' : 'Ctrl K'
 const pill = ref<HTMLElement | null>(null)
 const list = ref<HTMLElement | null>(null)
 const ring = ref<SVGCircleElement | null>(null)
-const reduceMotion = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches
 const marker = ref({ x: 0, width: 0 })
+let pillRect: DOMRect | null = null
+const dropPillRect = () => { pillRect = null }
 
-let pending = 0
 let unregister: (() => void) | null = null
 let resizeObserver: ResizeObserver | null = null
 
@@ -61,43 +54,9 @@ function frame() {
 function sheen(event: PointerEvent) {
   const el = pill.value
   if (!el) return
-  const rect = el.getBoundingClientRect()
-  el.style.setProperty('--sheen-x', `${(event.clientX - rect.left).toFixed(0)}px`)
-  el.style.setProperty('--sheen-y', `${(event.clientY - rect.top).toFixed(0)}px`)
-}
-
-function onShortcut(event: KeyboardEvent) {
-  if ((event.metaKey || event.ctrlKey) && !event.altKey && event.key.toLowerCase() === 'k') {
-    event.preventDefault()
-    open.value = !open.value
-  }
-}
-
-const rows = (root: EventTarget | null) =>
-  Array.from((root as HTMLElement | null)?.querySelectorAll<HTMLElement>('[data-row]') ?? [])
-
-function onOpenFocus(event: Event) {
-  event.preventDefault()
-  rows(event.target)[state.activeActIndex]?.focus()
-}
-
-function onRowKeys(event: KeyboardEvent) {
-  const items = rows(event.currentTarget)
-  const at = items.indexOf(document.activeElement as HTMLElement)
-  const next = event.key === 'ArrowDown' ? at + 1
-    : event.key === 'ArrowUp' ? (at < 0 ? items.length - 1 : at - 1)
-    : event.key === 'Home' ? 0
-    : event.key === 'End' ? items.length - 1
-    : null
-  if (next === null) return
-  event.preventDefault()
-  items[(next + items.length) % items.length]?.focus()
-}
-
-function jump(id: ActId) {
-  open.value = false
-  // let the dialog release its scroll lock before travelling
-  pending = window.setTimeout(() => scrollToAct(id), 60)
+  pillRect ??= el.getBoundingClientRect()
+  el.style.setProperty('--sheen-x', `${(event.clientX - pillRect.left).toFixed(0)}px`)
+  el.style.setProperty('--sheen-y', `${(event.clientY - pillRect.top).toFixed(0)}px`)
 }
 
 function detent(event: PointerEvent) {
@@ -108,38 +67,23 @@ function toggleDeck(detail: { open?: boolean; play?: boolean } = {}) {
   window.dispatchEvent(new CustomEvent('continuum:toggle-deck', { detail }))
 }
 
-function quick(action: 'deck' | 'telemetry' | 'theme') {
-  if (action === 'theme') {
-    flipTheme()
-    return
-  }
-  open.value = false
-  // after the dialog has handed focus back
-  pending = window.setTimeout(() => {
-    if (action === 'deck') toggleDeck()
-    else window.dispatchEvent(new CustomEvent('continuum:telemetry-toggle'))
-  }, 60)
-}
-
 onMounted(() => {
   unregister = registerTickerCallback(frame)
-  window.addEventListener('keydown', onShortcut)
-  resizeObserver = new ResizeObserver(place)
+  window.addEventListener('resize', dropPillRect, { passive: true })
+  resizeObserver = new ResizeObserver(() => { dropPillRect(); place() })
   if (list.value) resizeObserver.observe(list.value)
   void document.fonts?.ready.then(place)
 })
 onUnmounted(() => {
   unregister?.()
   resizeObserver?.disconnect()
-  window.removeEventListener('keydown', onShortcut)
-  window.clearTimeout(pending)
+  window.removeEventListener('resize', dropPillRect)
 })
 </script>
 
 <template>
   <header class="pointer-events-none fixed inset-x-0 top-0 z-40 flex justify-center px-3 pt-3">
-    <DialogRoot v-model:open="open">
-      <div ref="pill" class="island pointer-events-auto flex w-full items-center justify-between gap-2" :class="{ 'is-condensed': condensed }" @pointermove="sheen">
+      <div ref="pill" class="island pointer-events-auto flex w-full items-center justify-between gap-2" :class="{ 'is-condensed': condensed }" @pointerenter="dropPillRect" @pointermove="sheen">
         <button type="button" class="badge tactile flex items-center gap-2" :aria-label="`${PROFILE.fullName}, act ${act.roman} of VII. Back to top`" @click="scrollToAct('hero')">
           <span class="relative grid size-11 place-items-center">
             <svg class="absolute inset-0 size-full -rotate-90" viewBox="0 0 44 44" aria-hidden="true">
@@ -150,7 +94,6 @@ onUnmounted(() => {
                 <stop offset="0.55" stop-color="#ffc355" />
                 <stop offset="0.75" stop-color="#ffe5a4" />
                 <stop offset="1" stop-color="#b92920" />
-                <animateTransform v-if="!reduceMotion" attributeName="gradientTransform" type="rotate" from="0 22 22" to="360 22 22" dur="8s" repeatCount="indefinite" />
               </linearGradient>
             </defs>
               <circle cx="22" cy="22" r="20" fill="none" stroke="var(--ds-border)" stroke-width="2" />
@@ -217,66 +160,14 @@ onUnmounted(() => {
           <button type="button" class="audio tactile" aria-label="Open and play Lo-Fi Deck" @click="toggleDeck({ open: true, play: true })">
             <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M5 11.5V3l9-1.5V10a2.25 2.25 0 1 1-1.5-2.1V4.8L6.5 5.8v5.7A2.25 2.25 0 1 1 5 9.4z" /></svg>
           </button>
-          <DialogTrigger class="trigger tactile" aria-keyshortcuts="Control+K Meta+K" @pointerenter="detent">
+          <button type="button" class="trigger tactile" aria-haspopup="dialog" :aria-expanded="inspector.paletteOpen" aria-keyshortcuts="Control+K Meta+K" @click="inspector.paletteOpen = true" @pointerenter="detent">
             <span class="lg:hidden">Menu</span>
             <span class="hidden lg:inline">Index</span>
             <kbd class="data-text text-muted hidden lg:inline">{{ shortcut }}</kbd>
-          </DialogTrigger>
+          </button>
         </div>
       </div>
 
-      <DialogPortal>
-        <DialogOverlay class="overlay fixed inset-0 z-50" />
-        <DialogContent class="palette fixed z-50 overflow-y-auto" data-lenis-prevent :aria-describedby="undefined" @open-auto-focus="onOpenFocus" @keydown="onRowKeys">
-          <div class="flex items-center justify-between gap-4">
-            <DialogTitle class="font-display text-lg">Quick jump</DialogTitle>
-            <DialogClose class="trigger tactile">Close</DialogClose>
-          </div>
-          <ul class="mt-3" aria-label="Sections">
-            <li v-for="(item, i) in ACTS" :key="item.id">
-              <button
-                type="button"
-                data-row
-                class="row tactile"
-                :class="{ 'is-active': state.activeActIndex === i }"
-                :aria-current="state.activeActIndex === i ? 'location' : undefined"
-                @click="jump(item.id)"
-              >
-                <span>{{ item.label }}</span>
-                <span class="data-text text-muted">{{ item.roman }}</span>
-              </button>
-            </li>
-          </ul>
-          <ul class="mt-3 border-t border-line pt-3" aria-label="Quick actions">
-            <li>
-              <button type="button" data-row class="row tactile" @click="quick('deck')">
-                <span>Toggle Lo-Fi Deck</span>
-              </button>
-            </li>
-            <li>
-              <button type="button" data-row class="row tactile" :aria-pressed="isLight" @click="quick('theme')">
-                <span>{{ isLight ? 'Switch to Dark theme' : 'Switch to Light theme' }}</span>
-                <kbd class="data-text text-muted">{{ isLight ? 'Light on' : 'Dark on' }}</kbd>
-              </button>
-            </li>
-            <li>
-              <button type="button" data-row class="row tactile" aria-keyshortcuts="Shift+D" @click="quick('telemetry')">
-                <span>Toggle Craft Telemetry HUD</span>
-                <kbd class="data-text text-muted">Shift + D</kbd>
-              </button>
-            </li>
-          </ul>
-          <ul class="mt-3 border-t border-line pt-3" aria-label="Direct links">
-            <li v-for="link in links" :key="link.label">
-              <a data-row class="row tactile" :href="link.href" :target="link.href.startsWith('http') ? '_blank' : undefined" rel="noopener noreferrer">
-                <span>{{ link.label }}</span>
-                <span class="data-text text-muted truncate">{{ link.hint }}</span>
-              </a>
-            </li>
-          </ul>
-        </DialogContent>
-      </DialogPortal>
-    </DialogRoot>
   </header>
 </template>
 
@@ -330,7 +221,7 @@ onUnmounted(() => {
 .cat-avatar .cat-hover { opacity: 0; scale: 0.92; }
 .badge:hover .cat-hover, .badge:focus-visible .cat-hover, .cat-avatar:hover .cat-hover { opacity: 1; scale: 1; }
 .cat-avatar::before { content: ''; position: absolute; inset: 0; z-index: 1; pointer-events: none; border-radius: inherit; opacity: 0; box-shadow: inset 0 0 10px color-mix(in srgb, var(--ds-particle-gold) 55%, transparent); }
-.cat-avatar::after { content: ''; position: absolute; inset: 0; z-index: 2; pointer-events: none; border-radius: inherit; opacity: 0; background: linear-gradient(115deg, transparent 35%, color-mix(in srgb, var(--ds-particle-gold) 70%, white) 50%, transparent 65%); background-size: 250% 100%; background-position: 130% 0; mix-blend-mode: soft-light; }
+.cat-avatar::after { content: ''; position: absolute; inset: 0; z-index: 2; pointer-events: none; border-radius: inherit; opacity: 0; background: linear-gradient(115deg, transparent 35%, color-mix(in srgb, var(--ds-particle-gold) 70%, white) 50%, transparent 65%); transform: translateX(100%); mix-blend-mode: soft-light; }
 .badge:is(:hover, :focus-visible) .cat-avatar { box-shadow: 0 0 0 1px var(--ds-particle-gold), 0 0 12px color-mix(in srgb, var(--ds-particle-gold) 45%, transparent); }
 .badge:is(:hover, :focus-visible) .cat-avatar::before { opacity: 1; }
 @media (prefers-reduced-motion: no-preference) {
@@ -341,7 +232,7 @@ onUnmounted(() => {
   .badge:is(:hover, :focus-visible) .cat-avatar::after { opacity: 1; animation: cat-sheen 760ms ease-out 1 forwards; }
 }
 @keyframes cat-wiggle { 0% { rotate: 0deg; } 25% { rotate: -4deg; } 55% { rotate: 4deg; } 80% { rotate: -2deg; } 100% { rotate: 0deg; } }
-@keyframes cat-sheen { from { background-position: 130% 0; } to { background-position: -30% 0; } }
+@keyframes cat-sheen { from { transform: translateX(100%); } to { transform: translateX(-100%); } }
 .numeral { min-width: 2.2em; text-align: left; color: var(--ds-text); }
 
 .marker {
@@ -434,15 +325,14 @@ onUnmounted(() => {
 .trigger:hover { border-color: var(--ds-accent); }
 
 /* directional sheen */
-.link, .trigger, .row {
+.link, .trigger {
   background-image: linear-gradient(105deg, transparent 38%, color-mix(in srgb, var(--ds-accent) 22%, transparent) 50%, transparent 62%);
   background-size: 260% 100%;
   background-position: 100% 0;
   background-repeat: no-repeat;
 }
 .trigger { transition: background-position 480ms var(--ease-out-quint), border-color 180ms var(--ease-out-quint), translate 180ms var(--ease-out-quint), scale 160ms var(--ease-out-quint); }
-.row { transition: background-position 480ms var(--ease-out-quint), scale 160ms var(--ease-out-quint); }
-.link:hover, .trigger:hover, .row:hover { background-position: 0 0; }
+.link:hover, .trigger:hover { background-position: 0 0; }
 .trigger:hover { translate: 0 -1px; }
 .link::after {
   content: '';
@@ -457,48 +347,6 @@ onUnmounted(() => {
   transition: scale 280ms var(--ease-out-quint);
 }
 .link:hover::after, .link:focus-visible::after { scale: 1 1; transform-origin: left; }
-
-.overlay {
-  background: color-mix(in srgb, var(--ds-surface) 62%, transparent);
-  backdrop-filter: blur(6px);
-  -webkit-backdrop-filter: blur(6px);
-}
-.palette {
-  top: 0.75rem;
-  left: 0.75rem;
-  right: 0.75rem;
-  max-height: calc(100dvh - 1.5rem);
-  padding: 1rem;
-  border: 1px solid color-mix(in srgb, var(--ds-text) 14%, transparent);
-  border-radius: 20px;
-  background: color-mix(in srgb, var(--ds-surface-elevated) 88%, transparent);
-  backdrop-filter: blur(18px) saturate(140%);
-  -webkit-backdrop-filter: blur(18px) saturate(140%);
-}
-@media (prefers-reduced-motion: no-preference) {
-  .palette[data-state='open'] { animation: drop 320ms var(--ease-out-quint); }
-}
-@keyframes drop {
-  from { opacity: 0; translate: 0 -0.75rem; }
-}
-@media (min-width: 64rem) {
-  .palette { top: 12dvh; left: 0; right: 0; width: 32rem; max-height: 80dvh; margin-inline: auto; }
-}
-
-.row {
-  display: flex;
-  width: 100%;
-  min-height: 2.75rem;
-  align-items: center;
-  justify-content: space-between;
-  gap: 1rem;
-  padding: 0 0.75rem;
-  border-radius: 10px;
-  color: var(--ds-text);
-}
-.row:hover,
-.row:focus-visible { background: var(--ds-surface-interactive); }
-.row.is-active { color: var(--ds-accent); }
 
 /* ── hover pass: Dark Continuum V2 ── */
 .island { transition-property: max-width, min-height, padding, background-color, border-color, box-shadow; }
@@ -518,27 +366,7 @@ onUnmounted(() => {
 .trigger:focus-visible { border-color: var(--ds-accent); background-position: 0 0; }
 .trigger:hover { box-shadow: inset 0 -2px 0 var(--ds-accent); }
 .trigger kbd { transition: color 180ms var(--ease-out-quint), text-shadow 220ms var(--ease-out-quint); }
-.trigger:is(:hover, :focus-visible) kbd, .row:is(:hover, :focus-visible) kbd { color: var(--ds-particle-gold); text-shadow: 0 0 8px color-mix(in srgb, var(--ds-particle-gold) 50%, transparent); }
-.row { position: relative; transition: background-position 480ms var(--ease-out-quint), scale 160ms var(--ease-out-quint), background-color 180ms var(--ease-out-quint), color 180ms var(--ease-out-quint); }
-.row::before {
-  content: '';
-  position: absolute;
-  top: 0.55rem;
-  bottom: 0.55rem;
-  left: 0;
-  width: 2px;
-  background: linear-gradient(var(--ds-accent), var(--ds-particle-gold));
-  transform: scaleY(0);
-  transform-origin: bottom;
-  transition: transform 320ms var(--ease-out-expo);
-}
-.row:is(:hover, :focus-visible)::before { transform: scaleY(1); }
-.row:focus-visible { background-position: 0 0; }
-.row:is(:hover, :focus-visible) > .data-text { color: var(--ds-text); }
-.row > .data-text { transition: color 180ms var(--ease-out-quint); }
-@media (prefers-reduced-motion: reduce) {
-  .row::before { transition: none; }
-}
+.trigger:is(:hover, :focus-visible) kbd { color: var(--ds-particle-gold); text-shadow: 0 0 8px color-mix(in srgb, var(--ds-particle-gold) 50%, transparent); }
 /* ── Fire / Ice theme toggle ── */
 .theme-toggle {
   display: inline-flex;
@@ -608,17 +436,7 @@ onUnmounted(() => {
 :root[data-theme='light'] .header-wave.is-live:is(:hover, :focus-visible) { filter: drop-shadow(0 0 6px var(--ds-frost-glint)); }
 :root[data-theme='light'] .cat-avatar::after { background: linear-gradient(115deg, transparent 35%, rgb(255 255 255 / 0.85) 50%, transparent 65%); background-size: 250% 100%; background-position: 130% 0; }
 :root[data-theme='light'] .badge:is(:hover, :focus-visible) .numeral { text-shadow: none; }
-:root[data-theme='light'] .trigger:is(:hover, :focus-visible) kbd,
-:root[data-theme='light'] .row:is(:hover, :focus-visible) kbd { text-shadow: none; }
-:root[data-theme='light'] .overlay { background: var(--ds-scrim); }
-:root[data-theme='light'] .palette {
-  border-color: var(--ds-border);
-  background: var(--ds-glass-strong);
-  backdrop-filter: blur(22px) saturate(180%);
-  -webkit-backdrop-filter: blur(22px) saturate(180%);
-  box-shadow: var(--ds-shadow-lift), inset 0 1px 0 var(--ds-sheen);
-}
-:root[data-theme='light'] .row::before { background: linear-gradient(var(--ds-accent), var(--ds-frost-glint)); }
+:root[data-theme='light'] .trigger:is(:hover, :focus-visible) kbd { text-shadow: none; }
 
 /* ── Fire: molten lava ring ── */
 :root:not([data-theme='light']) .lava-ring {

@@ -66,28 +66,41 @@ function unlight(root: Object3D): void {
   for (const light of lights) light.removeFromParent()
 }
 
+const nextTask = () => new Promise<void>((resolve) => { setTimeout(resolve) })
+
 export class PersonalWorldsScene {
   private readonly renderer: WebGLRenderer
-  private readonly stopTheme: () => void
+  private stopTheme: () => void = () => {}
   private readonly entries = new Map<SceneId, Entry>()
-  private readonly observer: IntersectionObserver
+  private observer: IntersectionObserver | null = null
   private visible = false
-  private readonly renderEntries: Entry[]
+  private renderEntries: Entry[] = []
   private height = 0
   private readonly maxDpr: number
 
-  /** throws when no WebGL context is available */
-  constructor(canvas: HTMLCanvasElement, onExplode?: () => void, lite = false, onPortraitReady = () => {}) {
+  /** throws when no WebGL context is available; call load() before rendering */
+  constructor(private readonly canvas: HTMLCanvasElement, private readonly onExplode?: () => void, lite = false, private readonly onPortraitReady = () => {}) {
     this.maxDpr = lite ? 1.25 : 1.5
     this.renderer = new WebGLRenderer({ canvas, alpha: true, antialias: !lite })
+    // reading shader logs back stalls the GPU; keep it for development
+    this.renderer.debug.checkShaderErrors = import.meta.env.DEV
     this.renderer.autoClear = false
+    // glass and ice refract a half-size copy of the scene; the slots are too small to show it
+    this.renderer.transmissionResolutionScale = 0.5
+  }
 
-    const models: WorldModelController<SceneId>[] = [
-      createPortraitMonolith(onPortraitReady), createPerfumeModel(), createCoffeeModel(),
-      createDonutModel(), createTntModel(onExplode), createPlushModel(),
+  /** Builds and compiles one toy per task, so the page keeps scrolling while they load. */
+  async load(): Promise<void> {
+    const builders: Array<() => WorldModelController<SceneId>> = [
+      () => createPortraitMonolith(this.onPortraitReady), createPerfumeModel, createCoffeeModel,
+      createDonutModel, () => createTntModel(this.onExplode), createPlushModel,
     ]
+    const models: WorldModelController<SceneId>[] = []
     const studios: Array<(ice: boolean) => void> = []
-    for (const model of models) {
+    for (const build of builders) {
+      await nextTask()
+      const model = build()
+      models.push(model)
       const { extent, y } = FIT[model.id]
       const scene = new Scene()
       unlight(model.group)
@@ -108,7 +121,7 @@ export class PersonalWorldsScene {
     this.observer = new IntersectionObserver(entries => {
       this.visible = entries[entries.length - 1].isIntersecting
     })
-    this.observer.observe(canvas)
+    this.observer.observe(this.canvas)
     let previousTheme: boolean | undefined
     this.stopTheme = observeIceTheme(ice => {
       if (ice === previousTheme) return
@@ -117,7 +130,18 @@ export class PersonalWorldsScene {
       for (const update of studios) update(ice)
       for (const model of models) model.setIceTheme?.(ice)
     })
+    const r = this.renderer
+    for (const { scene, camera } of this.renderEntries) {
+      await r.compileAsync(scene, camera)
+      await nextTask()
+      // one tiny draw uploads textures and builds the refraction pass before the toy is on screen
+      r.setViewport(0, 0, 2, 2)
+      r.render(scene, camera)
+    }
+    r.clear()
   }
+
+  get isLost(): boolean { return this.renderer.getContext().isContextLost() }
 
   /** slot centre and edge in CSS px, relative to the canvas top-left */
   setSlotRect(id: SceneId, cx: number, cy: number, size: number): void {
@@ -185,7 +209,7 @@ export class PersonalWorldsScene {
       model.dispose()
       scene.clear()
     }
-    this.observer.disconnect()
+    this.observer?.disconnect()
     this.renderEntries.length = 0
     this.entries.clear()
     this.renderer.dispose()

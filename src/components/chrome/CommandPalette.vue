@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, nextTick, onUnmounted, ref, watch } from 'vue'
-import { DialogContent, DialogDescription, DialogOverlay, DialogPortal, DialogRoot, DialogTitle } from 'reka-ui'
+import { DialogClose, DialogContent, DialogDescription, DialogOverlay, DialogPortal, DialogRoot, DialogTitle } from 'reka-ui'
 import { useCraftInspector } from '@/composables/useCraftInspector'
 import { scrollToAct, selectProject } from '@/composables/useMasterTicker'
 import { useTheme } from '@/composables/useTheme'
@@ -15,8 +15,9 @@ const query = ref('')
 const active = ref(0)
 const status = ref('')
 let pending = 0
+let returnFocus: HTMLElement | null = null
 
-const emit = (name: string) => window.dispatchEvent(new CustomEvent(name))
+const emit = (name: string, detail?: unknown) => window.dispatchEvent(new CustomEvent(name, { detail }))
 const visit = (url: string) => window.open(url, '_blank', 'noopener,noreferrer')
 /** travel after the dialog has released its scroll lock and focus */
 function later(fn: () => void) {
@@ -42,22 +43,23 @@ const commands: Command[] = [
     id: `project-${project.slug}`, group: 'Projects', label: project.title,
     run: () => later(() => selectProject(project.slug)),
   })),
+  { id: 'telemetry', group: 'Inspector', label: 'Toggle Craft Telemetry', hint: 'Shift D', run: () => later(() => emit('continuum:telemetry-toggle')) },
   { id: 'wireframe', group: 'Inspector', label: 'Toggle Wireframe', hint: 'X', run: () => { inspector.wireframeMode = !inspector.wireframeMode } },
   { id: 'contrast', group: 'Inspector', label: 'Toggle Contrast Probe', run: () => { inspector.contrastProbeMode = !inspector.contrastProbeMode } },
   { id: 'tabs', group: 'Inspector', label: 'Toggle Tab Order', run: () => { inspector.tabOrderMode = !inspector.tabOrderMode } },
   {
     id: 'theme', group: 'Theme', keywords: 'theme mode light dark fire ice toggle appearance colour color',
-    get label() { return isLight.value ? 'Switch to Fire theme (dark)' : 'Switch to Ice theme (light)' },
-    get hint() { return isLight.value ? 'Ice → Fire' : 'Fire → Ice' },
+    get label() { return isLight.value ? 'Switch to Dark theme' : 'Switch to Light theme' },
     run: toggleTheme,
   },
-  { id: 'lofi', group: 'Audio', label: 'Toggle Lo-fi', run: () => emit('aaliyan:toggle-lofi') },
+  { id: 'deck', group: 'Audio', label: 'Open or Close Lo-Fi Deck', run: () => later(() => emit('continuum:toggle-deck', {})) },
+  { id: 'lofi', group: 'Audio', label: 'Play or Pause Lo-Fi', run: () => emit('aaliyan:toggle-lofi') },
   { id: 'sfx', group: 'Audio', label: 'Toggle Sound Effects', run: () => emit('aaliyan:toggle-sfx') },
   { id: 'email', group: 'Links', label: 'Copy Email', hint: PROFILE.email, run: copyEmail },
-  { id: 'resume', group: 'Links', label: 'Open Resume', run: () => visit(PROFILE.resumeWeb) },
+  { id: 'resume', group: 'Links', label: 'Open Résumé', keywords: 'resume cv', run: () => visit(PROFILE.resumeWeb) },
+  { id: 'resume-pdf', group: 'Links', label: 'Open Résumé PDF', keywords: 'resume cv print', run: () => visit(PROFILE.resumePdf) },
   { id: 'github', group: 'Links', label: 'Open GitHub', run: () => visit(PROFILE.github) },
   { id: 'linkedin', group: 'Links', label: 'Open LinkedIn', run: () => visit(PROFILE.linkedin) },
-  { id: 'vault', group: 'Admin', label: 'Open Admin Vault', run: () => later(() => emit('aaliyan:open-vault')) },
 ]
 
 const results = computed(() => {
@@ -92,9 +94,22 @@ watch(query, () => { active.value = 0 })
 watch(() => inspector.paletteOpen, (open) => {
   lock(open)
   if (!open) return
+  returnFocus = document.activeElement as HTMLElement | null
   query.value = ''
   active.value = 0
 })
+/** focusing the field on a touch screen would open the keyboard over the list */
+function onOpenFocus(event: Event) {
+  if (!window.matchMedia('(pointer: coarse)').matches) return
+  event.preventDefault()
+  ;(event.target as HTMLElement | null)?.focus()
+}
+/** the palette opens from several places, so there is no single trigger for the dialog to return to */
+function onCloseFocus(event: Event) {
+  event.preventDefault()
+  returnFocus?.focus({ preventScroll: true })
+}
+
 onUnmounted(() => {
   window.clearTimeout(pending)
   if (inspector.paletteOpen) lock(false)
@@ -106,14 +121,17 @@ onUnmounted(() => {
   <DialogRoot v-model:open="inspector.paletteOpen">
     <DialogPortal>
       <DialogOverlay class="palette-overlay" />
-      <DialogContent class="palette" data-no-blackhole @keydown="onKeys">
+      <DialogContent class="palette" data-no-blackhole @open-auto-focus="onOpenFocus" @close-auto-focus="onCloseFocus" @keydown="onKeys">
         <DialogTitle class="sr-only">Command palette</DialogTitle>
         <DialogDescription class="sr-only">Search commands, move with arrow keys, run with Enter.</DialogDescription>
+        <div class="palette-head">
         <input
           v-model="query" class="palette-input" type="text" role="combobox" aria-label="Search commands"
           aria-controls="cmd-list" aria-expanded="true" autocomplete="off" spellcheck="false" placeholder="Search commands"
           :aria-activedescendant="results[active] ? `cmd-${results[active]!.id}` : undefined"
         >
+        <DialogClose class="palette-close tactile" @keydown.enter.stop>Close</DialogClose>
+        </div>
         <ul id="cmd-list" class="palette-list" role="listbox" aria-label="Commands" data-lenis-prevent>
           <li
             v-for="(command, i) in results" :id="`cmd-${command.id}`" :key="command.id" class="palette-row"
@@ -142,6 +160,14 @@ onUnmounted(() => {
 }
 .palette-input { width: 100%; padding: 0.85rem 1rem; border: 0; border-bottom: 1px solid var(--ds-border); background: transparent; color: inherit; }
 .palette-input:focus-visible { outline: 2px solid var(--ds-accent); outline-offset: -2px; }
+.palette-head { display: flex; }
+.palette-close { flex: none; min-width: 44px; padding: 0 1rem; border-bottom: 1px solid var(--ds-border); color: var(--ds-text-muted); font-size: 0.875rem; }
+.palette-close:is(:hover, :focus-visible) { color: var(--ds-text); }
+.palette:focus-visible { outline: none; }
+@media (pointer: coarse) {
+  .palette { top: 0.75rem; max-height: calc(100dvh - 1.5rem); }
+  .palette .palette-row { min-height: 44px; align-items: center; }
+}
 .palette-list { margin: 0; padding: 0.3rem; overflow-y: auto; overscroll-behavior: contain; list-style: none; }
 .palette-row { display: grid; grid-template-columns: 6rem 1fr auto; gap: 0.75rem; align-items: baseline; padding: 0.5rem 0.7rem; border-radius: 2px; cursor: pointer; }
 .palette-row[aria-selected='true'] { background: var(--ds-surface-interactive); box-shadow: inset 2px 0 0 var(--ds-accent); }
