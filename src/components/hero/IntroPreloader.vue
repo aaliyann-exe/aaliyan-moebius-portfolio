@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, onUnmounted, ref } from 'vue'
+import { onMounted, onUnmounted, ref } from 'vue'
 import { registerTickerCallback, useContinuumState } from '@/composables/useMasterTicker'
 
 type Phase = 'loading' | 'tearing' | 'done'
@@ -14,11 +14,11 @@ const SEEN_KEY = 'continuum:intro-seen'
 
 const state = useContinuumState()
 const phase = ref<Phase>(state.isReducedMotion ? 'done' : 'loading')
-const progress = ref(0)
-const tear = ref(0)
-const percent = computed(() => Math.floor(progress.value * 100))
-const rootStyle = computed(() => ({ '--p': progress.value.toFixed(4), '--t': tear.value.toFixed(4) }))
+const rootEl = ref<HTMLElement | null>(null)
+const unitEl = ref<HTMLElement | null>(null)
+const pctEl = ref<HTMLElement | null>(null)
 document.documentElement.dataset.introPhase = phase.value
+let lastPct = -1
 
 let elapsed = 0
 let lastAt = 0
@@ -40,7 +40,9 @@ function skip() {
   if (skipped || phase.value === 'done') return
   skipped = true
   if (elapsed < REVEAL_MS) elapsed = REVEAL_MS
-  progress.value = 1
+  rootEl.value?.style.setProperty('--p', '1.0000')
+  if (pctEl.value) pctEl.value.textContent = '100'
+  unitEl.value?.setAttribute('aria-valuenow', '100')
   speed = (DONE_MS - REVEAL_MS) / SKIP_TEAR_MS
 }
 function onSkipKey(event: KeyboardEvent) {
@@ -76,8 +78,16 @@ function step() {
   const now = performance.now()
   elapsed += (now - lastAt) * speed
   lastAt = now
-  progress.value = Math.min(1, elapsed / CHARGE_MS)
-  tear.value = Math.min(1, Math.max(0, (elapsed - REVEAL_MS) / (DONE_MS - REVEAL_MS)))
+  const p = Math.min(1, elapsed / CHARGE_MS)
+  const t = Math.min(1, Math.max(0, (elapsed - REVEAL_MS) / (DONE_MS - REVEAL_MS)))
+  rootEl.value?.style.setProperty('--p', p.toFixed(4))
+  rootEl.value?.style.setProperty('--t', t.toFixed(4))
+  const pct = Math.floor(p * 100)
+  if (pct !== lastPct) {
+    lastPct = pct
+    if (pctEl.value) pctEl.value.textContent = String(pct).padStart(2, '0')
+    unitEl.value?.setAttribute('aria-valuenow', String(pct))
+  }
   if (elapsed >= REVEAL_MS && phase.value === 'loading') {
     phase.value = 'tearing'
     document.documentElement.dataset.introPhase = 'entering'
@@ -100,10 +110,10 @@ onUnmounted(finish)
 </script>
 
 <template>
-  <div v-if="phase !== 'done'" class="intro" :class="phase" :style="rootStyle" data-no-blackhole>
+  <div v-if="phase !== 'done'" ref="rootEl" class="intro" :class="phase" data-no-blackhole>
     <div class="glow" aria-hidden="true" />
-    <div class="unit" role="progressbar" aria-label="Loading site"
-      aria-valuemin="0" aria-valuemax="100" :aria-valuenow="percent">
+    <div ref="unitEl" class="unit" role="progressbar" aria-label="Loading site"
+      aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
       <svg class="emblem" viewBox="0 0 120 120" fill="none" aria-hidden="true">
         <rect class="frame" x="4" y="4" width="112" height="112" pathLength="1" />
         <path class="stroke s1" d="M14 92 L44 28 L74 92" pathLength="1" />
@@ -113,7 +123,7 @@ onUnmounted(finish)
       </svg>
       <div class="readout" aria-hidden="true">
         <span class="bar"><i /></span>
-        <span class="pct">{{ String(percent).padStart(2, '0') }}</span>
+        <span ref="pctEl" class="pct">00</span>
       </div>
     </div>
   </div>

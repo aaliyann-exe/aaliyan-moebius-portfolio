@@ -1,4 +1,4 @@
-import { registerTickerCallback, useContinuumState } from '@/composables/useMasterTicker'
+import { getViewportSize, registerTickerCallback, useContinuumState } from '@/composables/useMasterTicker'
 
 /** share of the viewport a boundary takes to travel before a transition completes */
 const SPAN = 0.85
@@ -19,8 +19,17 @@ export function initSectionTransitions(): () => void {
   const state = useContinuumState()
   let boxes: Box[] = []
   let dirty = true
+  let measureRaf = 0
   const written = new Map<HTMLElement, string>()
-  const invalidate = () => { dirty = true }
+  const invalidate = () => {
+    dirty = true
+    if (!measureRaf) {
+      measureRaf = requestAnimationFrame(() => {
+        measureRaf = 0
+        if (dirty) measure()
+      })
+    }
+  }
   const observer = new ResizeObserver(invalidate)
   observer.observe(document.body)
   window.addEventListener('resize', invalidate, { passive: true })
@@ -32,6 +41,7 @@ export function initSectionTransitions(): () => void {
   }
 
   const measure = () => {
+    dirty = false
     const y = window.scrollY
     const sections = Array.from(document.querySelectorAll<HTMLElement>('[data-act]'))
       .filter((el) => !el.closest('[data-loop-clone]'))
@@ -40,8 +50,6 @@ export function initSectionTransitions(): () => void {
       const rect = el.getBoundingClientRect()
       return { el, top: rect.top + y, height: rect.height }
     })
-    // sections may still be mounting
-    dirty = boxes.length < 7
   }
 
   let lastScroll = Number.NaN
@@ -59,7 +67,7 @@ export function initSectionTransitions(): () => void {
     lastScroll = state.rawScrollY
     lastVel = state.velocity
     if (needsMeasure) measure()
-    const vh = window.innerHeight
+    const vh = getViewportSize().height
     for (const { el, top: offset, height } of boxes) {
       const top = offset - state.rawScrollY
       const bottom = top + height
@@ -82,6 +90,7 @@ export function initSectionTransitions(): () => void {
 
   stop = () => {
     unregister()
+    if (measureRaf) cancelAnimationFrame(measureRaf)
     observer.disconnect()
     window.removeEventListener('resize', invalidate)
     boxes.forEach((box) => rest(box.el))

@@ -33,8 +33,9 @@ const shortcut = isMac ? 'Cmd K' : 'Ctrl K'
 const pill = ref<HTMLElement | null>(null)
 const list = ref<HTMLElement | null>(null)
 const ring = ref<SVGCircleElement | null>(null)
-const reduceMotion = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches
 const marker = ref({ x: 0, width: 0 })
+let pillRect: DOMRect | null = null
+const dropPillRect = () => { pillRect = null }
 
 let pending = 0
 let unregister: (() => void) | null = null
@@ -61,9 +62,9 @@ function frame() {
 function sheen(event: PointerEvent) {
   const el = pill.value
   if (!el) return
-  const rect = el.getBoundingClientRect()
-  el.style.setProperty('--sheen-x', `${(event.clientX - rect.left).toFixed(0)}px`)
-  el.style.setProperty('--sheen-y', `${(event.clientY - rect.top).toFixed(0)}px`)
+  pillRect ??= el.getBoundingClientRect()
+  el.style.setProperty('--sheen-x', `${(event.clientX - pillRect.left).toFixed(0)}px`)
+  el.style.setProperty('--sheen-y', `${(event.clientY - pillRect.top).toFixed(0)}px`)
 }
 
 function onShortcut(event: KeyboardEvent) {
@@ -124,7 +125,8 @@ function quick(action: 'deck' | 'telemetry' | 'theme') {
 onMounted(() => {
   unregister = registerTickerCallback(frame)
   window.addEventListener('keydown', onShortcut)
-  resizeObserver = new ResizeObserver(place)
+  window.addEventListener('resize', dropPillRect, { passive: true })
+  resizeObserver = new ResizeObserver(() => { dropPillRect(); place() })
   if (list.value) resizeObserver.observe(list.value)
   void document.fonts?.ready.then(place)
 })
@@ -132,6 +134,7 @@ onUnmounted(() => {
   unregister?.()
   resizeObserver?.disconnect()
   window.removeEventListener('keydown', onShortcut)
+  window.removeEventListener('resize', dropPillRect)
   window.clearTimeout(pending)
 })
 </script>
@@ -139,7 +142,7 @@ onUnmounted(() => {
 <template>
   <header class="pointer-events-none fixed inset-x-0 top-0 z-40 flex justify-center px-3 pt-3">
     <DialogRoot v-model:open="open">
-      <div ref="pill" class="island pointer-events-auto flex w-full items-center justify-between gap-2" :class="{ 'is-condensed': condensed }" @pointermove="sheen">
+      <div ref="pill" class="island pointer-events-auto flex w-full items-center justify-between gap-2" :class="{ 'is-condensed': condensed }" @pointerenter="dropPillRect" @pointermove="sheen">
         <button type="button" class="badge tactile flex items-center gap-2" :aria-label="`${PROFILE.fullName}, act ${act.roman} of VII. Back to top`" @click="scrollToAct('hero')">
           <span class="relative grid size-11 place-items-center">
             <svg class="absolute inset-0 size-full -rotate-90" viewBox="0 0 44 44" aria-hidden="true">
@@ -150,7 +153,6 @@ onUnmounted(() => {
                 <stop offset="0.55" stop-color="#ffc355" />
                 <stop offset="0.75" stop-color="#ffe5a4" />
                 <stop offset="1" stop-color="#b92920" />
-                <animateTransform v-if="!reduceMotion" attributeName="gradientTransform" type="rotate" from="0 22 22" to="360 22 22" dur="8s" repeatCount="indefinite" />
               </linearGradient>
             </defs>
               <circle cx="22" cy="22" r="20" fill="none" stroke="var(--ds-border)" stroke-width="2" />
@@ -330,7 +332,7 @@ onUnmounted(() => {
 .cat-avatar .cat-hover { opacity: 0; scale: 0.92; }
 .badge:hover .cat-hover, .badge:focus-visible .cat-hover, .cat-avatar:hover .cat-hover { opacity: 1; scale: 1; }
 .cat-avatar::before { content: ''; position: absolute; inset: 0; z-index: 1; pointer-events: none; border-radius: inherit; opacity: 0; box-shadow: inset 0 0 10px color-mix(in srgb, var(--ds-particle-gold) 55%, transparent); }
-.cat-avatar::after { content: ''; position: absolute; inset: 0; z-index: 2; pointer-events: none; border-radius: inherit; opacity: 0; background: linear-gradient(115deg, transparent 35%, color-mix(in srgb, var(--ds-particle-gold) 70%, white) 50%, transparent 65%); background-size: 250% 100%; background-position: 130% 0; mix-blend-mode: soft-light; }
+.cat-avatar::after { content: ''; position: absolute; inset: 0; z-index: 2; pointer-events: none; border-radius: inherit; opacity: 0; background: linear-gradient(115deg, transparent 35%, color-mix(in srgb, var(--ds-particle-gold) 70%, white) 50%, transparent 65%); transform: translateX(100%); mix-blend-mode: soft-light; }
 .badge:is(:hover, :focus-visible) .cat-avatar { box-shadow: 0 0 0 1px var(--ds-particle-gold), 0 0 12px color-mix(in srgb, var(--ds-particle-gold) 45%, transparent); }
 .badge:is(:hover, :focus-visible) .cat-avatar::before { opacity: 1; }
 @media (prefers-reduced-motion: no-preference) {
@@ -341,7 +343,7 @@ onUnmounted(() => {
   .badge:is(:hover, :focus-visible) .cat-avatar::after { opacity: 1; animation: cat-sheen 760ms ease-out 1 forwards; }
 }
 @keyframes cat-wiggle { 0% { rotate: 0deg; } 25% { rotate: -4deg; } 55% { rotate: 4deg; } 80% { rotate: -2deg; } 100% { rotate: 0deg; } }
-@keyframes cat-sheen { from { background-position: 130% 0; } to { background-position: -30% 0; } }
+@keyframes cat-sheen { from { transform: translateX(100%); } to { transform: translateX(-100%); } }
 .numeral { min-width: 2.2em; text-align: left; color: var(--ds-text); }
 
 .marker {

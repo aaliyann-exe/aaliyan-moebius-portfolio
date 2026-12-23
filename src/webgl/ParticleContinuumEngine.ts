@@ -9,8 +9,8 @@ import {
 } from './shaders'
 import { FIRE_SURFACE, ICE_SURFACE, isIceTheme, observeIceTheme } from './theme'
 
-const fullCount = 8_192
-const lowCount = 2_048
+const fullCount = 6_144
+const lowCount = 1_536
 const fireSurface = new Color(FIRE_SURFACE).convertLinearToSRGB()
 const iceSurface = new Color(ICE_SURFACE).convertLinearToSRGB()
 const isLowTier = () => (navigator.hardwareConcurrency || 8) <= 4 || window.matchMedia('(pointer: coarse)').matches
@@ -85,7 +85,7 @@ export class ParticleContinuumEngine {
   private dirty = true
   private staticPose = false
   private readonly weak = isWeakDevice()
-  private dprCap = this.weak ? 1.15 : 1.5
+  private dprCap = this.weak ? 1.0 : 1.25
   private slowSeconds = 0
   private dprSampleMs = 0
   private frameMs = 0
@@ -271,7 +271,7 @@ export class ParticleContinuumEngine {
   }
 
   tick(state: ContinuumState, deltaMs: number) {
-    if (document.hidden) return
+    if (document.hidden || document.documentElement.dataset.introPhase === 'loading') return
     const controls = state.particleControls
     const fixed = state.isReducedMotion
     const dt = Math.max(0, Math.min(deltaMs / 1000, 0.064))
@@ -311,7 +311,7 @@ export class ParticleContinuumEngine {
         this.dprSampleMs += deltaMs
         if (this.dprSampleMs >= 1000) {
           this.dprSampleMs = 0
-          const peak = Math.min(this.weak ? 1.15 : 1.5, window.devicePixelRatio || 1)
+          const peak = Math.min(this.weak ? 1.0 : 1.25, window.devicePixelRatio || 1)
           const current = Math.min(this.dprCap, peak)
           // Weak tier: rolling FPS < 35 for 2s drops DPR to 1.0 and never climbs back.
           this.slowSeconds = this.weak && this.frameMs > 1000 / 35 ? this.slowSeconds + 1 : 0

@@ -395,6 +395,7 @@ html.has-custom-cursor:not(:has(dialog:modal)) * { cursor: none !important; }
     pointer-events: none;
   }
 
+  [data-act][data-fx] > * { will-change: transform, opacity; }
   [data-act='hero'][data-fx~='exit'] > * { opacity: calc(1 - var(--sec-exit) * 0.6); }
 
   [data-act='work'][data-fx~='enter'] > * {
@@ -461,8 +462,8 @@ html.has-custom-cursor:not(:has(dialog:modal)) * { cursor: none !important; }
     opacity: calc(1 - var(--sec-enter));
     pointer-events: none;
   }
-  [data-act='about'][data-fx~='enter']::before { left: calc((1 - var(--sec-enter)) * 50%); }
-  [data-act='about'][data-fx~='enter']::after { right: calc((1 - var(--sec-enter)) * 50%); }
+  [data-act='about'][data-fx~='enter']::before { left: 0; transform: translate3d(calc((1 - var(--sec-enter)) * 50vw), 0, 0); }
+  [data-act='about'][data-fx~='enter']::after { right: 0; transform: translate3d(calc((var(--sec-enter) - 1) * 50vw), 0, 0); }
 
   /* about -> contact: atmospheric recede, monumental horizontal release */
   [data-act='about'][data-fx~='exit'] > * {

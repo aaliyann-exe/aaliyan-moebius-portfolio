@@ -25,6 +25,25 @@ let intersection: IntersectionObserver | undefined
 let size: ResizeObserver | undefined
 let off: (() => void) | undefined
 
+let portalDocTop = 0
+let portalHeight = 0
+let stageHeight = 0
+let cloneDocTop = 0
+let portalMeasured = false
+
+function measurePortal() {
+  const host = portalRef.value, view = stage.value
+  if (!host || !view) return
+  const sy = window.scrollY
+  const rect = host.getBoundingClientRect()
+  portalDocTop = rect.top + sy
+  portalHeight = rect.height
+  stageHeight = view.clientHeight
+  if (!clone?.isConnected) clone = document.querySelector<HTMLElement>('[data-loop-clone]')
+  if (clone) cloneDocTop = clone.getBoundingClientRect().top + sy
+  portalMeasured = true
+}
+
 function clearHandoff() {
   stage.value?.style.removeProperty('--scene-alpha')
   if (!clone) return
@@ -38,15 +57,20 @@ function clearHandoff() {
 function handoff() {
   const host = portalRef.value, view = stage.value
   if (!host || !view) return -1
-  const rect = host.getBoundingClientRect()
-  const p = Math.min(1, Math.max(0, -rect.top / Math.max(1, rect.height - view.clientHeight)))
+  if (!portalMeasured) measurePortal()
+  const rectTop = portalDocTop - state.rawScrollY
+  const p = Math.min(1, Math.max(0, -rectTop / Math.max(1, portalHeight - stageHeight)))
   const t = Math.min(1, Math.max(0, (p - 0.92) / 0.08))
   const blend = t * t * (3 - 2*t)
   if (!overlapActive.value) return p
-  if (!clone?.isConnected) clone = document.querySelector<HTMLElement>('[data-loop-clone]')
+  if (!clone?.isConnected) {
+    clone = document.querySelector<HTMLElement>('[data-loop-clone]')
+    if (clone) cloneDocTop = clone.getBoundingClientRect().top + window.scrollY
+  }
   if (clone) {
     clone.classList.add('thinkpad-overlap')
-    clone.style.setProperty('--loop-rise', `${-Math.max(0, clone.getBoundingClientRect().top)}px`)
+    const cloneTop = cloneDocTop - state.rawScrollY
+    clone.style.setProperty('--loop-rise', `${-Math.max(0, cloneTop)}px`)
     // Fade through the active theme surface: the screen texture and the live hero never overlap, so no double image
     clone.style.setProperty('--loop-blend', String(Math.max(0, blend * 2 - 1)))
     view.style.setProperty('--surface-alpha', String(blend))
@@ -379,8 +403,13 @@ onMounted(() => {
     }
   })
   intersection.observe(portalRef.value!)
-  size = new ResizeObserver(() => scene.value?.resize())
+  size = new ResizeObserver(() => {
+    measurePortal()
+    scene.value?.resize()
+  })
   size.observe(stage.value!)
+  size.observe(portalRef.value!)
+  window.addEventListener('resize', measurePortal, { passive: true })
   // passive window listeners: the stage never captures wheel or scroll
   window.addEventListener('pointermove', pointerMove, { passive: true })
   window.addEventListener('pointerdown', pointerDown, { passive: true })
@@ -396,6 +425,7 @@ onUnmounted(() => {
   preload?.disconnect()
   intersection?.disconnect()
   size?.disconnect()
+  window.removeEventListener('resize', measurePortal)
   window.removeEventListener('pointermove', pointerMove)
   window.removeEventListener('pointerdown', pointerDown)
   document.documentElement.removeEventListener('pointerleave', pointerLeave)

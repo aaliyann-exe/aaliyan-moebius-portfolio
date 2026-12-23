@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
 import RippleHeading from '@/components/ui/RippleHeading.vue'
-import { measure as measureTicker, registerTickerCallback, useContinuumState } from '@/composables/useMasterTicker'
+import { getViewportSize, measure as measureTicker, registerTickerCallback, useContinuumState } from '@/composables/useMasterTicker'
 import { onThemeChange, useTheme } from '@/composables/useTheme'
 import { ALL_PROJECTS, onProjectShotError, projectShot } from '@/data/portfolio'
 import { chamberTransition, host, registerCardRect } from './chamberTransition'
@@ -58,6 +58,9 @@ let bankVel = 0
 let lastPos = 0
 let drag: { id: number; x: number; from: number; moved: boolean } | null = null
 let swallowClick = false
+let rootDocTop = 0
+let rootHeight = 0
+let rootMeasured = false
 let query: MediaQueryList | null = null
 let observer: ResizeObserver | null = null
 let unregister: (() => void) | null = null
@@ -118,13 +121,15 @@ function frame(_time: number, deltaMs: number) {
     return
   }
   if (!el || mode.value !== 'ribbon' || !size.value.w) return
-  const r = el.getBoundingClientRect()
-  const vh = window.innerHeight
-  if (r.bottom < 0 || r.top > vh) return
+  if (!rootMeasured) measure()
+  const vh = getViewportSize().height
+  const rTop = rootDocTop - state.rawScrollY
+  const rBottom = rTop + rootHeight
+  if (rBottom < 0 || rTop > vh) return
 
-  const travel = r.height - vh
+  const travel = rootHeight - vh
   // short holds at both ends so 01 and 06 rest square to the viewer
-  const progress = travel > 0 ? clamp((-r.top / travel - 0.05) / 0.9, 0, 1) : 0
+  const progress = travel > 0 ? clamp((-rTop / travel - 0.05) / 0.9, 0, 1) : 0
   const next = progress * LAST
   if (!drag) offset *= Math.exp(-Math.abs(next - scrollPos))
   scrollPos = next
@@ -132,7 +137,7 @@ function frame(_time: number, deltaMs: number) {
   if (Math.abs(scrollPos + offset - current) < 0.001) current = scrollPos + offset
 
   lean(current, deltaMs)
-  const enter = smooth(1 - r.top / vh)
+  const enter = smooth(1 - rTop / vh)
   const key = `${bank.toFixed(2)}|${current.toFixed(4)}|${enter.toFixed(3)}|${size.value.w}|${size.value.h}`
   if (key === drawn) return
   drawn = key
@@ -327,6 +332,12 @@ function measure() {
   const el = viewport.value
   if (!el) return
   size.value = { w: el.clientWidth, h: el.clientHeight, card: slots.value[0]?.offsetHeight ?? 0 }
+  if (root.value) {
+    const r = root.value.getBoundingClientRect()
+    rootDocTop = r.top + window.scrollY
+    rootHeight = r.height
+    rootMeasured = true
+  }
 }
 
 onMounted(() => {
@@ -334,8 +345,10 @@ onMounted(() => {
   onQuery()
   query.addEventListener('change', onQuery)
   window.addEventListener('keydown', onKey)
+  window.addEventListener('resize', measure, { passive: true })
   observer = new ResizeObserver(measure)
   if (viewport.value) observer.observe(viewport.value)
+  if (root.value) observer.observe(root.value)
   unregister = registerTickerCallback(frame)
   unregisterRect = registerCardRect(cardRect)
   // keeps the shared theme ref in sync when the root attribute changes outside setTheme
@@ -349,6 +362,7 @@ onUnmounted(() => {
   observer?.disconnect()
   query?.removeEventListener('change', onQuery)
   window.removeEventListener('keydown', onKey)
+  window.removeEventListener('resize', measure)
   state.setCursor('default')
 })
 </script>

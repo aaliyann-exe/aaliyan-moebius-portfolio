@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import RippleHeading from '@/components/ui/RippleHeading.vue'
-import { registerTickerCallback, useContinuumState } from '@/composables/useMasterTicker'
+import { getViewportSize, registerTickerCallback, useContinuumState } from '@/composables/useMasterTicker'
 import { CLIENT_PROJECTS, TIMELINE, type MilestoneId, type TimelineEntry, type TrackId } from '@/data/portfolio'
 
 const state = useContinuumState()
@@ -97,15 +97,33 @@ function place(x: number) {
 }
 let unregister: (() => void) | null = null
 let observer: IntersectionObserver | undefined
+let loomResize: ResizeObserver | undefined
+let loomDocTop = 0
+let loomHeight = 0
+let loomMeasured = false
+function measureLoom() {
+  if (!loom.value) return
+  const box = loom.value.getBoundingClientRect()
+  loomDocTop = box.top + window.scrollY
+  loomHeight = box.height
+  loomMeasured = true
+}
 onMounted(() => {
   if (!loom.value) return
   const wide = window.matchMedia('(min-width: 768px)')
   receivers = Array.from(loom.value.querySelectorAll<HTMLElement>('[data-x]'), el => ({ el, x: Number(el.dataset.x) }))
   const packets = Array.from(loom.value.querySelectorAll<SVGPathElement>('.packet'), (el, i) => ({ el, phase: i * 140 }))
+  measureLoom()
+  loomResize = new ResizeObserver(measureLoom)
+  loomResize.observe(loom.value)
+  window.addEventListener('resize', measureLoom, { passive: true })
   if ('IntersectionObserver' in window) {
     observer = new IntersectionObserver(([entry]) => {
       visible.value = entry.isIntersecting
-      if (entry.isIntersecting) entered.value = true
+      if (entry.isIntersecting) {
+        entered.value = true
+        measureLoom()
+      }
     })
     observer.observe(loom.value)
   } else {
@@ -115,9 +133,10 @@ onMounted(() => {
   unregister = registerTickerCallback((_time, deltaMs) => {
     if (!visible.value || state.isReducedMotion) return
     if (wide.matches) {
-      // 0 as the loom enters from below, 1 as it leaves above
-      const box = loom.value!.getBoundingClientRect()
-      scrolled = Math.min(1, Math.max(0, (window.innerHeight - box.top) / (window.innerHeight + box.height)))
+      if (!loomMeasured) measureLoom()
+      const vh = getViewportSize().height
+      const boxTop = loomDocTop - state.rawScrollY
+      scrolled = Math.min(1, Math.max(0, (vh - boxTop) / (vh + loomHeight)))
       loom.value!.style.setProperty('--glow', scrolled.toFixed(3))
       for (const packet of packets) {
         const speed = packet.el.dataset.track === activeTrack.value ? 0.19 : 0.105
@@ -135,6 +154,8 @@ onMounted(() => {
 })
 onUnmounted(() => {
   observer?.disconnect()
+  loomResize?.disconnect()
+  window.removeEventListener('resize', measureLoom)
   unregister?.()
 })
 watch([target, () => state.isReducedMotion], ([x, reduced]) => { if (reduced) place(x) })

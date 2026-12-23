@@ -55,6 +55,7 @@ let lock: number[] = []
 let flare: number[] = []
 let reels: { el: HTMLElement; metric: number; k: number; idx: number }[] = []
 let runway = 1
+let sectionDocTop = 0
 let widths: number[] = []
 const offsets = [0, 0]
 const drift = [0, 0]
@@ -71,7 +72,11 @@ const smooth = (n: number) => n * n * (3 - 2 * n)
 function measure() {
   widths = marqueeEls.map((el) => (el?.firstElementChild as HTMLElement | null)?.offsetWidth ?? 0)
   const host = section.value
-  if (host) runway = Math.max(1, host.offsetHeight - window.innerHeight)
+  if (host) {
+    const rect = host.getBoundingClientRect()
+    sectionDocTop = rect.top + window.scrollY
+    runway = Math.max(1, rect.height - window.innerHeight)
+  }
   const root = statement.value
   if (!root) return
   const els = [
@@ -106,7 +111,7 @@ function setWord(el: HTMLElement, i: number, l: number, f: number) {
 function frame(_time: number, deltaMs: number) {
   const host = section.value
   if (!host || !inView) return
-  const top = host.getBoundingClientRect().top // single layout read per frame
+  const top = sectionDocTop - state.rawScrollY
   const reduced = state.isReducedMotion
   const p = motion.value ? clamp(-top / runway) : 0
   const step = Math.min(deltaMs / (1000 / 60), 4)
@@ -183,6 +188,8 @@ onMounted(() => {
   resizeObserver = new ResizeObserver(measure)
   marqueeEls.forEach((el) => el && resizeObserver?.observe(el))
   if (statement.value) resizeObserver.observe(statement.value)
+  if (section.value) resizeObserver.observe(section.value)
+  window.addEventListener('resize', measure, { passive: true })
   metricsObserver = new IntersectionObserver(([entry]) => {
     if (entry?.isIntersecting) drawn.value = true
   }, { threshold: 0.3 })
@@ -194,6 +201,7 @@ onMounted(() => {
 onUnmounted(() => {
   unregister?.()
   resizeObserver?.disconnect()
+  window.removeEventListener('resize', measure)
   metricsObserver?.disconnect()
   viewObserver?.disconnect()
 })

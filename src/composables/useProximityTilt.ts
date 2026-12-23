@@ -1,4 +1,4 @@
-import { registerTickerCallback, useContinuumState } from './useMasterTicker'
+import { getViewportSize, registerTickerCallback, useContinuumState } from './useMasterTicker'
 
 const REACH = 180
 const SCAN_MS = 400
@@ -18,7 +18,11 @@ interface Item {
   alpha: number
   hovered: boolean
   near: boolean
-  rect: DOMRect | null
+  fixed: boolean
+  docLeft: number
+  docTop: number
+  width: number
+  height: number
   rx: Spring
   ry: Spring
   z: Spring
@@ -50,6 +54,15 @@ function step(s: Spring, target: number, frames: number): void {
   }
 }
 
+function isElementFixed(el: HTMLElement): boolean {
+  let cur: HTMLElement | null = el
+  while (cur && cur !== document.body) {
+    if (getComputedStyle(cur).position === 'fixed') return true
+    cur = cur.parentElement
+  }
+  return false
+}
+
 function scan(): void {
   dirty = false
   const found = new Set(document.querySelectorAll<HTMLElement>('[data-proximity], [data-tilt]'))
@@ -58,7 +71,11 @@ function scan(): void {
     if (el.closest('[data-loop-clone]')) continue
     let item = items.get(el)
     if (!item) {
-      item = { el, proximity: false, maxTilt: null, alpha: 0, hovered: false, near: false, rect: null, rx: spring(), ry: spring(), z: spring() }
+      item = {
+        el, proximity: false, maxTilt: null, alpha: 0, hovered: false, near: false,
+        fixed: isElementFixed(el), docLeft: 0, docTop: 0, width: 0, height: 0,
+        rx: spring(), ry: spring(), z: spring(),
+      }
       io?.observe(el)
     }
     item.proximity = el.hasAttribute('data-proximity')
@@ -78,9 +95,12 @@ function frame(_time: number, deltaMs: number): void {
   }
 
   const state = useContinuumState()
+  if (Math.abs(state.scrollVelocity) > 25) return
   const still = state.isReducedMotion || state.isCoarsePointer
   const enabled = !still && state.pointer.active
   const { x, y } = state.pointer
+  const scrollY = state.rawScrollY
+  const { width: vw, height: vh } = getViewportSize()
   const frames = Math.min(3, Math.max(1, Math.round(deltaMs / (1000 / 60))))
   const ease = 1 - Math.pow(0.82, deltaMs / (1000 / 60))
 
@@ -89,27 +109,39 @@ function frame(_time: number, deltaMs: number): void {
   lastX = x
   lastY = y
 
-  // all layout reads (near items only, cached until scroll/resize/mutation) before any style write
+  // all layout reads (near items only, cached until resize/mutation) before any style write
   if (rectsDirty) {
     rectsDirty = false
-    for (const item of items.values()) item.rect = item.near ? item.el.getBoundingClientRect() : null
+    const sy = window.scrollY
+    for (const item of items.values()) {
+      if (!item.near) { item.width = 0; continue }
+      const r = item.el.getBoundingClientRect()
+      item.docLeft = r.left
+      item.docTop = item.fixed ? r.top : r.top + sy
+      item.width = r.width
+      item.height = r.height
+    }
   }
 
   let allSettled = true
   for (const item of items.values()) {
-    const r = item.rect
-    const visible = !!r && r.width > 0 && r.bottom > -REACH && r.top < window.innerHeight + REACH &&
-      r.right > -REACH && r.left < window.innerWidth + REACH
+    const w = item.width
+    const h = item.height
+    const left = item.docLeft
+    const top = item.fixed ? item.docTop : item.docTop - scrollY
+    const right = left + w
+    const bottom = top + h
+    const visible = w > 0 && bottom > -REACH && top < vh + REACH && right > -REACH && left < vw + REACH
     const slack = item.hovered ? HYSTERESIS : 0
-    item.hovered = enabled && visible && x >= r!.left - slack && x <= r!.right + slack && y >= r!.top - slack && y <= r!.bottom + slack
+    item.hovered = enabled && visible && x >= left - slack && x <= right + slack && y >= top - slack && y <= bottom + slack
 
     if (item.proximity) {
       let target = 0
       if (enabled && visible) {
-        const distance = Math.hypot(Math.max(r!.left - x, 0, x - r!.right), Math.max(r!.top - y, 0, y - r!.bottom))
+        const distance = Math.hypot(Math.max(left - x, 0, x - right), Math.max(top - y, 0, y - bottom))
         target = item.hovered ? 1 : Math.max(0, 1 - distance / REACH)
-        item.el.style.setProperty('--spot-x', `${(x - r!.left).toFixed(1)}px`)
-        item.el.style.setProperty('--spot-y', `${(y - r!.top).toFixed(1)}px`)
+        item.el.style.setProperty('--spot-x', `${(x - left).toFixed(1)}px`)
+        item.el.style.setProperty('--spot-y', `${(y - top).toFixed(1)}px`)
       }
       if (Math.abs(target - item.alpha) > 0.001) {
         item.alpha = still || Math.abs(target - item.alpha) < 0.01 ? target : item.alpha + (target - item.alpha) * ease
@@ -119,8 +151,8 @@ function frame(_time: number, deltaMs: number): void {
     }
 
     if (item.maxTilt === null) continue
-    const px = item.hovered && r ? Math.max(-1, Math.min(1, ((x - r.left) / r.width) * 2 - 1)) : 0
-    const py = item.hovered && r ? Math.max(-1, Math.min(1, ((y - r.top) / r.height) * 2 - 1)) : 0
+    const px = item.hovered && w > 0 ? Math.max(-1, Math.min(1, ((x - left) / w) * 2 - 1)) : 0
+    const py = item.hovered && h > 0 ? Math.max(-1, Math.min(1, ((y - top) / h) * 2 - 1)) : 0
     const targets = [-py * item.maxTilt, px * item.maxTilt, item.hovered ? LIFT : 0] as const
     const springs = [item.rx, item.ry, item.z] as const
     if (springs.every((s, i) => s.value === targets[i] && s.velocity === 0)) continue
@@ -149,7 +181,6 @@ export function initProximityTilt(): void {
     rectsDirty = true
     settled = false
   }, { rootMargin: '200px' })
-  window.addEventListener('scroll', invalidateRects, { passive: true, capture: true })
   window.addEventListener('resize', invalidateRects, { passive: true })
   observer = new MutationObserver(() => { dirty = true; rectsDirty = true })
   observer.observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['data-proximity', 'data-tilt'] })

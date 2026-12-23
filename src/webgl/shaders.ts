@@ -234,16 +234,18 @@ void main() {
   vec2 uv = (gl_PointCoord - 0.5) * vec2(2.0, -2.0);
   vec2 q = vec2(dot(uv, streak.xy), dot(uv, vec2(-streak.y, streak.x)) * streak.z);
   float r2 = dot(q, q);
+  if (r2 > 1.0 && ice < 0.01) discard;
   float core = exp(-9.0 * r2);
   float ember = (core * 0.81 + exp(-3.5 * r2) * 0.29) * max(0.0, 1.0 - r2);
   float flake = ice > 0.0 ? crystal(q) : 0.0;
+  float opacity = mix(ember * dust.y, flake * dust.y * 1.48, ice) + mix(ember, flake, ice) * dust.z * 0.56;
+  if (opacity < 0.004) discard;
   vec3 thermal = fireTier(clamp(dust.x * 0.69 - warmth * 0.18, 0.0, 0.7));
   thermal = mix(thermal, fireTier(tier), dust.z);
   thermal = mix(thermal, vec3(1.0, 0.86, 0.56), core * dust.w * (1.0 - tier) * 0.55);
   thermal = mix(thermal, fireTier(0.34 + 0.65 * core), freeze);
   vec3 frozen = iceTier(0.12 + dust.x * 0.48 + dust.z * 0.20);
   frozen = mix(frozen, vec3(0.69, 0.91, 1.0), core * dust.w * 0.48);
-  float opacity = mix(ember * dust.y, flake * dust.y * 1.48, ice) + mix(ember, flake, ice) * dust.z * 0.56;
   gl_FragColor = vec4(mix(thermal, frozen, ice), min(1.0, opacity));
   #include <colorspace_fragment>
 }

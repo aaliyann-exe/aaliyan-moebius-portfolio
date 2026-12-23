@@ -6,6 +6,7 @@ import { playShockwaveThump, stopParticleHold, updateParticleHold } from '@/comp
 export type CursorMode = 'default' | 'pointer' | 'lens' | 'hidden'
 export type FormationName = 'nebula' | 'filaments' | 'constellations' | 'frequency' | 'timeline' | 'aperture'
 export type TickerCallback = (time: number, deltaMs: number) => void
+export type TickerPhase = 'read' | 'write'
 
 export interface PointerState {
   /** client px */
@@ -135,6 +136,7 @@ const state: ContinuumState = reactive<ContinuumState>({
   scrollToTop,
 })
 
+const readCallbacks = new Set<TickerCallback>()
 const callbacks = new Set<TickerCallback>()
 let lenis: Lenis | null = null
 let teardown: (() => void) | null = null
@@ -142,6 +144,12 @@ let loopLength = 0
 let actTops: number[] = []
 let lastY = 0
 let scrollDirty = true
+let viewportW = typeof window !== 'undefined' ? window.innerWidth : 1440
+let viewportH = typeof window !== 'undefined' ? window.innerHeight : 900
+
+export function getViewportSize(): { width: number; height: number } {
+  return { width: viewportW, height: viewportH }
+}
 
 /** ref-counted by source, so one overlay closing cannot unlock another */
 const scrollLocks = new Set<string>()
@@ -180,9 +188,10 @@ export function useContinuumState(): ContinuumState {
   return state
 }
 
-export function registerTickerCallback(fn: TickerCallback): () => void {
-  callbacks.add(fn)
-  return () => { callbacks.delete(fn) }
+export function registerTickerCallback(fn: TickerCallback, phase: TickerPhase = 'write'): () => void {
+  const target = phase === 'read' ? readCallbacks : callbacks
+  target.add(fn)
+  return () => { target.delete(fn) }
 }
 
 export function setCursor(mode: CursorMode, label = ''): void {
@@ -327,10 +336,12 @@ function updateWarp(time: number, deltaMs: number): void {
 /** Re-reads loop length and act offsets. */
 export function measure(): void {
   scrollDirty = true
+  viewportW = window.innerWidth
+  viewportH = window.innerHeight
   const y = window.scrollY
   const clone = document.querySelector<HTMLElement>('[data-loop-clone]')
   const cloneTop = clone && clone.offsetHeight > 0 ? clone.getBoundingClientRect().top + y : 0
-  loopLength = cloneTop > 0 ? cloneTop : Math.max(0, document.documentElement.scrollHeight - window.innerHeight)
+  loopLength = cloneTop > 0 ? cloneTop : Math.max(0, document.documentElement.scrollHeight - viewportH)
   actTops = ACTS.map((act) => {
     const el = actElement(act.id)
     return el ? el.getBoundingClientRect().top + y : act.scrollStart * loopLength
@@ -347,10 +358,13 @@ function readScroll(deltaMs: number): void {
   if (state.isInfiniteEnabled && loopLength > 0 && Math.abs(delta) > loopLength / 2) {
     delta -= Math.sign(delta) * loopLength
   }
+  if (Math.abs(delta) < 0.01) delta = 0
   lastY = y
   state.rawScrollY = y
-  state.scrollVelocity = deltaMs > 0 ? delta * (1000 / 60 / deltaMs) : 0
-  state.velocity = Math.max(-1, Math.min(1, state.scrollVelocity / VELOCITY_RANGE))
+  state.scrollVelocity = delta !== 0 && deltaMs > 0 ? delta * (1000 / 60 / deltaMs) : 0
+  state.velocity = Math.abs(state.scrollVelocity) < 0.05
+    ? 0
+    : Math.max(-1, Math.min(1, state.scrollVelocity / VELOCITY_RANGE))
 
   if (loopLength <= 0) {
     state.scrollProgress = 0
@@ -362,7 +376,7 @@ function readScroll(deltaMs: number): void {
     : Math.min(Math.max(y, 0), loopLength)
   state.scrollProgress = position / loopLength
 
-  const probe = position + window.innerHeight * 0.5
+  const probe = position + viewportH * 0.5
   let index = 0
   for (let i = 1; i < actTops.length; i++) if (probe >= actTops[i]) index = i
   if (state.activeActIndex !== index) state.activeActIndex = index
@@ -375,6 +389,7 @@ function tick(time: number, deltaMs: number): void {
   readScroll(deltaMs)
   rampHold()
   updateWarp(time, deltaMs)
+  readCallbacks.forEach((fn) => fn(time, deltaMs))
   callbacks.forEach((fn) => fn(time, deltaMs))
 }
 
@@ -444,8 +459,8 @@ export function initMasterTicker(): void {
     const p = state.pointer
     p.x = event.clientX
     p.y = event.clientY
-    p.nx = (event.clientX / window.innerWidth) * 2 - 1
-    p.ny = 1 - (event.clientY / window.innerHeight) * 2
+    p.nx = (event.clientX / (viewportW || 1)) * 2 - 1
+    p.ny = 1 - (event.clientY / (viewportH || 1)) * 2
     p.active = true
     if (event.type === 'pointerdown') p.down = true
     // sheen position for the kinetic buttons
@@ -500,10 +515,15 @@ export function initMasterTicker(): void {
     dropHoverBox()
     if (event.isPrimary && (!held || event.pointerId === held.id)) onBlur()
   }
+  let resizeRaf = 0
   const resizeObserver = new ResizeObserver(() => {
     dropHoverBox()
-    measure()
-    lenis?.resize()
+    if (resizeRaf) return
+    resizeRaf = requestAnimationFrame(() => {
+      resizeRaf = 0
+      measure()
+      lenis?.resize()
+    })
   })
 
   reducedQuery.addEventListener('change', onPreferenceChange)
@@ -536,6 +556,7 @@ export function initMasterTicker(): void {
     lenisToken++
     resetWarp()
     window.clearTimeout(pending)
+    if (resizeRaf) cancelAnimationFrame(resizeRaf)
     resizeObserver.disconnect()
     reducedQuery.removeEventListener('change', onPreferenceChange)
     coarseQuery.removeEventListener('change', onPreferenceChange)
@@ -572,7 +593,9 @@ function goTo(y: number): void {
 
 export function scrollToAct(idOrIndex: ActId | number): void {
   const index = typeof idOrIndex === 'number' ? idOrIndex : ACTS.findIndex((a) => a.id === idOrIndex)
-  if (!ACTS[index]) return
+  const act = ACTS[index]
+  if (!act) return
+  if (!actElement(act.id)) window.dispatchEvent(new CustomEvent('continuum:wake-all'))
   measure()
   goTo(actTops[index])
 }

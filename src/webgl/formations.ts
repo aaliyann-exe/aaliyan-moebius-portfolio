@@ -57,60 +57,76 @@ export function generateFormations(count: number) {
 
   for (let i = 0; i < count; i++) {
     const offset = i * 3
+    const gOffset = i * 4
     const angle = random() * tau
     const c = Math.cos(angle), s = Math.sin(angle)
     const scatter = (signed() + signed() + signed()) / 3
     const depth = signed()
     const grain = random()
-    grains.set([grain, random(), random(), random()], i * 4)
+    grains[gOffset] = grain
+    grains[gOffset + 1] = random()
+    grains[gOffset + 2] = random()
+    grains[gOffset + 3] = random()
 
     // Broad ascending lanes leave room for the foreground text.
     const altitude = signed() * 4.8
     const laneX = signed() * 8.4
-    nebula.set([laneX + 0.62 * Math.sin(altitude * 0.52 + laneX), altitude,
-      depth * 2.4 - 0.7], offset)
+    nebula[offset] = laneX + 0.62 * Math.sin(altitude * 0.52 + laneX)
+    nebula[offset + 1] = altitude
+    nebula[offset + 2] = depth * 2.4 - 0.7
 
     const x = signed() * 7.5, lane = i % 13
     const course = lane * 0.51 - 3.1
-    streams.set([x, course + 0.49 * Math.sin(x * 0.68 + lane * 0.72)
-      + x * (lane % 3 - 1) * 0.18 + scatter * 0.22, depth * 0.42 + Math.cos(lane) * 1.45], offset)
+    streams[offset] = x
+    streams[offset + 1] = course + 0.49 * Math.sin(x * 0.68 + lane * 0.72) + x * (lane % 3 - 1) * 0.18 + scatter * 0.22
+    streams[offset + 2] = depth * 0.42 + Math.cos(lane) * 1.45
 
     const node = nodes[i % nodes.length]
     const orbit = 0.67 + (i % 4) * 0.28
     const along = signed(), edge = signed() > 0 ? 1 : -1
     const edge2 = signed() > 0 ? 1 : -1
     const axis = Math.floor(random() * 3)
-    const box = [axis === 0 ? along : edge, axis === 1 ? along : axis === 0 ? edge : edge2,
-      axis === 2 ? along : edge2]
+    const bx = axis === 0 ? along : edge
+    const by = axis === 1 ? along : axis === 0 ? edge : edge2
+    const bz = axis === 2 ? along : edge2
     const orbital = grain > 0.6
-    clusters.set([node[0] + (orbital ? orbit * c * 1.48 : box[0] * 0.88 + box[2] * 0.38),
-      node[1] + (orbital ? orbit * (s * 0.48 + c * 0.33) : box[1] * 0.86 + box[2] * 0.27),
-      node[2] + (orbital ? orbit * s : box[2] * 0.84)], offset)
-    for (let k = 0; k < 3; k++) clusters[offset + k] += signed() * 0.046
+    clusters[offset] = node[0] + (orbital ? orbit * c * 1.48 : bx * 0.88 + bz * 0.38) + signed() * 0.046
+    clusters[offset + 1] = node[1] + (orbital ? orbit * (s * 0.48 + c * 0.33) : by * 0.86 + bz * 0.27) + signed() * 0.046
+    clusters[offset + 2] = node[2] + (orbital ? orbit * s : bz * 0.84) + signed() * 0.046
 
     const row = i % 39
     const z = (row / 38 - 0.5) * 4.8
-    lattice.set([x, z * 0.55 + 0.87 * Math.sin(x * 0.96 + z * 0.81)
-      + 0.30 * Math.cos(x * 1.8 - z) + scatter * 0.07, z], offset)
+    lattice[offset] = x
+    lattice[offset + 1] = z * 0.55 + 0.87 * Math.sin(x * 0.96 + z * 0.81) + 0.30 * Math.cos(x * 1.8 - z) + scatter * 0.07
+    lattice[offset + 2] = z
 
     const y = signed() * 4.8
     const winding = y * 1.72 + (i % 3) * tau / 3 + scatter * 0.27
     const side = grain < 0.24 ? -1 : 1
-    helix.set([side * (3.65 + 0.34 * Math.sin(y * 0.87)) + Math.cos(winding) * (0.84 + scatter * 0.29),
-      y, Math.sin(winding) * 1.25 + scatter * 0.22], offset)
+    helix[offset] = side * (3.65 + 0.34 * Math.sin(y * 0.87)) + Math.cos(winding) * (0.84 + scatter * 0.29)
+    helix[offset + 1] = y
+    helix[offset + 2] = Math.sin(winding) * 1.25 + scatter * 0.22
 
     const throat = random() ** 1.7
     const rim = 1.16 + throat * 2.75 + scatter * (0.06 + throat * 0.14)
     const twist = grain < 0.73
       ? (i % 9) * tau / 9 + throat * 3.9 + scatter * (0.11 + throat * 0.24)
       : angle + throat * 2.65
-    portal.set([Math.cos(twist) * rim + 0.5 * throat, Math.sin(twist) * rim * 0.76
-      + Math.cos(twist) * rim * 0.21, -2.6 + Math.sqrt(throat) * 4 + scatter * 0.18], offset)
+    portal[offset] = Math.cos(twist) * rim + 0.5 * throat
+    portal[offset + 1] = Math.sin(twist) * rim * 0.76 + Math.cos(twist) * rim * 0.21
+    portal[offset + 2] = -2.6 + Math.sqrt(throat) * 4 + scatter * 0.18
 
     // Distant motes persist across every transformation, anchoring the moving foreground.
     if (i % 5 === 0) {
-      const far = [signed() * 9.8, signed() * 6.4, -1.9 - random() * 4]
-      for (const field of positions) field.set(far, offset)
+      const fx = signed() * 9.8
+      const fy = signed() * 6.4
+      const fz = -1.9 - random() * 4
+      for (let f = 0; f < positions.length; f++) {
+        const field = positions[f]
+        field[offset] = fx
+        field[offset + 1] = fy
+        field[offset + 2] = fz
+      }
     }
   }
   return { positions, grains }

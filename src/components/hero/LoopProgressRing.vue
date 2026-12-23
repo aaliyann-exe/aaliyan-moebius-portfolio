@@ -1,18 +1,54 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue'
+import { computed, onMounted, onUnmounted, ref } from 'vue'
 import RippleHeading from '@/components/ui/RippleHeading.vue'
-import { scrollToAct, scrollToTop, useContinuumState } from '@/composables/useMasterTicker'
+import { registerTickerCallback, scrollToAct, scrollToTop, useContinuumState } from '@/composables/useMasterTicker'
 import { ACTS } from '@/data/portfolio'
 
 const state = useContinuumState()
-const reduceMotion = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches
 const hovered = ref<number | null>(null)
 const act = computed(() => ACTS[state.activeActIndex] ?? ACTS[0])
 const next = computed(() => ACTS[state.activeActIndex + 1])
-const percent = computed(() => String(Math.min(99, Math.floor(state.scrollProgress * 100))).padStart(2, '0'))
+const percentNum = ref(0)
+const percent = computed(() => String(percentNum.value).padStart(2, '0'))
 const label = computed(() =>
   `${act.value?.label}, ${percent.value}% scrolled. ${next.value ? `Go to ${next.value.label}` : 'Return to start'}`,
 )
+
+const ringEl = ref<SVGCircleElement | null>(null)
+const pctEl = ref<HTMLElement | null>(null)
+const tickEls = ref<SVGLineElement[]>([])
+let lastOffset = ''
+let lastPct = -1
+let litMask = ''
+let off: (() => void) | null = null
+
+function paint(force = false) {
+  const p = state.scrollProgress
+  const offset = (100 - p * 100).toFixed(2)
+  if (force || offset !== lastOffset) {
+    lastOffset = offset
+    ringEl.value?.setAttribute('stroke-dashoffset', offset)
+  }
+  const pct = Math.min(99, Math.floor(p * 100))
+  if (force || pct !== lastPct) {
+    lastPct = pct
+    percentNum.value = pct
+    if (pctEl.value) pctEl.value.textContent = `${String(pct).padStart(2, '0')}%`
+  }
+  const mask = ACTS.map((a, i) => (hovered.value === i || p >= a.scrollStart - 0.001 ? '1' : '0')).join('')
+  if (force || mask !== litMask) {
+    litMask = mask
+    tickEls.value.forEach((line, i) => {
+      line?.setAttribute('stroke', mask[i] === '1' ? 'var(--ds-accent)' : 'var(--ds-text-muted)')
+    })
+  }
+}
+
+onMounted(() => {
+  paint(true)
+  off = registerTickerCallback(() => paint())
+})
+onUnmounted(() => off?.())
 
 function advance() {
   if (next.value) scrollToAct(next.value.id)
@@ -60,24 +96,25 @@ function advance() {
                 <stop offset="0.55" stop-color="#ffc355" />
                 <stop offset="0.75" stop-color="#ffe5a4" />
                 <stop offset="1" stop-color="#b92920" />
-                <animateTransform v-if="!reduceMotion" attributeName="gradientTransform" type="rotate" from="0 28 28" to="360 28 28" dur="8s" repeatCount="indefinite" />
               </linearGradient>
             </defs>
           <circle cx="28" cy="28" r="23" fill="none" stroke="var(--ds-border)" stroke-width="1.5" />
           <circle
+            ref="ringEl"
             class="lava-ring" cx="28" cy="28" r="23" fill="none" stroke="var(--ds-accent)" stroke-width="1.5"
-            pathLength="100" stroke-dasharray="100" :stroke-dashoffset="100 - state.scrollProgress * 100"
+            pathLength="100" stroke-dasharray="100" stroke-dashoffset="100"
           />
           <line
             v-for="(item, i) in ACTS"
             :key="item.id"
+            :ref="(el) => { if (el) tickEls[i] = el as SVGLineElement }"
             x1="52" y1="28" :x2="hovered === i ? 58 : 55" y2="28"
             :transform="`rotate(${item.scrollStart * 360} 28 28)`"
-            :stroke="hovered === i || state.scrollProgress >= item.scrollStart - 0.001 ? 'var(--ds-accent)' : 'var(--ds-text-muted)'"
+            stroke="var(--ds-text-muted)"
             :stroke-width="hovered === i ? 2.5 : 1.25"
           />
         </svg>
-        <span class="data-text text-ink" aria-hidden="true">{{ percent }}%</span>
+        <span ref="pctEl" class="data-text text-ink" aria-hidden="true">00%</span>
       </span>
     </button>
   </div>

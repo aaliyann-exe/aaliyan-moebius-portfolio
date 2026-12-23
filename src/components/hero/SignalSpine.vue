@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, onUnmounted, ref } from 'vue'
+import { onMounted, onUnmounted, ref } from 'vue'
 import RippleHeading from '@/components/ui/RippleHeading.vue'
 import { registerTickerCallback, scrollToAct, useContinuumState } from '@/composables/useMasterTicker'
 import { ACTS } from '@/data/portfolio'
@@ -8,9 +8,9 @@ const state = useContinuumState()
 const bar = ref<HTMLElement | null>(null)
 const trail = ref<HTMLElement | null>(null)
 const head = ref<HTMLElement | null>(null)
-// Discrete flags only: these computeds change at thresholds, not every frame.
-const converging = computed(() => state.scrollProgress > 0.88)
-const litKey = computed(() => ACTS.map(a => (state.scrollProgress >= a.scrollStart - 0.001 ? '1' : '0')).join(''))
+// Discrete flags only: updated at threshold crossings inside paint(), not on every scrollProgress tick.
+const converging = ref(false)
+const litKey = ref('1' + '0'.repeat(ACTS.length - 1))
 const isLit = (i: number) => litKey.value[i] === '1'
 
 // Continuous progress is written straight to the DOM from the master ticker.
@@ -20,6 +20,10 @@ function paint(force = false) {
   const p = state.scrollProgress
   if (!force && Math.abs(p - last) < 0.0005) return
   last = p
+  const conv = p > 0.88
+  if (conv !== converging.value) converging.value = conv
+  const nextLit = ACTS.map(a => (p >= a.scrollStart - 0.001 ? '1' : '0')).join('')
+  if (nextLit !== litKey.value) litKey.value = nextLit
   if (bar.value) bar.value.style.transform = `scaleX(${p})`
   if (trail.value) trail.value.style.transform = `scaleY(${p})`
   if (head.value) head.value.style.transform = `translateY(${p * 100}%)`

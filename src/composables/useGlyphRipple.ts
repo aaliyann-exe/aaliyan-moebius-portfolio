@@ -43,8 +43,12 @@ export function useGlyphRipple(
   )
 
   let glyphs: { el: HTMLElement; x: number; y: number; t: number; written: number }[] = []
-  let hostRect: DOMRect | null = null
-  const invalidateRect = () => { hostRect = null }
+  let hostLeft = 0
+  let hostTop = 0
+  let hostWidth = 0
+  let hostHeight = 0
+  let hostFixed = false
+  let hostMeasured = false
   let unregister: (() => void) | null = null
   let resizeObserver: ResizeObserver | null = null
   let visibility: IntersectionObserver | null = null
@@ -52,26 +56,51 @@ export function useGlyphRipple(
   // the ripple widens its own host, so a resize seen mid-ripple waits for rest
   let stale = false
 
+  function isFixedEl(el: HTMLElement): boolean {
+    let cur: HTMLElement | null = el
+    while (cur && cur !== document.body) {
+      if (getComputedStyle(cur).position === 'fixed') return true
+      cur = cur.parentElement
+    }
+    return false
+  }
+
   function measure(): void {
     const host = root.value
     if (!host) return
-    const origin = (hostRect = host.getBoundingClientRect())
-    glyphs = Array.from(host.querySelectorAll<HTMLElement>('[data-glyph]'), (el) => {
-      el.style.fontVariationSettings = format(rest)
+    const origin = host.getBoundingClientRect()
+    if (origin.width === 0 || origin.height === 0) return
+    hostFixed = isFixedEl(host)
+    hostLeft = origin.left
+    hostTop = hostFixed ? origin.top : origin.top + window.scrollY
+    hostWidth = origin.width
+    hostHeight = origin.height
+    hostMeasured = true
+    const nodes = Array.from(host.querySelectorAll<HTMLElement>('[data-glyph]'))
+    let resetAny = false
+    for (const el of nodes) {
+      if (el.style.fontVariationSettings) {
+        el.style.fontVariationSettings = ''
+        resetAny = true
+      }
+    }
+    const base = resetAny ? host.getBoundingClientRect() : origin
+    glyphs = nodes.map((el) => {
       const r = el.getBoundingClientRect()
-      return { el, x: r.left + r.width / 2 - origin.left, y: r.top + r.height / 2 - origin.top, t: 0, written: 0 }
+      return { el, x: r.left + r.width / 2 - base.left, y: r.top + r.height / 2 - base.top, t: 0, written: 0 }
     })
   }
 
   function frame(_time: number, deltaMs: number): void {
     const host = root.value
     if (!host || !visible) return
+    if (!hostMeasured) measure()
     const enabled = !toValue(options.disabled) && state.pointer.active && !state.isReducedMotion && !state.isCoarsePointer
-    const origin = hostRect ??= host.getBoundingClientRect()
-    const px = state.pointer.x - origin.left
-    const py = state.pointer.y - origin.top
+    const originTop = hostFixed ? hostTop : hostTop - state.rawScrollY
+    const px = state.pointer.x - hostLeft
+    const py = state.pointer.y - originTop
     if (!glyphs.some((g) => g.t !== 0)) {
-      const near = enabled && px > -radius && px < origin.width + radius && py > -radius && py < origin.height + radius
+      const near = enabled && px > -radius && px < hostWidth + radius && py > -radius && py < hostHeight + radius
       if (!near) {
         if (stale) { stale = false; measure() }
         return
@@ -109,8 +138,7 @@ export function useGlyphRipple(
       else measure()
     })
     resizeObserver.observe(host)
-    window.addEventListener('scroll', invalidateRect, { passive: true })
-    window.addEventListener('resize', invalidateRect, { passive: true })
+    window.addEventListener('resize', measure, { passive: true })
     visibility = new IntersectionObserver(([entry]) => { visible = entry.isIntersecting })
     visibility.observe(host)
     unregister = registerTickerCallback(frame)
@@ -122,8 +150,7 @@ export function useGlyphRipple(
     unregister?.()
     resizeObserver?.disconnect()
     visibility?.disconnect()
-    window.removeEventListener('scroll', invalidateRect)
-    window.removeEventListener('resize', invalidateRect)
+    window.removeEventListener('resize', measure)
     glyphs = []
   })
 

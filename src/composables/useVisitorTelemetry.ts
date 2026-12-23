@@ -39,10 +39,20 @@ export function initVisitorTelemetry() {
       maxScrollPct: scroll, sectionsViewed: [...sections], projectsViewed: [...projects], clicksCount: clicks })
     if (!navigator.sendBeacon?.('/api/visit', body)) void fetch('/api/visit', { method: 'POST', body, keepalive: true }).catch(() => {})
   }
+  const observed = new WeakSet<Element>()
   const observer = new IntersectionObserver(entries => {
     for (const entry of entries) if (entry.isIntersecting) sections.add((entry.target as HTMLElement).dataset.act!)
   })
-  document.querySelectorAll('[data-act]').forEach(el => observer.observe(el))
+  const observeActs = () => {
+    document.querySelectorAll('[data-act]').forEach(el => {
+      if (observed.has(el)) return
+      observed.add(el)
+      observer.observe(el)
+    })
+  }
+  observeActs()
+  const mo = new MutationObserver(observeActs)
+  mo.observe(document.body, { childList: true, subtree: true })
   document.addEventListener('click', event => {
     if (!(event.target instanceof Element) || event.target.closest('dialog')) return
     clicks++
@@ -55,6 +65,6 @@ export function initVisitorTelemetry() {
   window.addEventListener('pagehide', () => { pause(); flush() }, { signal })
   window.addEventListener('pageshow', resume, { signal })
   const timer = window.setInterval(() => { if (!document.hidden) flush() }, 20000)
-  stop = () => { controller.abort(); observer.disconnect(); clearInterval(timer); stop = undefined }
+  stop = () => { controller.abort(); observer.disconnect(); mo.disconnect(); clearInterval(timer); stop = undefined }
   return stop
 }

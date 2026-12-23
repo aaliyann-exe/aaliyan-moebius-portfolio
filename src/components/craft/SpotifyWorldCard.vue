@@ -331,14 +331,21 @@ function rest(): void {
 
 /* ── Fire: flowing molten lava progress ── */
 :root:not([data-theme='light']) .sp-bar i {
-  background: linear-gradient(90deg, #86152b, #f06019, #ffc355, #f06019, #b92920, #86152b);
-  background-size: 300% 100%;
+  position: relative;
+  overflow: hidden;
+  background: linear-gradient(90deg, #86152b, #f06019 50%, #ffc355 82%, #b92920);
   box-shadow: 0 0 8px rgb(255 105 33 / 0.8);
 }
-@media (prefers-reduced-motion: no-preference) {
-  :root:not([data-theme='light']) .sp-bar i { animation: sp-lava 4s linear infinite; }
+:root:not([data-theme='light']) .sp-bar i::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(105deg, transparent 20%, #ffe5a4aa 50%, transparent 80%);
 }
-@keyframes sp-lava { to { background-position: -300% 0; } }
+@media (prefers-reduced-motion: no-preference) {
+  :root:not([data-theme='light']) .sp-bar i::after { animation: sp-lava 2.8s linear infinite; }
+}
+@keyframes sp-lava { from { transform: translateX(-100%); } to { transform: translateX(100%); } }
 :root:not([data-theme='light']) .sp-bar { overflow: visible; }
 
 /* Ice: directional-bevel glass */

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, markRaw, onMounted, onUnmounted, shallowRef, watch } from 'vue'
+import { markRaw, onMounted, onUnmounted, shallowRef, watch } from 'vue'
 import { registerTickerCallback, useContinuumState } from '@/composables/useMasterTicker'
 import { ParticleContinuumEngine } from '@/webgl/ParticleContinuumEngine'
 import { ACTS } from '@/data/portfolio'
@@ -16,15 +16,18 @@ const visible = shallowRef(false)
 let surface: HTMLCanvasElement | null = null
 let untick: (() => void) | undefined
 let observer: ResizeObserver | undefined
+let bodyObserver: ResizeObserver | undefined
+let stopsRaf = 0
 
 const portalStart = shallowRef(0.9)
 const ACT_STRENGTH = [1, 0.32, 0.78, 0.34, 0.88, 0.32, 0.36]
 /** false while the canvas has no layout box */
 let sized = true
-const strength = computed(() => {
-  if (state.scrollProgress >= portalStart.value) return 1
-  return ACT_STRENGTH[state.activeActIndex] ?? 0.4
-})
+const strength = shallowRef(ACT_STRENGTH[state.activeActIndex] ?? 0.4)
+function syncStrength() {
+  const next = state.scrollProgress >= portalStart.value ? 1 : (ACT_STRENGTH[state.activeActIndex] ?? 0.4)
+  if (next !== strength.value) strength.value = next
+}
 
 const setFormationOverride = (index: number | null) => engine.value?.setFormationOverride(index)
 const setWarmthBias = (bias: number) => engine.value?.setWarmthBias(bias)
@@ -52,9 +55,7 @@ function onRestored() {
   setAvailable(true)
 }
 
-function resize() {
-  sized = !!surface && surface.clientWidth > 0 && surface.clientHeight > 0
-  if (visible.value) engine.value?.resize()
+function updateActStops() {
   const portal = document.querySelector('[data-thinkpad-loop]')
   if (!engine.value || !portal) return
   const rect = portal.getBoundingClientRect()
@@ -69,11 +70,18 @@ function resize() {
   if (stops.every((stop, i) => stop > (stops[i - 1] ?? 0))) engine.value.actStops = stops
 }
 
+function resize() {
+  sized = !!surface && surface.clientWidth > 0 && surface.clientHeight > 0
+  if (visible.value) engine.value?.resize()
+  updateActStops()
+}
+
 function syncTicker() {
   untick?.()
   untick = undefined
   if (document.hidden) return
   untick = registerTickerCallback((_, deltaMs) => {
+    syncStrength()
     if (visible.value && sized) engine.value?.tick(state, deltaMs)
   })
 }
@@ -100,7 +108,14 @@ onMounted(() => {
   surface.addEventListener('webglcontextrestored', onRestored)
   observer = new ResizeObserver(resize)
   observer.observe(surface)
-  observer.observe(document.body)
+  bodyObserver = new ResizeObserver(() => {
+    if (stopsRaf) return
+    stopsRaf = requestAnimationFrame(() => {
+      stopsRaf = 0
+      updateActStops()
+    })
+  })
+  bodyObserver.observe(document.body)
   window.addEventListener('resize', resize, { passive: true })
   document.addEventListener('visibilitychange', syncTicker)
   syncTicker()
@@ -109,7 +124,9 @@ onMounted(() => {
 onUnmounted(() => {
   document.removeEventListener('visibilitychange', syncTicker)
   untick?.()
+  if (stopsRaf) cancelAnimationFrame(stopsRaf)
   observer?.disconnect()
+  bodyObserver?.disconnect()
   window.removeEventListener('resize', resize)
   surface?.removeEventListener('webglcontextlost', onLost)
   surface?.removeEventListener('webglcontextrestored', onRestored)
