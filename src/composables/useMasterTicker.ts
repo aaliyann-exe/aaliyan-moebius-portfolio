@@ -331,6 +331,25 @@ function createLenis(): void {
 }
 
 /** native frame loop; time in seconds since start, deltaMs between frames (clamped in tick) */
+/** Drops costly glass blur for the session once two windows in a row average under ~38 fps. */
+const PERF_WINDOW_MS = 2500
+let perfMs = 0
+let perfFrames = 0
+let slowWindows = 0
+let isLite = false
+function watchFrameRate(deltaMs: number): void {
+  // long gaps are loading hitches or a hidden tab, not a slow frame rate
+  if (isLite || deltaMs > 250) return
+  perfMs += deltaMs
+  perfFrames += 1
+  if (perfMs < PERF_WINDOW_MS) return
+  slowWindows = perfMs / perfFrames > 26 ? slowWindows + 1 : 0
+  perfMs = perfFrames = 0
+  if (slowWindows < 2) return
+  isLite = true
+  document.documentElement.dataset.perf = 'lite'
+}
+
 let rafId = 0
 let tickerStart = 0
 let lastFrame = 0
@@ -339,6 +358,7 @@ function frame(now: number): void {
   rafId = requestAnimationFrame(frame)
   const deltaMs = now - lastFrame
   lastFrame = now
+  watchFrameRate(deltaMs)
   tick((now - tickerStart) / 1000, deltaMs)
 }
 

@@ -168,17 +168,12 @@ onUnmounted(() => off?.())
 .tip { border: 1px solid transparent; transition: opacity 180ms var(--ease-out-quint), translate 180ms var(--ease-out-quint), border-color 180ms var(--ease-out-quint), box-shadow 220ms var(--ease-out-quint); }
 .stop:is(:hover, :focus-visible) .tip::before,
 .stop:is(:hover, :focus-visible) .tip::after { opacity: 1; }
-.subtick { pointer-events: auto; transition: width 200ms var(--ease-out-quint), opacity 200ms var(--ease-out-quint), background-color 180ms var(--ease-out-quint), box-shadow 220ms var(--ease-out-quint); }
-.subtick::before { content: ''; position: absolute; left: -2px; top: -5px; width: 14px; height: 11px; }
-.subtick:hover { width: 10px; opacity: 1; background: var(--ds-particle-gold); box-shadow: 0 0 6px var(--ds-accent); }
-.readout { pointer-events: auto; transition: color 180ms var(--ease-out-quint), text-shadow 220ms var(--ease-out-quint), scale 160ms var(--ease-out-quint); transform-origin: left center; }
-.readout:hover { color: var(--ds-text); text-shadow: 0 0 10px color-mix(in srgb, var(--ds-accent) 55%, transparent); scale: 1.08; }
 .bar { transition: filter 200ms var(--ease-out-quint); }
 .bar:hover { filter: brightness(1.2); }
 .head { transition: scale 200ms var(--ease-out-quint), box-shadow 220ms var(--ease-out-quint); pointer-events: auto; }
 .head:hover { scale: 1.5; box-shadow: 0 0 16px 4px color-mix(in srgb, var(--ds-accent) 70%, transparent); }
 @media (prefers-reduced-motion: reduce) {
-  .readout:hover, .head:hover { scale: none; }
+  .head:hover { scale: none; }
 }
 
 .head {
@@ -206,26 +201,14 @@ onUnmounted(() => off?.())
 }
 @keyframes flake-spin { to { rotate: 360deg; } }
 :root[data-theme='light'] .tip { box-shadow: var(--ds-shadow-soft); }
-:root[data-theme='light'] .stop:is(:hover, :focus-visible) .tick,
-:root[data-theme='light'] .subtick:hover { background: var(--ds-accent); box-shadow: 0 0 8px var(--ds-frost-glint); }
-:root[data-theme='light'] .readout:hover { text-shadow: none; }
+:root[data-theme='light'] .stop:is(:hover, :focus-visible) .tick { background: var(--ds-accent); box-shadow: 0 0 8px var(--ds-frost-glint); }
 
 /* ── Fire: molten lava chrome ── */
 :root:not([data-theme='light']) .trail {
   width: 2px;
   left: -0.5px;
   background: linear-gradient(180deg, #86152b 0%, #f06019 28%, #ffc355 50%, #f06019 72%, #b92920 100%);
-  background-size: 100% 220%;
   box-shadow: 0 0 8px 1px rgb(255 105 33 / 0.55), 0 0 18px 2px rgb(240 96 25 / 0.28);
-}
-:root:not([data-theme='light']) .trail::after {
-  content: '';
-  position: absolute;
-  inset: 0;
-  background: linear-gradient(180deg, transparent 0%, rgb(255 229 164 / 0.85) 50%, transparent 100%);
-  background-size: 100% 24%;
-  background-repeat: no-repeat;
-  mix-blend-mode: screen;
 }
 :root:not([data-theme='light']) .pulse {
   width: 3px;
@@ -251,13 +234,6 @@ onUnmounted(() => off?.())
   border-color: #f06019;
   box-shadow: 0 0 10px rgb(255 105 33 / 0.8), inset 0 0 6px rgb(255 195 85 / 0.5);
 }
-@media (prefers-reduced-motion: no-preference) {
-  :root:not([data-theme='light']) .trail { animation: spine-lava 9s linear infinite; }
-  :root:not([data-theme='light']) .trail::after { animation: spine-glint 5s linear infinite; }
-}
-@keyframes spine-lava { to { background-position: 0 -220%; } }
-@keyframes spine-glint { from { background-position: 0 -30%; } to { background-position: 0 130%; } }
-
 /* ── Ice: directional-bevel glass tip ── */
 :root[data-theme='light'] .tip {
   isolation: isolate;

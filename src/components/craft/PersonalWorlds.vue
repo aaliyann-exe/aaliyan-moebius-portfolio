@@ -432,7 +432,7 @@ function measure() {
   if (!host || !el || !mid) return
   width = host.clientWidth
   height = host.clientHeight
-  const dpr = Math.min(2, window.devicePixelRatio || 1)
+  const dpr = Math.min(1.5, window.devicePixelRatio || 1)
   el.width = Math.round(width * dpr)
   el.height = Math.round(height * dpr)
   ctx = el.getContext('2d')
@@ -712,6 +712,19 @@ async function createScene() {
     el.addEventListener('webglcontextlost', onContextLost, { once: true })
     canvasUsed = true
     const next = markRaw(new PersonalWorldsScene(el, onExplode, lite, () => { portraitReady.value = true }))
+    try {
+      await next.load()
+    } catch (error) {
+      next.dispose()
+      throw error
+    }
+    // the section may have been left, or the context lost, while the toys were loading
+    if (unmounted || !canvasUsed || el !== webglCanvas.value || next.isLost) {
+      el.removeEventListener('webglcontextlost', onContextLost)
+      next.dispose()
+      portraitReady.value = false
+      return
+    }
     scene.value = next
     measure()
     restoreToys(next)
@@ -720,6 +733,7 @@ async function createScene() {
     console.warn('3D toys unavailable, showing stickers', error)
   } finally {
     sceneLoading = false
+    if (near && !unmounted && !canvasUsed) void createScene()
   }
 }
 
@@ -867,7 +881,7 @@ onUnmounted(() => {
 .intro:hover::after, .intro:focus-within::after { scale: 1 1; }
 
 .stickers { margin: 0; padding: 0; list-style: none; }
-.slot { --size: clamp(5.75rem, 14vw, 11rem); position: absolute; left: var(--x); top: var(--y); width: var(--size); height: var(--size); margin: calc(var(--size) / -2) 0 0 calc(var(--size) / -2); touch-action: none; user-select: none; cursor: grab; }
+.slot { will-change: translate; --size: clamp(5.75rem, 14vw, 11rem); position: absolute; left: var(--x); top: var(--y); width: var(--size); height: var(--size); margin: calc(var(--size) / -2) 0 0 calc(var(--size) / -2); touch-action: none; user-select: none; cursor: grab; }
 .slot.is-dragging { z-index: 2; cursor: grabbing; }
 .slot.is-dragging * { cursor: grabbing; }
 .chip { position: relative; display: block; width: 100%; height: 100%; padding: 0; border: 0; background: none; color: var(--ds-text); cursor: pointer; border-radius: 1rem; perspective: 600px; }

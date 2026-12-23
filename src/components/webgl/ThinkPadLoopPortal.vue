@@ -341,7 +341,9 @@ async function activate() {
     if (!gl) { unavailable.value = true; return }
     surfaceWithContext = surface
     surface.addEventListener('webglcontextlost', loseContext)
-    scene.value = markRaw(new ThinkPadT16Scene(surface, gl))
+    const next = markRaw(new ThinkPadT16Scene(surface, gl))
+    scene.value = next
+    await next.prepare()
   } catch {
     unavailable.value = true
   } finally {
@@ -389,7 +391,7 @@ onMounted(() => {
   preload = new IntersectionObserver(entries => {
     near = entries[entries.length - 1].isIntersecting
     if (near) void activate()
-  }, { rootMargin: '320px 0px' })
+  }, { rootMargin: '100% 0px' })
   preload.observe(portalRef.value!)
   intersection = new IntersectionObserver(entries => {
     visible = entries[entries.length - 1].isIntersecting

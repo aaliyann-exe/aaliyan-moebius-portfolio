@@ -12,7 +12,8 @@ type Box = { el: HTMLElement; top: number; height: number }
 /**
  * Writes --sec-enter and --sec-exit (0..1) on every [data-act] section. Both are registered as non-inheriting
  * in main.css, so a write restyles the section and its direct children, never the whole subtree.
- * data-fx ("enter" / "exit") is present only away from rest, so CSS adds no transform to a settled section.
+ * data-fx ("enter" / "exit") is present only while a section on screen is away from rest, so settled and
+ * off-screen sections hold no transform, clip or GPU layer.
  * The sections themselves are never transformed. Offsets are cached and re-read only after a resize.
  */
 export function initSectionTransitions(): () => void {
@@ -71,6 +72,10 @@ export function initSectionTransitions(): () => void {
       const bottom = top + height
       const enter = clamp((vh - top) / (vh * SPAN)).toFixed(3)
       const exit = clamp((vh - bottom) / (vh * SPAN)).toFixed(3)
+      if (top >= vh || bottom <= 0) {
+        if (written.has(el)) rest(el)
+        continue
+      }
       const key = `${enter}|${exit}`
       if (written.get(el) === key) continue
       written.set(el, key)

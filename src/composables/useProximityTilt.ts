@@ -169,7 +169,10 @@ function frame(_time: number, deltaMs: number): void {
     item.el.style.setProperty('--tilt-rx', `${item.rx.value.toFixed(2)}deg`)
     item.el.style.setProperty('--tilt-ry', `${item.ry.value.toFixed(2)}deg`)
     item.el.style.setProperty('--tilt-z', `${item.z.value.toFixed(2)}px`)
-    if (!springs.every((s, i) => s.value === targets[i] && s.velocity === 0)) allSettled = false
+    const moving = !springs.every((s, i) => s.value === targets[i] && s.velocity === 0)
+    // a flat card at rest needs no 3D layer of its own
+    item.el.toggleAttribute('data-tilting', moving || item.hovered)
+    if (moving) allSettled = false
   }
   settled = allSettled
 }

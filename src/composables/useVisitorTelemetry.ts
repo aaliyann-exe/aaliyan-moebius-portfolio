@@ -1,3 +1,5 @@
+import { useContinuumState } from '@/composables/useMasterTicker'
+
 let arrival: Promise<number | null> | undefined
 let sessionId = ''
 let stop: (() => void) | undefined
@@ -31,7 +33,7 @@ export function initVisitorTelemetry() {
   }
   function resume() { if (!document.hidden && started === null) started = performance.now() }
   let deepest = 0
-  function noteScroll() { deepest = Math.max(deepest, scrollY) }
+  function noteScroll() { deepest = Math.max(deepest, useContinuumState().rawScrollY) }
   function measure() {
     const height = document.documentElement.scrollHeight - innerHeight
     if (height > 0) scroll = Math.max(scroll, Math.min(100, Math.round(deepest / height * 100)))
