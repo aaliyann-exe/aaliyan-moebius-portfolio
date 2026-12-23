@@ -173,7 +173,7 @@
 :root[data-theme='light'] .work :is(.chip, .action, .node)[data-proximity] {
   border-bottom-color: color-mix(in oklab, var(--ds-accent) calc(var(--prox-alpha) * 100%), var(--ds-ice-border));
 }
-:root[data-theme='light'] .work :is(.chip[aria-pressed='true'], .chip[aria-selected='true'], .node[aria-pressed='true'], .action.primary) {
+:root[data-theme='light'] .work :is(.chip[aria-pressed='true'], .chip[aria-selected='true'], .chip[aria-current], .node[aria-pressed='true'], .action.primary, .card:hover .cue, .cue:focus-visible) {
   background-color: var(--ds-accent);
   background-image: none;
   border-color: var(--ds-accent);
