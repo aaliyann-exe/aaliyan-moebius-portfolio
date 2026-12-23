@@ -85,7 +85,6 @@ const ThinkPadLoopPortal = lazy(() => import('@/components/webgl/ThinkPadLoopPor
 const AdminVaultModal = defineAsyncComponent(() => import('@/components/admin/AdminVaultModal.vue'))
 const vaultOpen = ref(false)
 useVaultTrigger(() => { vaultOpen.value = true })
-const openVault = () => { vaultOpen.value = true }
 let stopTelemetry: (() => void) | undefined
 let disposed = false
 let idleStart: (() => void) | undefined
