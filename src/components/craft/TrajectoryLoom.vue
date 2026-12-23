@@ -2,65 +2,18 @@
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import RippleHeading from '@/components/ui/RippleHeading.vue'
 import { getViewportSize, registerTickerCallback, useContinuumState } from '@/composables/useMasterTicker'
-import { CLIENT_PROJECTS, TIMELINE, type MilestoneId, type TimelineEntry, type TrackId } from '@/data/portfolio'
+import type { MilestoneId, TrackId } from '@/data/portfolio'
+import { clamp, clamp01 } from '@/lib/math'
+import { localPoint } from '@/lib/pointer'
+import { byId, entries, INDUSTRY_FROM, monthAt, monthIndex, PARALLEL_FROM } from './loomTimeline'
 
 const state = useContinuumState()
-
-const monthIndex = (ym: string) => Number(ym.slice(0, 4)) * 12 + Number(ym.slice(5, 7)) - 1
-const today = new Date()
-const NOW = Math.max(today.getFullYear() * 12 + today.getMonth(), monthIndex('2026-12'))
-const INDUSTRY_FROM = monthIndex('2025-12')
-const PARALLEL_FROM = monthIndex('2026-08')
-
-/** [month, % across the stage]: spaced for reading, so the dense 2026 months stay apart */
-const ANCHORS: readonly (readonly [number, number])[] = [
-  [monthIndex('2022-09'), 4],
-  [INDUSTRY_FROM, 32],
-  [PARALLEL_FROM, 56],
-  [monthIndex('2026-09'), 72],
-  [NOW, 96],
-]
-function interpolate(value: number, from: 0 | 1): number {
-  const to = from === 0 ? 1 : 0
-  const last = ANCHORS.length - 1
-  const v = Math.min(Math.max(value, ANCHORS[0][from]), ANCHORS[last][from])
-  const i = Math.max(1, ANCHORS.findIndex((a) => a[from] >= v))
-  const a = ANCHORS[i - 1]
-  const b = ANCHORS[i]
-  return a[to] + ((v - a[from]) / (b[from] - a[from])) * (b[to] - a[to])
-}
-const xOf = (month: number) => interpolate(month, 0)
-const monthAt = (x: number) => Math.round(interpolate(x, 1))
 
 const TRACK_LABEL: Record<TrackId, string> = {
   origin: 'Origin',
   engineering: 'Engineering / Day',
   academia: 'Academia / Evening',
 }
-const SHORT_PROJECT: Record<string, string> = {
-  ruggedyann: 'Ruggedyann',
-  'alluring-rugs': 'Alluring Rugs',
-  'world-life-education-centre': 'World Life Edu',
-}
-function duration(entry: TimelineEntry): string {
-  const months = (entry.end ? monthIndex(entry.end) : NOW) - monthIndex(entry.start)
-  const years = Math.floor(months / 12)
-  const rest = months % 12
-  const span = [years && `${years} yr`, rest && `${rest} mo`].filter(Boolean).join(' ') || 'Under a month'
-  return entry.end ? span : `${span} so far`
-}
-const byId = (id: MilestoneId) => TIMELINE.find((e) => e.id === id)!
-const entries = TIMELINE.map((entry) => ({
-  ...entry,
-  x: xOf(monthIndex(entry.start)),
-  span: duration(entry),
-  projects: entry.projectSlugs.map((slug) => ({
-    slug,
-    label: SHORT_PROJECT[slug] ?? CLIENT_PROJECTS.find((p) => p.slug === slug)?.title ?? slug,
-  })),
-  other: entry.companion ? byId(entry.companion) : null,
-}))
-
 // opens on the most recent milestone
 const locked = ref<MilestoneId>('sideline-engineer')
 const lockedCompanion = computed(() => byId(locked.value).companion ?? null)
@@ -138,7 +91,7 @@ onMounted(() => {
       if (!loomMeasured) measureLoom()
       const vh = getViewportSize().height
       const boxTop = loomDocTop - state.rawScrollY
-      scrolled = Math.min(1, Math.max(0, (vh - boxTop) / (vh + loomHeight)))
+      scrolled = clamp01((vh - boxTop) / (vh + loomHeight))
       // the glow drives an SVG filter, so it moves in coarse steps
       const nextGlow = (Math.round(scrolled * 12) / 12).toFixed(2)
       if (nextGlow !== glow) loom.value!.style.setProperty('--glow', glow = nextGlow)
@@ -193,10 +146,9 @@ function hover(event: PointerEvent, id: MilestoneId) {
 }
 function spotlight(event: PointerEvent) {
   if (event.pointerType === 'touch' || state.isReducedMotion) return
-  const el = event.currentTarget as HTMLElement
-  const box = el.getBoundingClientRect()
-  el.style.setProperty('--mx', `${event.clientX - box.left}px`)
-  el.style.setProperty('--my', `${event.clientY - box.top}px`)
+  const { el, x, y } = localPoint(event)
+  el.style.setProperty('--mx', `${x}px`)
+  el.style.setProperty('--my', `${y}px`)
 }
 
 /* scrubbing, horizontal layout only */
@@ -206,7 +158,7 @@ function scrub(event: PointerEvent) {
   if (!stage.value || !horizontal()) return
   if (event.pointerType !== 'mouse' && !dragging) return
   const box = stage.value.getBoundingClientRect()
-  const x = Math.min(96, Math.max(4, ((event.clientX - box.left) / box.width) * 100))
+  const x = clamp(((event.clientX - box.left) / box.width) * 100, 4, 96)
   scrubX.value = x
   if (!dragging) return
   // a drag selects what was running at that point; the lower half reads the evening track

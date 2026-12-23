@@ -1,10 +1,13 @@
 <script setup lang="ts">
 import { computed, nextTick, onUnmounted, ref, watch, type Component } from 'vue'
 import RippleHeading from '@/components/ui/RippleHeading.vue'
-import { registerTickerCallback, useContinuumState } from '@/composables/useMasterTicker'
+import { useContinuumState } from '@/composables/useMasterTicker'
 import { useTheme } from '@/composables/useTheme'
 import { ALL_PROJECTS, onProjectShotError, projectShot, type UnifiedProject } from '@/data/portfolio'
 import { chamberTransition as flip, flipMorph, EMERGE_MS, endWarp, FADE_MS, getCardRect, host, startWarp, WARP_MS } from './chamberTransition'
+import { localPoint } from '@/lib/pointer'
+import { specRows, studyRows, telemetryRows, total } from './dossier'
+import { useChamberParallax } from './useChamberParallax'
 import { rewriteFor } from '@/data/rewrites'
 import DraftRewriteScrubber from './DraftRewriteScrubber.vue'
 import CrochetOrderSandbox from './CrochetOrderSandbox.vue'
@@ -24,7 +27,6 @@ const SANDBOXES: Record<UnifiedProject['number'], Component> = {
 }
 
 const COUNT = ALL_PROJECTS.length
-const total = String(COUNT).padStart(2, '0')
 
 const state = useContinuumState()
 const { theme } = useTheme()
@@ -45,15 +47,8 @@ const view = ref<'preview' | 'xray'>('preview')
 const lens = ref<Lens>('all')
 const picked = ref<string | null>(null)
 
-const scope = (p: UnifiedProject) => (p.kind === 'personal' ? 'Personal' : 'Client work at Sideline Technologies (PVT) LTD')
-const telemetry = computed(() => {
-  const p = project.value!
-  return [['Index', `${p.number} / ${total}`], ['Year', p.year], ['Role', p.role], ['Scope', scope(p)], ['Live host', host(p)]]
-})
-const spec = computed(() => {
-  const p = project.value!
-  return [['Role', p.role], ['Year', p.year], ['Scope', scope(p)], ['Stack', p.tech.join(', ')], ['Live host', host(p)]]
-})
+const telemetry = computed(() => telemetryRows(project.value!))
+const spec = computed(() => specRows(project.value!))
 const reflectionTitle = computed(() => (project.value!.kind === 'personal' ? 'What I would do differently' : 'My part'))
 const lenses = computed(() => {
   const list: [Lens, string][] = [['all', 'Whole dossier'], ['overview', 'Overview']]
@@ -62,10 +57,7 @@ const lenses = computed(() => {
   return list
 })
 const lensClass = (name: Lens) => ({ on: lens.value === name, dim: lens.value !== 'all' && lens.value !== name })
-const study = computed(() => {
-  const c = project.value!.caseStudy
-  return c ? [['Problem', [c.problem]], ['My part', [c.part]], ['Decisions', c.decisions], ['Result', [c.result]]] as [string, readonly string[]][] : []
-})
+const study = computed(() => studyRows(project.value!))
 const usedIn = computed(() => ALL_PROJECTS.filter((p) => !!picked.value && p.tech.includes(picked.value)))
 
 // --- open / close flight ---
@@ -231,48 +223,19 @@ function lock(on: boolean) {
 
 // --- pointer and scroll parallax ---
 
-let unregister: (() => void) | null = null
-let px = 0
-let py = 0
-let written = ''
-
-function parallax(_time: number, deltaMs: number) {
-  const el = chamber.value
-  if (!el) return
-  const still = state.isReducedMotion
-  const follow = !still && !state.isCoarsePointer && state.pointer.active
-  const k = 1 - Math.pow(0.9, deltaMs / (1000 / 60))
-  px += ((follow ? state.pointer.nx : 0) - px) * k
-  py += ((follow ? state.pointer.ny : 0) - py) * k
-  const range = el.scrollHeight - el.clientHeight
-  const top = el.scrollTop
-  const values = [px.toFixed(3), py.toFixed(3), still ? '0' : top.toFixed(0), (range > 0 ? Math.min(1, top / range) : 0).toFixed(4)]
-  const key = values.join()
-  if (key === written) return
-  written = key
-  ;['--px', '--py', '--scroll-y', '--scroll-p'].forEach((name, i) => el.style.setProperty(name, values[i]))
-}
-
-function drift(on: boolean) {
-  unregister?.()
-  unregister = on ? registerTickerCallback(parallax) : null
-  px = py = 0
-  written = ''
-}
+const parallax = useChamberParallax(chamber)
 
 function onPointer(event: PointerEvent) {
-  const el = event.currentTarget as HTMLElement
-  const r = el.getBoundingClientRect()
-  el.style.setProperty('--mx', `${((event.clientX - r.left) / r.width) * 100}%`)
-  el.style.setProperty('--my', `${((event.clientY - r.top) / r.height) * 100}%`)
+  const { el, fx, fy } = localPoint(event)
+  el.style.setProperty('--mx', `${fx * 100}%`)
+  el.style.setProperty('--my', `${fy * 100}%`)
 }
 
 function magnet(event: PointerEvent) {
   if (state.isReducedMotion || event.pointerType !== 'mouse') return
-  const el = event.currentTarget as HTMLElement
-  const r = el.getBoundingClientRect()
-  el.style.setProperty('--gx', `${((event.clientX - r.left - r.width / 2) * 0.16).toFixed(1)}px`)
-  el.style.setProperty('--gy', `${((event.clientY - r.top - r.height / 2) * 0.3).toFixed(1)}px`)
+  const { el, x, y, width, height } = localPoint(event)
+  el.style.setProperty('--gx', `${((x - width / 2) * 0.16).toFixed(1)}px`)
+  el.style.setProperty('--gy', `${((y - height / 2) * 0.3).toFixed(1)}px`)
 }
 
 function release(event: PointerEvent) {
@@ -283,7 +246,7 @@ function release(event: PointerEvent) {
 
 watch(() => !!project.value, (open_) => {
   lock(open_)
-  drift(open_)
+  parallax.run(open_)
   if (open_) {
     flip.activeSlug = state.selectedProjectSlug
     open()
@@ -300,13 +263,13 @@ watch(() => project.value?.slug, (slug) => {
   picked.value = null
   if (!slug) return
   flip.activeSlug = slug
-  written = ''
+  parallax.invalidate()
   chamber.value?.scrollTo({ top: 0, behavior: 'instant' })
 })
 
 onUnmounted(() => {
   stop()
-  drift(false)
+  parallax.run(false)
   lock(false)
   reset()
 })
@@ -382,7 +345,7 @@ onUnmounted(() => {
 
                 <div class="headline">
                   <RippleHeading tag="h2" :text="project.title" :radius="180" class="title" />
-                  <div v-if="project.links.length" class="chips" @pointermove="magnet" @pointerleave="release">
+                  <div class="chips" @pointermove="magnet" @pointerleave="release">
                     <a
                       v-for="link in project.links"
                       :key="link.href"
@@ -393,8 +356,9 @@ onUnmounted(() => {
                       target="_blank"
                       rel="noopener noreferrer"
                     >{{ link.label === 'Live site' ? 'Visit live site' : link.label }} </a>
+                    <a class="action interactive-chip" data-proximity :href="`/work/${project.slug}`">Shareable page</a>
                   </div>
-                  <p v-else class="note">You are inside it right now.</p>
+                  <p v-if="!project.links.length" class="note">You are inside it right now.</p>
                 </div>
 
                 <dl class="telemetry">

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { clamp01 } from '@/lib/math'
 import { computed, markRaw, onMounted, onUnmounted, shallowRef, watch } from 'vue'
 import { registerTickerCallback, setCursor, triggerShockwave, useContinuumState } from '@/composables/useMasterTicker'
 import { PROFILE } from '@/data/portfolio'
@@ -59,8 +60,8 @@ function handoff() {
   if (!host || !view) return -1
   if (!portalMeasured) measurePortal()
   const rectTop = portalDocTop - state.rawScrollY
-  const p = Math.min(1, Math.max(0, -rectTop / Math.max(1, portalHeight - stageHeight)))
-  const t = Math.min(1, Math.max(0, (p - 0.92) / 0.08))
+  const p = clamp01(-rectTop / Math.max(1, portalHeight - stageHeight))
+  const t = clamp01((p - 0.92) / 0.08)
   const blend = t * t * (3 - 2*t)
   if (!overlapActive.value) return p
   if (!clone?.isConnected) {
@@ -230,8 +231,8 @@ function drawConduit(p: number, time: number) {
   const svg = conduit.value, current = scene.value
   if (!svg || !current) return
   // opening 0.15..0.85 of lid travel, gone before the camera reaches the LCD
-  const grow = Math.min(1, Math.max(0, (p / 0.32 - 0.15) / 0.45))
-  const alpha = Math.min(1, Math.max(0, (p - 0.048) / 0.05)) * (1 - Math.min(1, Math.max(0, (p - 0.55) / 0.13)))
+  const grow = clamp01((p / 0.32 - 0.15) / 0.45)
+  const alpha = clamp01((p - 0.048) / 0.05) * (1 - clamp01((p - 0.55) / 0.13))
   svg.style.opacity = String(current.nub.visible ? alpha : 0)
   if (alpha <= 0) { current.ignite(0); return }
   const { x, y } = current.nub

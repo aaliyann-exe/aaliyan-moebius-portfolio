@@ -18,10 +18,16 @@ const page = computed(() => pages[active.value])
 const tabs = ref<HTMLButtonElement[]>([])
 
 function onKey(event: KeyboardEvent) {
-  const step = event.key === 'ArrowRight' ? 1 : event.key === 'ArrowLeft' ? -1 : 0
-  if (!step) return
+  const last = pages.length - 1
+  const next = ({
+    ArrowRight: active.value === last ? 0 : active.value + 1,
+    ArrowLeft: active.value === 0 ? last : active.value - 1,
+    Home: 0,
+    End: last,
+  } as Record<string, number>)[event.key]
+  if (next === undefined) return
   event.preventDefault()
-  active.value = (active.value + step + pages.length) % pages.length
+  active.value = next
   tabs.value[active.value]?.focus()
 }
 </script>

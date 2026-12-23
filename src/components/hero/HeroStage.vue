@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { clamp01 } from '@/lib/math'
 import { onMounted, onUnmounted, ref } from 'vue'
 import RippleHeading from '@/components/ui/RippleHeading.vue'
 import { getViewportSize, registerTickerCallback, scrollToAct, useContinuumState } from '@/composables/useMasterTicker'
@@ -104,7 +105,6 @@ function go(act: 'work' | 'contact') {
   scrollToAct(act)
 }
 
-const clamp = (n: number) => Math.max(0, Math.min(1, n))
 
 function frame(_time: number, deltaMs: number) {
   if (props.isLoopClone || !stage.value || !ghost.value || !figure.value || !titleAnchor.value || !firstWord.value || !secondWord.value) return
@@ -128,7 +128,7 @@ function frame(_time: number, deltaMs: number) {
   lastPy = y
   lastActive = active
 
-  const depth = state.isReducedMotion ? 0 : clamp(scrollY / (0.55 * vh))
+  const depth = state.isReducedMotion ? 0 : clamp01(scrollY / (0.55 * vh))
   const e = depth * depth * (3 - 2 * depth)
   const ease = 1 - Math.exp(-deltaMs / 85)
   const wordLeft = wordRelLeft
@@ -159,7 +159,7 @@ function frame(_time: number, deltaMs: number) {
   if (e !== lastDepth) {
     lastDepth = e
     person.style.setProperty('--depth', String(e))
-    person.style.setProperty('--bar-strength', String(1 - clamp((e - 0.78) / 0.22)))
+    person.style.setProperty('--bar-strength', String(1 - clamp01((e - 0.78) / 0.22)))
   }
   // stacked rest pose -> one centered line over the ghost word
   const first = firstWord.value

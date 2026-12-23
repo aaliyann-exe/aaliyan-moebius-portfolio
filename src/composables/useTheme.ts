@@ -83,22 +83,6 @@ export function onThemeChange(fn: (theme: Theme) => void): () => void {
   }
 }
 
-/** Resolved design-token colors for canvas drawing (canvas cannot read var()). */
-export function readInk() {
-  const css = getComputedStyle(document.documentElement)
-  const pick = (name: string, fallback: string) => css.getPropertyValue(name).trim() || fallback
-  const light = theme.value === 'light'
-  return {
-    surface: pick('--ds-surface', light ? '#f4f8fc' : '#08080a'),
-    elevated: pick('--ds-surface-elevated', light ? '#ffffff' : '#111115'),
-    text: pick('--ds-text', light ? '#0b1626' : '#f3f1ec'),
-    muted: pick('--ds-text-muted', light ? '#475d78' : '#9a989e'),
-    border: pick('--ds-border', light ? '#c8dbee' : '#26262e'),
-    accent: pick('--ds-accent', light ? '#0284c7' : '#ff6a45'),
-    gold: pick('--ds-particle-gold', light ? '#0e7490' : '#e5c07b'),
-  }
-}
-
 export function useTheme() {
   return {
     theme: readonly(theme),

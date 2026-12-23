@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { clamp01 } from '@/lib/math'
 import { computed, onMounted, onUnmounted, ref } from 'vue'
 import { getVisitCount } from '@/composables/useVisitorTelemetry'
 import { triggerShockwave } from '@/composables/useMasterTicker'
@@ -54,7 +55,7 @@ function follow(event: PointerEvent | MouseEvent) {
   const box = band.value?.getBoundingClientRect()
   if (!box) return
   const ratio = (event.clientY - box.top) / box.height
-  level.value = Math.round((1 - Math.min(1, Math.max(0, ratio))) * 100)
+  level.value = Math.round((1 - clamp01(ratio)) * 100)
 }
 
 async function add() {

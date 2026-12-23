@@ -1,5 +1,6 @@
 /** Music Deck playback: a dropped file, else /audio/lofi.mp3 when present, else a small Web Audio generator. */
 
+import { clamp01 } from '@/lib/math'
 import { computed } from 'vue'
 import { useContinuumState } from '@/composables/useMasterTicker'
 import { getAudioContext, holdAudio, releaseAudio } from './uiFoley'
@@ -39,7 +40,7 @@ const MOODS: Mood[] = [
 ]
 
 const hz = (midi: number) => 440 * Math.pow(2, (midi - 69) / 12)
-const gainFor = (level: number) => Math.pow(Math.min(1, Math.max(0, level)), 1.6)
+const gainFor = (level: number) => Math.pow(clamp01(level), 1.6)
 
 export interface Track {
   id: string

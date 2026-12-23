@@ -1,6 +1,7 @@
 import { defineConfig, devices } from '@playwright/test'
 
-const PORT = 4899
+/** set E2E_PORT to run two projects side by side */
+const PORT = Number(process.env.E2E_PORT ?? 4899)
 /** headless Chrome draws WebGL on the CPU unless told otherwise; CI machines have no GPU */
 const GPU = process.platform === 'win32' && !process.env.CI ? ['--use-angle=d3d11', '--ignore-gpu-blocklist', '--enable-gpu'] : []
 

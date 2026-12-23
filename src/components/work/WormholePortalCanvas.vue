@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { clamp01, lerp } from '@/lib/math'
 import { computed, nextTick, onUnmounted, ref, watch } from 'vue'
 import { registerTickerCallback } from '@/composables/useMasterTicker'
 import { currentTheme, type Theme } from '@/composables/useTheme'
@@ -93,10 +94,8 @@ let spin = 0
 let veil = 0
 let veilFrom = 0
 
-const clamp = (n: number) => Math.min(1, Math.max(0, n))
-const ease = (n: number) => { const t = clamp(n); return t * t * (3 - 2 * t) }
+const ease = (n: number) => { const t = clamp01(n); return t * t * (3 - 2 * t) }
 const expo = (n: number) => (n <= 0 ? 0 : n >= 1 ? 1 : n < 0.5 ? Math.pow(2, 20 * n - 10) / 2 : (2 - Math.pow(2, 10 - 20 * n)) / 2)
-const lerp = (a: number, b: number, t: number) => a + (b - a) * t
 const frac = (n: number) => n - Math.floor(n)
 
 /** mutated in place: everything that differs between the three warps */
@@ -106,7 +105,7 @@ function solve(w: Warp, t: number, width: number, height: number) {
   const mx = width / 2
   const my = height / 2
   if (w.kind === 'enter') {
-    const p = clamp(t / WARP_MS.enter)
+    const p = clamp01(t / WARP_MS.enter)
     // one timeline: speed only ever rises, and holds its peak through the reveal
     const rush = expo(p / 0.65)
     const toCentre = ease(p / 0.36)
@@ -131,7 +130,7 @@ function solve(w: Warp, t: number, width: number, height: number) {
     pose.scale = 1 - 0.85 * ease((t - 200) / 320)
     pose.iris = 0
   } else {
-    const envelope = Math.sin(Math.PI * clamp(t / WARP_MS.jump))
+    const envelope = Math.sin(Math.PI * clamp01(t / WARP_MS.jump))
     pose.x = mx
     pose.y = my
     pose.veil = Math.max(veilFrom * (1 - ease(t / 150)), 0.9 * envelope)

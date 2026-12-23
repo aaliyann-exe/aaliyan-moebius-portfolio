@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { clamp01, smoothstep } from '@/lib/math'
 import { computed, onMounted, onUnmounted, ref, watchPostEffect } from 'vue'
 import RippleHeading from '@/components/ui/RippleHeading.vue'
 import { registerTickerCallback, useContinuumState } from '@/composables/useMasterTicker'
@@ -52,8 +53,6 @@ let resizeObserver: ResizeObserver | null = null
 let metricsObserver: IntersectionObserver | null = null
 let viewObserver: IntersectionObserver | null = null
 
-const clamp = (n: number) => Math.max(0, Math.min(1, n))
-const smooth = (n: number) => n * n * (3 - 2 * n)
 
 function measure() {
   widths = marqueeEls.map((el) => (el?.firstElementChild as HTMLElement | null)?.offsetWidth ?? 0)
@@ -99,7 +98,7 @@ function frame(_time: number, deltaMs: number) {
   if (!host || !inView) return
   const top = sectionDocTop - state.rawScrollY
   const reduced = state.isReducedMotion
-  const p = motion.value ? clamp(-top / runway) : 0
+  const p = motion.value ? clamp01(-top / runway) : 0
   const step = Math.min(deltaMs / (1000 / 60), 4)
   const velocity = reduced ? 0 : state.scrollVelocity
   skew += (Math.max(-8, Math.min(8, velocity * 0.25)) - skew) * Math.min(1, 0.12 * step)
@@ -116,7 +115,7 @@ function frame(_time: number, deltaMs: number) {
   if (!motion.value) return
 
   // phase 1: serpentine plotter sweep, left->right then right->left per line
-  const t1 = clamp((p - 0.05) / 0.53)
+  const t1 = clamp01((p - 0.05) / 0.53)
   const u = t1 * lines.length
   let counter = 0
   let headX = 0
@@ -124,11 +123,11 @@ function frame(_time: number, deltaMs: number) {
   let headH = 0
   lines.forEach((line, l) => {
     const forward = l % 2 === 0
-    const progress = clamp(u - l)
+    const progress = clamp01(u - l)
     const span = line.right - line.left
     const x = forward ? line.left + progress * span : line.right - progress * span
     line.words.forEach((w) => {
-      const l01 = forward ? clamp((x - w.left) / w.width) : clamp((w.left + w.width - x) / w.width)
+      const l01 = forward ? clamp01((x - w.left) / w.width) : clamp01((w.left + w.width - x) / w.width)
       setWord(w.el, counter, l01, 4 * l01 * (1 - l01))
       counter += 1
     })
@@ -143,7 +142,7 @@ function frame(_time: number, deltaMs: number) {
   }
 
   // phase 2: dive through the center gutter
-  const exit = smooth(clamp((p - 0.8) / 0.2))
+  const exit = smoothstep(clamp01((p - 0.8) / 0.2))
   const scale = (1 + exit * 0.4).toFixed(4)
   const alpha = String(1 - exit)
   for (const half of [halfLeft.value, halfRight.value]) {

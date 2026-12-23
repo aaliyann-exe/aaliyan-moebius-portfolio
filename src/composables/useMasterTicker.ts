@@ -1,3 +1,4 @@
+import { clamp01 } from '@/lib/math'
 import type Lenis from 'lenis'
 import { reactive } from 'vue'
 import { ACTS, type ActId } from '@/data/portfolio'
@@ -225,7 +226,7 @@ export function selectProject(slug: string | null): void {
 let held: { id: number; started: number; x: number; y: number } | null = null
 
 function holdStrength(elapsed: number): number {
-  return Math.min(1, Math.max(0, (elapsed - HOLD_DELAY_MS) / (FULL_CHARGE_MS - HOLD_DELAY_MS)))
+  return clamp01((elapsed - HOLD_DELAY_MS) / (FULL_CHARGE_MS - HOLD_DELAY_MS))
 }
 
 function endHold(release: boolean): void {

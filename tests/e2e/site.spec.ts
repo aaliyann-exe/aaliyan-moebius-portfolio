@@ -55,16 +55,49 @@ test('a project opens, traps focus, and closes back to the page', async ({ page 
   await expect(dialog).toHaveCount(0)
 })
 
+test('the block game traps focus and hands it back', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await page.goto('/')
+  const toy = page.locator('[data-act="worlds"] .toy[data-world="minecraft"]')
+  await expect(async () => {
+    await page.evaluate(() => window.scrollBy(0, 800))
+    expect(await toy.count()).toBe(1)
+  }).toPass({ intervals: [100], timeout: 30_000 })
+  await toy.scrollIntoViewIfNeeded()
+  const dialog = page.getByRole('dialog', { name: 'Pocket Strata' })
+  await expect(async () => {
+    await toy.focus()
+    await page.keyboard.press('Enter')
+    await expect(dialog).toBeVisible({ timeout: 2500 })
+  }).toPass({ timeout: 20_000 })
+  await expect(dialog).toBeFocused()
+  for (let i = 0; i < 20; i++) await page.keyboard.press('Tab')
+  expect(await dialog.evaluate((el) => el.contains(document.activeElement))).toBe(true)
+  await page.keyboard.press('Escape')
+  await expect(dialog).toHaveCount(0)
+  await expect(toy).toBeFocused()
+})
+
+test('a project links to its own page', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await page.goto('/')
+  await page.locator('[data-act="work"]').first().scrollIntoViewIfNeeded()
+  await page.locator('[data-act="work"] button.card, [data-act="work"] .card button').first().click()
+  await page.getByRole('dialog').getByRole('link', { name: 'Shareable page' }).click()
+  await expect(page).toHaveURL(/\/work\/[a-z-]+$/)
+  await expect(page.getByRole('heading', { level: 1 })).toBeVisible()
+})
+
 for (const theme of ['dark', 'light'] as const) {
   test(`no serious accessibility problems, ${theme}`, async ({ page }) => {
     await page.addInitScript((t) => localStorage.setItem('aaliyan:theme', t), theme)
     await page.emulateMedia({ reducedMotion: 'reduce' })
     await page.goto('/')
-    // sections mount as they come near, so walk the page once
-    for (const id of ACTS) {
-      await page.evaluate(() => window.scrollBy(0, innerHeight * 3))
-      await expect(page.locator(`[data-act="${id}"]`).first()).toBeAttached()
-    }
+    // sections mount within 900px of the screen, so walk the page in steps that cannot jump over one
+    await expect(async () => {
+      await page.evaluate(() => window.scrollBy(0, 800))
+      for (const id of ACTS) expect(await page.locator(`[data-act="${id}"]`).count()).toBeGreaterThan(0)
+    }).toPass({ intervals: [100], timeout: 30_000 })
     const { violations } = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21aa']).analyze()
     const serious = violations.filter((v) => v.impact === 'serious' || v.impact === 'critical')
     expect(serious.map((v) => `${v.id}: ${v.nodes.slice(0, 8).map((n) => n.target.join(' ')).join(' | ')}`)).toEqual([])

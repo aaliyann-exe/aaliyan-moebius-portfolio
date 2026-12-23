@@ -1,9 +1,9 @@
+import { clamp01 } from '@/lib/math'
 import { getViewportSize, registerTickerCallback, useContinuumState } from '@/composables/useMasterTicker'
 
 /** share of the viewport a boundary takes to travel before a transition completes */
 const SPAN = 0.85
 
-const clamp = (v: number) => Math.min(1, Math.max(0, v))
 
 let stop: (() => void) | null = null
 
@@ -70,8 +70,8 @@ export function initSectionTransitions(): () => void {
     for (const { el, top: offset, height } of boxes) {
       const top = offset - state.rawScrollY
       const bottom = top + height
-      const enter = clamp((vh - top) / (vh * SPAN)).toFixed(3)
-      const exit = clamp((vh - bottom) / (vh * SPAN)).toFixed(3)
+      const enter = clamp01((vh - top) / (vh * SPAN)).toFixed(3)
+      const exit = clamp01((vh - bottom) / (vh * SPAN)).toFixed(3)
       if (top >= vh || bottom <= 0) {
         if (written.has(el)) rest(el)
         continue
