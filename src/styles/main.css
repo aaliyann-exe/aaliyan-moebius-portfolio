@@ -439,7 +439,7 @@ html.has-custom-cursor dialog { cursor: auto; }
     opacity: calc(0.35 + var(--sec-enter) * 0.65);
   }
 
-  /* work -> stack: upward curtain, then a diagonal wipe traced by a hairline scanner */
+  /* work lifts like a curtain; stack arrives on a diagonal wipe traced by a hairline scanner */
   [data-act='work'][data-fx~='exit'] > * {
     clip-path: inset(0 0 calc(var(--sec-exit) * 55%) 0);
     transform: translate3d(0, calc(var(--sec-exit) * -9dvh), 0);

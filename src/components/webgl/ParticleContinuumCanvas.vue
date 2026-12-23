@@ -20,7 +20,7 @@ let bodyObserver: ResizeObserver | undefined
 let stopsRaf = 0
 
 const portalStart = shallowRef(0.9)
-const ACT_STRENGTH = [1, 0.32, 0.78, 0.34, 0.88, 0.32, 0.36]
+const ACT_STRENGTH = [1, 0.78, 0.32, 0.34, 0.88, 0.32, 0.36]
 /** false while the canvas has no layout box */
 let sized = true
 const strength = shallowRef(ACT_STRENGTH[state.activeActIndex] ?? 0.4)

@@ -283,7 +283,7 @@ onUnmounted(() => {
   .dock--l { grid-area: left; }
   .dock--r { grid-area: right; }
   .dock { align-self: stretch; align-content: center; gap: 0.9rem; }
-  .band { grid-area: band; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 0 clamp(1.25rem, 2.5vw, 2.5rem); align-items: end; }
+  .band { grid-area: band; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 0 clamp(1.25rem, 2.5vw, 2.5rem); align-items: start; }
   .row { grid-template-columns: 2.25rem minmax(0, 1fr) auto; padding: 0.85rem 0.25rem; }
   .detail { grid-area: 2 / 2 / 3 / 4; }
   .arrow { grid-area: 1 / 3; font-size: 1.4rem; }

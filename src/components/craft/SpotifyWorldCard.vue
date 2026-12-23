@@ -310,7 +310,6 @@ function rest(): void {
 }
 .sp--off .sp-card { gap: 0.625rem; padding: 0.875rem; }
 .sp--off .sp-logo { width: 1.5rem; height: 1.5rem; filter: grayscale(1); opacity: 0.8; }
-.sp--off .sp-status::after { content: ''; display: inline-block; width: 0.375rem; height: 0.375rem; margin-left: 0.5rem; vertical-align: middle; border-radius: 50%; background: color-mix(in srgb, var(--sp-green) 55%, var(--ds-text-muted)); }
 .sp.sp--off:hover .sp-card, .sp.sp--off:focus-within .sp-card { border-color: var(--ds-text-muted); box-shadow: none; }
 .sp-note { margin: 0; font-size: 0.875rem; line-height: 1.45; color: var(--ds-text-muted); text-wrap: pretty; }
 .sp-btn--spin { border-color: var(--ds-accent); background: var(--ds-accent); color: var(--ds-on-accent); font-weight: 600; }

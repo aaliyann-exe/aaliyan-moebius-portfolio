@@ -855,7 +855,7 @@ onUnmounted(() => {
 </template>
 
 <style scoped>
-.worlds { display: flex; flex-direction: column; min-height: 120dvh; padding-block: 7rem 3rem; scroll-margin-top: 5rem; overflow-x: clip; overflow-y: visible; }
+.worlds { display: flex; flex-direction: column; min-height: 100dvh; padding-block: 6.5rem 2rem; scroll-margin-top: 5rem; overflow-x: clip; overflow-y: visible; }
 .intro { display: grid; gap: 0.75rem; justify-items: center; width: min(100% - 2rem, 64rem); margin-inline: auto; text-align: center; }
 .stage { position: relative; flex: 1; min-height: 40rem; perspective: 900px; }
 .field, .worlds-3d { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }

@@ -57,11 +57,15 @@ const spec = computed(() => {
 const reflectionTitle = computed(() => (project.value!.kind === 'personal' ? 'What I would do differently' : 'My part'))
 const lenses = computed(() => {
   const list: [Lens, string][] = [['all', 'Whole dossier'], ['overview', 'Overview']]
-  if (project.value!.description) list.push(['narrative', 'Narrative'])
+  if (project.value!.caseStudy) list.push(['narrative', 'Case study'])
   list.push(['reflection', project.value!.kind === 'personal' ? 'Reflection' : 'My part'])
   return list
 })
 const lensClass = (name: Lens) => ({ on: lens.value === name, dim: lens.value !== 'all' && lens.value !== name })
+const study = computed(() => {
+  const c = project.value!.caseStudy
+  return c ? [['Problem', [c.problem]], ['My part', [c.part]], ['Decisions', c.decisions], ['Result', [c.result]]] as [string, readonly string[]][] : []
+})
 const usedIn = computed(() => ALL_PROJECTS.filter((p) => !!picked.value && p.tech.includes(picked.value)))
 
 // --- open / close flight ---
@@ -411,8 +415,9 @@ onUnmounted(() => {
                 <section class="slab proximity-card lead" :class="lensClass('overview')" data-proximity data-tilt="4">
                   <p>{{ project.blurb }}</p>
                 </section>
-                <section v-for="(para, n) in project.description ?? []" :key="n" class="slab proximity-card" :class="lensClass('narrative')" data-proximity data-tilt="4">
-                  <p>{{ para }}</p>
+                <section v-for="[heading, paras] in study" :key="heading" class="slab study proximity-card" :class="lensClass('narrative')" data-proximity data-tilt="4">
+                  <h3 class="subtitle">{{ heading }}</h3>
+                  <p v-for="para in paras" :key="para">{{ para }}</p>
                 </section>
                 <aside class="slab proximity-card reflection" :class="lensClass('reflection')" data-proximity data-tilt="5">
                   <RippleHeading tag="h3" :text="reflectionTitle" :radius="120" class="subtitle" />
@@ -591,6 +596,7 @@ kbd { padding: 0 0.35rem; border: 1px solid var(--ds-border); border-bottom-widt
 .slab.on { translate: 0 -3px; }
 .slab.dim { color: var(--ds-text-muted); scale: 0.975; box-shadow: inset 3px 0 0 var(--ds-border); }
 .slab p { margin: 0; max-width: 62ch; }
+.slab.study { display: grid; gap: 0.6rem; }
 .slab.lead p { font-family: var(--ds-font-display); font-size: 1.35rem; line-height: 1.35; }
 .subtitle { margin: 0; font-size: 1.3rem; line-height: 1.2; }
 .stack { display: grid; gap: 0.5rem; margin-top: 0.5rem; }

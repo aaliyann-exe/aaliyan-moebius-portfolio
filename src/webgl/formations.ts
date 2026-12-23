@@ -8,8 +8,8 @@ export const formationNames: readonly FormationName[] = [
 const anchors = formationNames.map((_, index) =>
   Float32Array.from(formationNames, (_, slot) => Number(slot === index)),
 )
-// Hero, philosophy, work, stack, worlds, about, contact, opening.
-const sequence = [0, 1, 2, 3, 5, 4, 5, 0]
+// Hero, work, philosophy, stack, worlds, about, contact, opening.
+const sequence = [0, 2, 1, 3, 5, 4, 5, 0]
 const boundaries = [...ACTS.slice(1).map(act => act.scrollStart), 0.94]
 const distance = [10, 9.7, 10.4, 9.85, 10.2, 9.5]
 
