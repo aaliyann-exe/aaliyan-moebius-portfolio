@@ -1,4 +1,4 @@
-import { getClientIp, getSql, isOwnerIp, json, requestPath, safeDecode, withSchema } from './_db.js'
+import { coarseCoordinate, getClientIp, getSql, isOwnerIp, json, referrerOrigin, requestPath, safeDecode, visitorId, withSchema } from './_db.js'
 
 const clean = (value: unknown, size: number) => typeof value === 'string' ? value.replace(/[\u0000-\u001f]/g, '').trim().slice(0, size) : ''
 const clamp = (value: unknown, max: number) => typeof value === 'number' && Number.isFinite(value) ? Math.max(0, Math.min(max, Math.trunc(value))) : 0
@@ -28,6 +28,7 @@ async function visit(request?: Request) {
 
     const body = await request.json().catch(() => null)
     const ip = getClientIp(request)
+    const visitor = visitorId(ip)
     const headers = request.headers
     const session = clean(body?.sessionId, 64)
     if (body?.action === 'ping') {
@@ -37,18 +38,18 @@ async function visit(request?: Request) {
         clicks_count = greatest(clicks_count, ${clamp(body.clicksCount, 10000)}),
         sections_viewed = (SELECT coalesce(jsonb_agg(s),'[]') FROM (SELECT DISTINCT s FROM jsonb_array_elements_text(sections_viewed || ${labels(body.sectionsViewed)}::jsonb) t(s) ORDER BY s LIMIT 20) q),
         projects_viewed = (SELECT coalesce(jsonb_agg(s),'[]') FROM (SELECT DISTINCT s FROM jsonb_array_elements_text(projects_viewed || ${labels(body.projectsViewed)}::jsonb) t(s) ORDER BY s LIMIT 20) q),
-        last_ping_at = now() WHERE session_id = ${session} AND ip = ${ip}`)
+        last_ping_at = now() WHERE session_id = ${session} AND ip = ${visitor}`)
       return json({ ok: true })
     }
-    const ua = clean(headers.get('user-agent'), 300)
-    const { deviceType, browser, os } = parseUserAgent(ua)
+    // only the parsed summary is kept, not the full user agent string
+    const { deviceType, browser, os } = parseUserAgent(clean(headers.get('user-agent'), 300))
     const geo = (key: string) => clean(safeDecode(headers.get('x-vercel-ip-' + key)), 128)
     const [, [row]] = await withSchema(sql, () => sql.transaction([
-      sql`INSERT INTO visits (ip,path,user_agent,country,city,is_owner,session_id,region,latitude,longitude,timezone,
+      sql`INSERT INTO visits (ip,path,country,city,is_owner,session_id,region,latitude,longitude,timezone,
           referrer,utm_source,viewport,language,device_type,browser,os)
-          VALUES (${ip},${requestPath(clean(body?.path,200))},${ua},${geo('country')},${geo('city')},${isOwnerIp(ip)},
-          ${session},${geo('country-region')},${geo('latitude')},${geo('longitude')},${geo('timezone') || clean(body?.timezone,64)},
-          ${clean(body?.referrer,300)},${clean(body?.utmSource,100)},${clean(body?.viewport,32)},${clean(body?.language,32)},
+          VALUES (${visitor},${requestPath(clean(body?.path,200))},${geo('country')},${geo('city')},${isOwnerIp(ip)},
+          ${session},${geo('country-region')},${coarseCoordinate(geo('latitude'))},${coarseCoordinate(geo('longitude'))},${geo('timezone') || clean(body?.timezone,64)},
+          ${referrerOrigin(clean(body?.referrer,300))},${clean(body?.utmSource,100)},${clean(body?.viewport,32)},${clean(body?.language,32)},
           ${deviceType},${browser},${os})`,
       count(),
     ]))
