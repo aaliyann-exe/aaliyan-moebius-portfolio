@@ -4,6 +4,7 @@ import RippleHeading from '@/components/ui/RippleHeading.vue'
 import { getViewportSize, registerTickerCallback, scrollToAct, useContinuumState } from '@/composables/useMasterTicker'
 import { initSectionTransitions } from '@/composables/useSectionTransitions'
 import { ACTS, PORTRAITS, PROFILE } from '@/data/portfolio'
+import GhostWordmark from './GhostWordmark.vue'
 import { vMagnetic } from './magnetic'
 
 const props = withDefaults(defineProps<{ isLoopClone?: boolean }>(), { isLoopClone: false })
@@ -19,9 +20,6 @@ const titleAnchor = ref<HTMLElement | null>(null)
 const topBar = ref<HTMLElement | null>(null)
 const bottomBar = ref<HTMLElement | null>(null)
 const copy = ref<HTMLElement | null>(null)
-let ghostX = 0
-let ghostY = 0
-let ghostHot = false
 const risen = ref(props.isLoopClone)
 let lensX = 0
 let lensY = 0
@@ -61,9 +59,6 @@ let lastDepth = Number.NaN
 let lastLensR = Number.NaN
 let lastLensX = Number.NaN
 let lastLensY = Number.NaN
-let lastGhostX = Number.NaN
-let lastGhostY = Number.NaN
-let lastGhostHot: boolean | null = null
 let lastCopyY = Number.NaN
 let lastCopyOpacity = Number.NaN
 let lastCopyInert: boolean | null = null
@@ -126,7 +121,7 @@ function frame(_time: number, deltaMs: number) {
   const scrollMoved = scrollY !== lastScrollY
   const pointerMoved = x !== lastPx || y !== lastPy || active !== lastActive
   const lensSettled = (!active && lensR < 0.05) || (active && Math.abs(lensR - 150) < 0.05 && Math.abs(x - (boxRelLeft + lensX)) < 0.2 && Math.abs(y - (stageTop + boxRelTop + lensY)) < 0.2)
-  if (!scrollMoved && !pointerMoved && lensSettled && !ghostHot) return
+  if (!scrollMoved && !pointerMoved && lensSettled) return
 
   lastScrollY = scrollY
   lastPx = x
@@ -138,34 +133,6 @@ function frame(_time: number, deltaMs: number) {
   const ease = 1 - Math.exp(-deltaMs / 85)
   const wordLeft = wordRelLeft
   const wordTop = stageTop + wordRelTop
-  const wordRight = wordLeft + wordWidth
-  const wordBottom = wordTop + wordHeight
-  if (active) {
-    const tx = x - wordLeft
-    const ty = y - wordTop
-    const near = x >= wordLeft - 240 && x <= wordRight + 240 &&
-      y >= wordTop - 240 && y <= wordBottom + 240
-    if (near) {
-      if (!colorReady.value) colorReady.value = true
-      if (!ghostHot) {
-        ghostX = tx
-        ghostY = ty
-      } else {
-        const spotEase = 1 - Math.exp(-deltaMs / 55)
-        ghostX += (tx - ghostX) * spotEase
-        ghostY += (ty - ghostY) * spotEase
-      }
-      const gx = Math.round(ghostX * 10) / 10
-      const gy = Math.round(ghostY * 10) / 10
-      if (gx !== lastGhostX) { lastGhostX = gx; ghost.value.style.setProperty('--gx', `${gx}px`) }
-      if (gy !== lastGhostY) { lastGhostY = gy; ghost.value.style.setProperty('--gy', `${gy}px`) }
-    }
-    if (near !== lastGhostHot) { lastGhostHot = near; ghost.value.dataset.hot = near ? 'true' : 'false' }
-    ghostHot = near
-  } else {
-    ghostHot = false
-    if (lastGhostHot !== false) { lastGhostHot = false; ghost.value.dataset.hot = 'false' }
-  }
   const cx = wordLeft + wordWidth / 2
   const cy = wordTop + wordHeight / 2
 
@@ -260,9 +227,8 @@ onUnmounted(() => {
     :style="isLoopClone ? undefined : { minHeight: '155dvh' }"
   >
     <div ref="stage" class="stage flex flex-col" :class="{ ready: risen }">
-      <div ref="ghost" class="ghost font-display pointer-events-none absolute select-none" aria-hidden="true" data-hot="false">
-        <span class="ghost-base">AALIYAN</span>
-        <span class="ghost-fx" aria-hidden="true">AALIYAN</span>
+      <div ref="ghost" class="ghost font-display pointer-events-none absolute select-none" aria-hidden="true">
+        <GhostWordmark :is-loop-clone="isLoopClone" />
       </div>
       <div class="glow pointer-events-none absolute" />
       <div ref="figure" class="figure portrait-aperture pointer-events-none absolute">
@@ -331,82 +297,16 @@ onUnmounted(() => {
 .name-stack { display: flex; flex-direction: column; align-items: flex-start; width: fit-content; }
 .word { display: inline-block; transform-origin: top left; will-change: transform; }
 .stage { position: sticky; top: 0; height: 100dvh; overflow: clip; isolation: isolate; }
-@property --ghost-inner {
-  syntax: "<length-percentage>";
-  inherits: true;
-  initial-value: 0px;
-}
-@property --ghost-outer {
-  syntax: "<length-percentage>";
-  inherits: true;
-  initial-value: 0px;
-}
 .ghost, .title, .figure, .copy {
   --enter: cubic-bezier(0.16, 1, 0.3, 1);
   opacity: 0;
   transition: transform 800ms var(--enter) var(--delay, 0ms), opacity 600ms var(--enter) var(--delay, 0ms);
 }
 .ghost {
-  left: 50%;
-  top: 50%;
-  translate: -50% -50%;
-  transform: scale(0.86);
-  font-size: 23vw;
-  font-weight: 700;
-  line-height: 1;
-  letter-spacing: -0.02em;
-  white-space: nowrap;
-  z-index: 0;
-  --ghost-inner: 0px;
-  --ghost-outer: 0px;
-  transition: transform 800ms var(--enter) var(--delay, 0ms), opacity 600ms var(--enter) var(--delay, 0ms),
-    --ghost-inner 260ms var(--ease-out-quint), --ghost-outer 260ms var(--ease-out-quint);
-}
-.ghost[data-hot='true'] {
-  --ghost-inner: clamp(72px, 8vw, 130px);
-  --ghost-outer: clamp(190px, 21vw, 340px);
-}
-.ghost-base {
-  display: block;
-  color: transparent;
-  -webkit-text-stroke: 1px color-mix(in oklab, var(--ds-text-muted) 22%, transparent);
-}
-:root[data-theme='light'] .ghost-base {
-  -webkit-text-stroke: 1px color-mix(in oklab, var(--ds-accent) 18%, transparent);
-}
-.ghost-fx {
-  position: absolute;
   inset: 0;
-  display: block;
-  pointer-events: none;
-  color: transparent;
-  background-clip: text;
-  -webkit-background-clip: text;
-  --ghost-mask: radial-gradient(
-    circle at var(--gx, 50%) var(--gy, 50%),
-    #000 0%,
-    #000 var(--ghost-inner, 0px),
-    rgb(0 0 0 / 0.45) calc(var(--ghost-inner, 0px) + (var(--ghost-outer, 0px) - var(--ghost-inner, 0px)) * 0.52),
-    transparent var(--ghost-outer, 0px)
-  );
-  -webkit-mask-image: var(--ghost-mask);
-  mask-image: var(--ghost-mask);
-  -webkit-mask-repeat: no-repeat;
-  mask-repeat: no-repeat;
-  background-image:
-    repeating-linear-gradient(118deg, rgb(255 243 204 / 0.16) 0 3px, transparent 3px 19px, rgb(122 17 34 / 0.24) 19px 26px, transparent 26px 46px),
-    radial-gradient(circle clamp(200px, 22vw, 360px) at var(--gx, 50%) var(--gy, 50%), #fff3cc 0%, #ffc355 18%, #ff6a45 40%, #d9381e 64%, #7a1122 86%, #2a0710 100%);
-  background-blend-mode: overlay, normal;
-  -webkit-text-stroke: 1px color-mix(in oklab, #ffc355 58%, #ff6a45);
-  filter: drop-shadow(0 0 16px rgb(255 106 69 / 0.36)) drop-shadow(0 0 36px rgb(217 56 30 / 0.20));
-}
-:root[data-theme='light'] .ghost-fx {
-  background-image:
-    linear-gradient(128deg, rgb(255 255 255 / 0.42) 0%, transparent 32%, rgb(56 189 248 / 0.24) 52%, transparent 72%, rgb(255 255 255 / 0.32) 100%),
-    radial-gradient(circle clamp(200px, 22vw, 360px) at var(--gx, 50%) var(--gy, 50%), #ffffff 0%, #e0f2fe 16%, #7dd3fc 36%, #0284c7 62%, #075985 84%, #0c4a6e 100%);
-  background-blend-mode: screen, normal;
-  -webkit-text-stroke: 1px color-mix(in oklab, var(--ds-accent) 52%, var(--ds-frost-glint));
-  filter: drop-shadow(0 0 14px rgb(56 189 248 / 0.34)) drop-shadow(0 0 30px rgb(7 89 133 / 0.16));
+  width: 100%;
+  height: 100%;
+  z-index: 0;
 }
 .title { --delay: 120ms; transform: translateX(-72px); }
 .copy { --delay: 320ms; transform: translateY(40px); }
@@ -430,7 +330,8 @@ onUnmounted(() => {
   transition: transform 800ms var(--enter) var(--delay), opacity 600ms var(--enter) var(--delay),
     --hero-open 780ms var(--enter);
 }
-.ready :is(.ghost, .title, .figure, .copy) { opacity: 1; transform: none; }
+.ready .ghost { opacity: 1; transform: none; }
+.ready :is(.title, .figure, .copy) { opacity: 1; transform: none; }
 .copy { filter: opacity(var(--copy-opacity, 1)); z-index: 3; }
 .title-layer { z-index: 3; }
 .ready .figure { --hero-open: 1; }
@@ -459,8 +360,6 @@ onUnmounted(() => {
 .is-clone :is(.ghost, .title, .figure, .copy) { transition: none; }
 @media (prefers-reduced-motion: reduce) {
   .stage :is(.ghost, .title, .figure, .copy) { transition: none; transform: none; opacity: 1; }
-  .ghost { transition: none !important; }
-  .ghost-fx { display: none; }
   .figure, .ready .figure { --hero-open: 1; --inset: 0%; }
   .cue { display: none; }
 }
@@ -480,7 +379,6 @@ onUnmounted(() => {
 @media (min-width: 64rem) {
   .figure { right: 4vw; height: 89dvh; }
   .glow { right: -9vw; top: 0; width: 52vw; height: 68dvh; }
-  .ghost { font-size: 21vw; }
 }
 
 .cta {
