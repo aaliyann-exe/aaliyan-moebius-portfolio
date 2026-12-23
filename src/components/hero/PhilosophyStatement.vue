@@ -27,19 +27,6 @@ const metrics = ref<HTMLElement | null>(null)
 const marqueeEls: (HTMLElement | null)[] = []
 const drawn = ref(false)
 
-// odometer cells: digits count up through the reel, letters step through the alphabet, punctuation stays put
-const CELLS = 8
-const wrapChar = (ch: string, shift: number) => {
-  if (/\d/.test(ch)) return String((((Number(ch) + shift) % 10) + 10) % 10)
-  const base = ch === ch.toUpperCase() ? 65 : 97
-  return String.fromCharCode(base + ((((ch.charCodeAt(0) - base + shift) % 26) + 26) % 26))
-}
-const metricChars = HERO_METRICS.map((metric) =>
-  [...metric.value].map((ch) => ({
-    ch,
-    cells: /[A-Za-z0-9]/.test(ch) ? Array.from({ length: CELLS }, (_, c) => wrapChar(ch, c - (CELLS - 1))) : null,
-  })),
-)
 
 // only the headline words need the accent class; lock colour is driven by --lock
 watchPostEffect(() => {
@@ -53,7 +40,6 @@ interface Line { left: number; right: number; top: number; height: number; words
 let lines: Line[] = []
 let lock: number[] = []
 let flare: number[] = []
-let reels: { el: HTMLElement; metric: number; k: number; idx: number }[] = []
 let runway = 1
 let sectionDocTop = 0
 let widths: number[] = []
@@ -156,15 +142,7 @@ function frame(_time: number, deltaMs: number) {
     bar.style.transform = `translate3d(${headX.toFixed(1)}px, ${headY.toFixed(1)}px, 0)`
   }
 
-  // phase 2: mechanical odometers, staggered per metric and per character
-  const t2 = clamp((p - 0.42) / 0.38)
-  for (const r of reels) {
-    const local = smooth(clamp((t2 - r.metric * 0.09 - r.k * 0.022) / 0.5))
-    const idx = Math.round((CELLS - 1) * local * 1000) / 1000
-    if (idx !== r.idx) { r.idx = idx; r.el.style.setProperty('--idx', String(idx)) }
-  }
-
-  // phase 3: dive through the center gutter
+  // phase 2: dive through the center gutter
   const exit = smooth(clamp((p - 0.8) / 0.2))
   const scale = (1 + exit * 0.4).toFixed(4)
   const alpha = String(1 - exit)
@@ -178,12 +156,6 @@ function frame(_time: number, deltaMs: number) {
 
 onMounted(() => {
   measure()
-  reels = Array.from(section.value?.querySelectorAll<HTMLElement>('[data-reel]') ?? []).map((el) => ({
-    el,
-    metric: Number(el.dataset.metric),
-    k: Number(el.dataset.k),
-    idx: CELLS - 1,
-  }))
   void document.fonts?.ready.then(measure)
   resizeObserver = new ResizeObserver(measure)
   marqueeEls.forEach((el) => el && resizeObserver?.observe(el))
@@ -245,20 +217,7 @@ onUnmounted(() => {
               data-tilt="10"
             >
               <dt class="text-sm text-muted">{{ metric.label }}</dt>
-              <dd class="value font-display tabular-nums">
-                <span class="sr-only">{{ metric.value }}</span>
-                <span class="odo" aria-hidden="true">
-                  <span v-for="(c, k) in metricChars[i]" :key="k" class="digit">
-                    <template v-if="c.cells">
-                      <span class="sizer">{{ c.ch }}</span>
-                      <span class="reel" data-reel :data-metric="i" :data-k="k" :style="{ '--idx': CELLS - 1 }">
-                        <span v-for="(cell, n) in c.cells" :key="n">{{ cell }}</span>
-                      </span>
-                    </template>
-                    <template v-else>{{ c.ch }}</template>
-                  </span>
-                </span>
-              </dd>
+              <dd class="value font-display tabular-nums">{{ metric.value }}</dd>
               <span class="draw-rule rule" :class="{ 'is-in': drawn }" aria-hidden="true" />
             </div>
           </dl>
@@ -395,19 +354,6 @@ onUnmounted(() => {
   margin: 0;
   color: var(--ds-text);
 }
-.odo { display: inline-flex; height: 1em; overflow: hidden; line-height: 1; white-space: pre; font-variant-numeric: tabular-nums; }
-.digit { position: relative; display: inline-block; height: 1em; overflow: hidden; line-height: 1; }
-.sizer { visibility: hidden; }
-.reel {
-  position: absolute;
-  top: 0;
-  left: 0;
-  display: flex;
-  flex-direction: column;
-  will-change: transform;
-  transform: translate3d(0, calc(var(--idx) * -1em), 0);
-}
-.reel > span { display: block; height: 1em; line-height: 1; }
 .rule {
   position: absolute;
   inset: -1px 0 auto;

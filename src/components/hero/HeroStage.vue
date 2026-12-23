@@ -244,9 +244,10 @@ onUnmounted(() => {
 
       <div ref="copy" class="copy relative mt-auto grid gap-4 px-5 pb-24 pl-10 lg:grid-cols-[minmax(0,26rem)_auto] lg:items-end lg:justify-start lg:gap-12 lg:pl-20">
         <div class="copy-block hover-rail max-lg:pr-16">
-          <p class="copy-line font-display text-xl leading-snug text-ink lg:text-2xl">You can select the text as the scene moves.</p>
-          <p class="copy-line mt-2 text-sm text-ink">{{ PROFILE.standing }}</p>
-          <p class="copy-line text-sm text-muted">{{ PROFILE.role }}</p>
+          <p class="copy-line font-display text-xl leading-snug text-ink lg:text-2xl">{{ PROFILE.pitch }}</p>
+          <p class="copy-line mt-2 text-sm text-ink">{{ PROFILE.role }}</p>
+          <p class="copy-line text-sm text-muted">{{ PROFILE.standing }}</p>
+          <p class="copy-line text-sm text-muted">{{ PROFILE.availability }}</p>
         </div>
         <div class="flex flex-col items-start gap-3">
           <div class="flex flex-wrap gap-3">

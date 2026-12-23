@@ -186,7 +186,7 @@ onUnmounted(() => {
                   <p class="data-text m-0 text-accent">{{ current.skillLevel }}</p>
                   <p v-if="current.skillNote" class="m-0">{{ current.skillNote }}</p>
                 </div>
-                <p v-else class="m-0 text-muted">Part of the working kit. The projects below show it in use better than a self-rating would.</p>
+                <p v-else-if="shipped.length" class="m-0 text-muted">I use this at work. The projects below show how.</p>
 
                 <div class="grid gap-2">
                   <h4 class="m-0 text-sm font-semibold">Shipped In</h4>

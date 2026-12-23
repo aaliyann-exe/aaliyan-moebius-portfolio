@@ -151,7 +151,7 @@ function heroDisplay() {
     else if (command === 'help') print('whoami \u00b7 work \u00b7 stack \u00b7 hire \u00b7 clear \u00b7 loop')
     else if (command === 'whoami') print('Aaliyan Amjad \u2014 Software Engineer @ Sideline Tech \u00b7 BS CS @ Air Univ.')
     else if (command === 'work') print('Roadmap \u00b7 Zeen Crochet \u00b7 Alluring Rugs \u00b7 Ruggedyann \u00b7 World Life \u00b7 This Site')
-    else if (command === 'stack') print('Vue 3 \u00b7 TypeScript \u00b7 Three.js \u00b7 GLSL \u00b7 GSAP \u00b7 Tailwind v4 \u00b7 Python')
+    else if (command === 'stack') print('Vue 3 \u00b7 TypeScript \u00b7 Three.js \u00b7 GLSL \u00b7 Tailwind v4 \u00b7 Python')
     else if (command === 'hire') { print(PROFILE.email); effect = 'hire' }
     else if (command === 'loop') { print('warping to Act I\u2026'); effect = 'loop' }
     else if (command) print(`cmd not found: ${said} (try 'help')`)

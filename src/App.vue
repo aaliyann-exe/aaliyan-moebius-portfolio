@@ -5,7 +5,6 @@ import { initVisitorTelemetry } from '@/composables/useVisitorTelemetry'
 import { useVaultTrigger } from '@/composables/useVaultTrigger'
 import CraftTelemetryHud from '@/components/chrome/CraftTelemetryHud.vue'
 import HeroStage from '@/components/hero/HeroStage.vue'
-import LoopProgressRing from '@/components/hero/LoopProgressRing.vue'
 import MagneticCursor from '@/components/hero/MagneticCursor.vue'
 import NavigationBar from '@/components/hero/NavigationBar.vue'
 import PhilosophyStatement from '@/components/hero/PhilosophyStatement.vue'
@@ -109,7 +108,6 @@ onMounted(() => {
   particleTimer = window.setTimeout(() => {
     if (!disposed) particlesReady.value = true
   }, 180)
-  window.addEventListener('aaliyan:open-vault', openVault)
   window.addEventListener('continuum:wake-all', wakeAll)
   const idle = (fn: () => void) => {
     const w: Window = window
@@ -144,7 +142,6 @@ onUnmounted(() => {
   lazyObserver?.disconnect()
   lazyObserver = null
   if (idleStart) window.removeEventListener('load', idleStart)
-  window.removeEventListener('aaliyan:open-vault', openVault)
   window.removeEventListener('continuum:wake-all', wakeAll)
   stopTelemetry?.()
   destroyProximityTilt()
@@ -157,7 +154,6 @@ onUnmounted(() => {
   <SignalSpine />
   <a href="#main-content" class="skip-link" @click.prevent="skipToContent">Skip to content</a>
   <NavigationBar />
-  <LoopProgressRing />
   <MagneticCursor />
   <MusicDeck3D />
   <CraftTelemetryHud />

@@ -7,10 +7,11 @@ export const PROFILE = {
   shortName: 'Aaliyan',
   headline: 'I build web pages that stay readable.',
   summary: 'I build web pages that stay readable. First-semester CS student at Air University.',
+  pitch: 'I build online stores, school websites and interactive pages like this one.',
   standing: 'First-semester CS student at Air University.',
   role: 'Software Engineer, Sideline Technologies (PVT) LTD',
-  availability: 'Not actively looking, but open to work.',
-  location: 'Islamabad, Pakistan (on-site work)',
+  availability: 'Open to full-time roles, internships and freelance work.',
+  location: 'Islamabad, Pakistan (on-site and remote)',
   timeZone: 'Asia/Karachi',
   timeZoneLabel: 'Asia/Karachi (PKT, UTC+5)',
   email: 'aaliyanamjad6663@gmail.com',
@@ -120,10 +121,10 @@ export const TIMELINE: readonly TimelineEntry[] = [
 export interface HeroMetric { value: string; label: string }
 
 export const HERO_METRICS: readonly HeroMetric[] = [
-  { value: '06', label: 'shipped projects' },
-  { value: '10,000+', label: 'SKU storefront' },
+  { value: '6', label: 'projects shipped, three of them for clients' },
+  { value: '10,000+', label: 'products in the Ruggedyann store' },
   { value: 'Sept 2022', label: 'programming since' },
-  { value: '100%', label: 'selectable DOM' },
+  { value: 'Dec 2025', label: 'at Sideline Technologies since' },
 ]
 
 export interface FlagshipProject {
@@ -188,7 +189,7 @@ export const FLAGSHIP_PROJECTS: readonly FlagshipProject[] = [
       'That second rule exists because of a bug. For four phases, fourteen of the fifteen section links on the 3D version moved the page zero pixels, and every test passed. The tests checked that the links existed and pointed at the right place. None of them pressed one.',
     ],
     whatIDoDifferently: "I trusted one browser engine for too long. The 3D stage was blank in WebKit for most of a phase while every check that read the page's structure stayed green, and it was a screenshot that caught it. I would look at the page in a second browser on the first day, before trusting any number about it.",
-    tech: ['Vue 3', 'TypeScript', 'HTML', 'CSS', 'Three.js', 'GSAP', 'Tailwind CSS', 'Playwright', 'Python', 'Vercel'],
+    tech: ['Vue 3', 'TypeScript', 'HTML', 'CSS', 'Three.js', 'Tailwind CSS', 'Playwright', 'Python', 'Vercel'],
     links: [],
   },
 ]
@@ -308,14 +309,6 @@ export const SKILLS: readonly Skill[] = [
   { name: 'Three.js', level: 'learning', note: 'Learning it on this site right now. Ask me again in a month.' },
 ]
 
-export interface ToolCategory { name: string; detail: string; tools: readonly string[] }
-
-export const TOOL_CATEGORIES: readonly ToolCategory[] = [
-  { name: 'Writing', detail: 'languages & frameworks', tools: ['HTML', 'CSS', 'JavaScript', 'Vue 3', 'Python'] },
-  { name: 'Building', detail: 'build & styling', tools: ['Vite', 'Tailwind CSS'] },
-  { name: 'Shipping', detail: 'hosting', tools: ['Vercel'] },
-]
-
 export type TechCategory = 'Writing' | 'Building' | '3D & Motion' | 'Client & QA' | 'Shipping'
 
 export interface TechItem {
@@ -350,7 +343,6 @@ export const TECH_STACK: readonly TechItem[] = [
   tech('rest', 'REST APIs', 'Building'),
   tech('git', 'Git', 'Building'),
   tech('threejs', 'Three.js', '3D & Motion'),
-  tech('gsap', 'GSAP', '3D & Motion'),
   tech('blender', 'Blender', '3D & Motion'),
   tech('glsl', 'GLSL Shaders', '3D & Motion'),
   tech('figma', 'Figma', '3D & Motion'),

@@ -72,12 +72,6 @@ withDefaults(defineProps<{
           <g class="c2"><path class="b" pathLength="100" d="M3 18.500C5 13.500 8 13 11 15.500s5 4 10-1.500" /></g>
         </template>
 
-        <template v-else-if="name === 'gsap'">
-          <path class="d" d="M3 20h18M3 20v-2M21 20v-2" />
-          <g class="c1"><path class="a" d="M3 17C7 17 8 3 12 4s2 6 5 5 2-3 4-3" /></g>
-          <g class="c2"><circle class="b" cx="3" cy="20" r="2" /></g>
-        </template>
-
         <template v-else-if="name === 'blender'">
           <circle class="fx rim" cx="12" cy="12" r="10.500" />
           <g class="c1">
@@ -296,12 +290,6 @@ svg g, svg path, svg circle, svg rect { transform-box: view-box; transform-origi
   .ti--threejs.is-live .cube { animation: cube 3.2s linear infinite; }
   .ti--threejs .go .cube-wrap { animation: tumble 800ms var(--ease-out-expo); }
 
-  /* gsap: spring curve and playhead */
-  .ti--gsap.is-live .a { animation: spring 1.6s cubic-bezier(0.34, 1.56, 0.64, 1) infinite; }
-  .ti--gsap.is-live .b { animation: playhead 1.6s cubic-bezier(0.65, 0, 0.35, 1) infinite alternate; }
-  .ti--gsap .go .c1 { animation: boing 700ms linear; }
-  .ti--gsap .go .c2 { animation: hop 700ms var(--ease-out-quint); }
-
   /* blender: reticle spins, vermilion rim */
   .ti--blender.is-live .a { animation: spin 2.4s linear infinite; }
   .ti--blender.is-live .rim { animation: glow 1.2s ease-in-out infinite alternate; }
@@ -461,8 +449,6 @@ svg g, svg path, svg circle, svg rect { transform-box: view-box; transform-origi
 @keyframes gust { 0% { transform: none; opacity: 1; } 45% { transform: translateX(9px) scaleX(1.2); opacity: 0; } 46% { transform: translateX(-9px); opacity: 0; } }
 @keyframes cube { to { transform: rotateX(-30deg) rotateY(405deg); } }
 @keyframes tumble { 40% { transform: rotate(180deg) scale(1.3); } 100% { transform: rotate(360deg); } }
-@keyframes spring { 0% { transform: scaleY(0.4); } 45%, 100% { transform: none; } }
-@keyframes playhead { to { transform: translateX(18px); } }
 @keyframes boing { 20% { transform: scaleY(0.45); } 45% { transform: scaleY(1.25); } 65% { transform: scaleY(0.85); } 82% { transform: scaleY(1.08); } }
 @keyframes glow { from { opacity: 0.2; } to { opacity: 0.9; filter: drop-shadow(0 0 3px var(--ds-accent)); } }
 @keyframes focus-in { 0% { transform: scale(1.5) rotate(-120deg); opacity: 0.2; } 100% { transform: none; } }

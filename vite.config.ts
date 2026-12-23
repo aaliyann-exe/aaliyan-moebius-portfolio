@@ -5,7 +5,6 @@ import { defineConfig } from 'vite'
 
 const VENDOR_CHUNKS: [string, RegExp][] = [
   ['three', /\/node_modules\/three\//],
-  ['gsap', /\/node_modules\/gsap\//],
   ['lenis', /\/node_modules\/lenis\//],
   ['vue-vendor', /\/node_modules\/(vue|@vue|reka-ui)\//],
 ]

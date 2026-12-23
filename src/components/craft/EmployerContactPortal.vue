@@ -18,7 +18,7 @@ const rows = [
   { id: 'resume-pdf', label: 'Résumé (PDF)', href: PROFILE.resumePdf, address: '', note: 'Direct PDF download', arrow: '↓', download: true },
 ]
 
-const { time, label: presenceLabel } = useLivePresence()
+const { time } = useLivePresence()
 let copyTimer = 0
 
 const foley = (detail: 'tick' | 'chime') => window.dispatchEvent(new CustomEvent('continuum:foley', { detail }))
@@ -119,11 +119,10 @@ onUnmounted(() => {
           <div class="headline">
             <RippleHeading id="contact-title" tag="h2" text="Write to me." :radius="200" class="m-0 title" />
           </div>
-          <div tabindex="0" class="telemetry">
+          <div class="telemetry">
             <p class="clock font-mono tabular-nums"><time>{{ time }}</time></p>
             <p class="data-text m-0 text-muted">{{ PROFILE.timeZoneLabel }}</p>
-            <p class="data-text m-0">{{ presenceLabel }}</p>
-            <p class="m-0 loc">Islamabad, Pakistan (on-site &amp; remote)</p>
+            <p class="m-0 loc">{{ PROFILE.location }}</p>
             <p class="availability">{{ PROFILE.availability }}</p>
           </div>
         </header>
