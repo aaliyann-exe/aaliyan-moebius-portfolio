@@ -31,6 +31,7 @@ interface Item {
 const items = new Map<HTMLElement, Item>()
 let unregister: (() => void) | null = null
 let observer: MutationObserver | null = null
+let resizeObserver: ResizeObserver | null = null
 let io: IntersectionObserver | null = null
 let dirty = true
 let sinceScan = 0
@@ -40,6 +41,10 @@ let lastX = Number.NaN
 let lastY = Number.NaN
 let lastEnabled = false
 const invalidateRects = () => { rectsDirty = true }
+
+const TRACKED = '[data-proximity], [data-tilt]'
+const hasTracked = (nodes: NodeList) => Array.from(nodes).some((n) =>
+  n instanceof Element && (n.matches(TRACKED) || n.querySelector(TRACKED) !== null))
 
 const spring = (): Spring => ({ value: 0, velocity: 0 })
 
@@ -65,7 +70,7 @@ function isElementFixed(el: HTMLElement): boolean {
 
 function scan(): void {
   dirty = false
-  const found = new Set(document.querySelectorAll<HTMLElement>('[data-proximity], [data-tilt]'))
+  const found = new Set(document.querySelectorAll<HTMLElement>(TRACKED))
   for (const [el] of items) if (!found.has(el)) { items.delete(el); io?.unobserve(el) }
   for (const el of found) {
     if (el.closest('[data-loop-clone]')) continue
@@ -140,8 +145,10 @@ function frame(_time: number, deltaMs: number): void {
       if (enabled && visible) {
         const distance = Math.hypot(Math.max(left - x, 0, x - right), Math.max(top - y, 0, y - bottom))
         target = item.hovered ? 1 : Math.max(0, 1 - distance / REACH)
-        item.el.style.setProperty('--spot-x', `${(x - left).toFixed(1)}px`)
-        item.el.style.setProperty('--spot-y', `${(y - top).toFixed(1)}px`)
+        if (target > 0) {
+          item.el.style.setProperty('--spot-x', `${Math.round(x - left)}px`)
+          item.el.style.setProperty('--spot-y', `${Math.round(y - top)}px`)
+        }
       }
       if (Math.abs(target - item.alpha) > 0.001) {
         item.alpha = still || Math.abs(target - item.alpha) < 0.01 ? target : item.alpha + (target - item.alpha) * ease
@@ -182,7 +189,14 @@ export function initProximityTilt(): void {
     settled = false
   }, { rootMargin: '200px' })
   window.addEventListener('resize', invalidateRects, { passive: true })
-  observer = new MutationObserver(() => { dirty = true; rectsDirty = true })
+  // text updates (counters, clocks) also arrive as childList records; only tracked elements coming or going matter
+  observer = new MutationObserver((records) => {
+    if (dirty) return
+    dirty = records.some((r) => r.type === 'attributes' || hasTracked(r.addedNodes) || hasTracked(r.removedNodes))
+  })
+  // layout shifts that move cards without resizing the window
+  resizeObserver = new ResizeObserver(invalidateRects)
+  resizeObserver.observe(document.body)
   observer.observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['data-proximity', 'data-tilt'] })
   unregister = registerTickerCallback(frame)
 }
@@ -192,9 +206,10 @@ export function destroyProximityTilt(): void {
   unregister = null
   observer?.disconnect()
   observer = null
+  resizeObserver?.disconnect()
+  resizeObserver = null
   io?.disconnect()
   io = null
-  window.removeEventListener('scroll', invalidateRects, { capture: true })
   window.removeEventListener('resize', invalidateRects)
   items.clear()
 }

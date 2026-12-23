@@ -80,9 +80,14 @@ function syncTicker() {
   untick?.()
   untick = undefined
   if (document.hidden) return
+  let skipped = 0
   untick = registerTickerCallback((_, deltaMs) => {
     syncStrength()
-    if (visible.value && sized) engine.value?.tick(state, deltaMs)
+    if (!visible.value || !sized) return
+    // dimmed behind reading sections: half rate is indistinguishable and leaves the GPU to the content
+    if (strength.value < 0.5 && skipped === 0) { skipped = deltaMs; return }
+    engine.value?.tick(state, deltaMs + skipped, deltaMs)
+    skipped = 0
   })
 }
 

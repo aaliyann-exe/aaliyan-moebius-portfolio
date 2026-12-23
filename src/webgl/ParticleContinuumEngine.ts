@@ -270,8 +270,9 @@ export class ParticleContinuumEngine {
     }
   }
 
-  tick(state: ContinuumState, deltaMs: number) {
-    if (document.hidden || document.documentElement.dataset.introPhase === 'loading') return
+  /** `frameMs` is the display's frame time; it differs from `deltaMs` when the caller skips frames. */
+  tick(state: ContinuumState, deltaMs: number, frameMs = deltaMs) {
+    if (document.hidden) return
     const controls = state.particleControls
     const fixed = state.isReducedMotion
     const dt = Math.max(0, Math.min(deltaMs / 1000, 0.064))
@@ -306,8 +307,8 @@ export class ParticleContinuumEngine {
       warmth.value += (this.warmthTarget - warmth.value) * damp(1.5, dt)
       this.uniforms.cameraDistance.value = pose(this.uniforms.weights.value)
       this.updatePhysics(state, dt)
-      if (deltaMs > 0 && deltaMs <= 250) {
-        this.frameMs = this.frameMs ? this.frameMs + (deltaMs - this.frameMs) * damp(3, dt) : deltaMs
+      if (frameMs > 0 && frameMs <= 250) {
+        this.frameMs = this.frameMs ? this.frameMs + (frameMs - this.frameMs) * damp(3, dt) : frameMs
         this.dprSampleMs += deltaMs
         if (this.dprSampleMs >= 1000) {
           this.dprSampleMs = 0

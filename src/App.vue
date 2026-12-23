@@ -4,9 +4,7 @@ import { defineAsyncComponent, defineComponent, h, onMounted, onUnmounted, ref, 
 import { initVisitorTelemetry } from '@/composables/useVisitorTelemetry'
 import { useVaultTrigger } from '@/composables/useVaultTrigger'
 import CraftTelemetryHud from '@/components/chrome/CraftTelemetryHud.vue'
-import ScreenDistortionFilter from '@/components/chrome/ScreenDistortionFilter.vue'
 import HeroStage from '@/components/hero/HeroStage.vue'
-import IntroPreloader from '@/components/hero/IntroPreloader.vue'
 import LoopProgressRing from '@/components/hero/LoopProgressRing.vue'
 import MagneticCursor from '@/components/hero/MagneticCursor.vue'
 import NavigationBar from '@/components/hero/NavigationBar.vue'
@@ -24,7 +22,15 @@ const { warmthBias } = useLivePresence()
 interface LazySlot { load: () => Promise<unknown>; wanted: Ref<boolean> }
 const slots: LazySlot[] = []
 const slotByEl = new WeakMap<Element, LazySlot>()
-let lazyObserver: IntersectionObserver | null = null
+// Created during setup: child sections register from their own onMounted, which runs before this component's.
+let lazyObserver: IntersectionObserver | null = new IntersectionObserver((entries) => {
+  for (const entry of entries) {
+    if (!entry.isIntersecting) continue
+    lazyObserver?.unobserve(entry.target)
+    const slot = slotByEl.get(entry.target)
+    if (slot) void wake(slot)
+  }
+}, { rootMargin: '900px 0px' })
 let refreshTimer = 0
 
 /** collapses a burst of section mounts into one measure() */
@@ -105,15 +111,6 @@ onMounted(() => {
   }, 180)
   window.addEventListener('aaliyan:open-vault', openVault)
   window.addEventListener('continuum:wake-all', wakeAll)
-  // Load sections on approach (900px ahead of viewport); prefetch JS chunks during idle without mounting DOM eagerly.
-  lazyObserver = new IntersectionObserver((entries) => {
-    for (const entry of entries) {
-      if (!entry.isIntersecting) continue
-      lazyObserver?.unobserve(entry.target)
-      const slot = slotByEl.get(entry.target)
-      if (slot) void wake(slot)
-    }
-  }, { rootMargin: '900px 0px' })
   const idle = (fn: () => void) => {
     const w: Window = window
     if (typeof w.requestIdleCallback === 'function') idleHandle = w.requestIdleCallback(fn, { timeout: 3000 })
@@ -157,7 +154,6 @@ onUnmounted(() => {
 
 <template>
   <ParticleContinuumCanvas v-if="particlesReady" :warmth-bias="warmthBias" />
-  <IntroPreloader />
   <SignalSpine />
   <a href="#main-content" class="skip-link" @click.prevent="skipToContent">Skip to content</a>
   <NavigationBar />
@@ -165,7 +161,6 @@ onUnmounted(() => {
   <MagneticCursor />
   <MusicDeck3D />
   <CraftTelemetryHud />
-  <ScreenDistortionFilter />
   <main id="main-content" ref="main" tabindex="-1" class="relative z-10">
     <HeroStage />
     <PhilosophyStatement />

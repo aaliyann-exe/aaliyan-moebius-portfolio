@@ -187,11 +187,6 @@ function frame(_time: number, deltaMs: number) {
   if (copyInert !== lastCopyInert) { lastCopyInert = copyInert; copy.value!.inert = copyInert }
 }
 
-function reveal() {
-  risen.value = true
-  window.clearTimeout(intro)
-}
-
 onMounted(() => {
   if (props.isLoopClone) return
   measureLayout()
@@ -201,19 +196,15 @@ onMounted(() => {
   window.addEventListener('resize', measureLayout, { passive: true })
   unregister = registerTickerCallback(frame)
   stopTransitions = initSectionTransitions()
-  if (state.isReducedMotion || ['entering', 'done'].includes(document.documentElement.dataset.introPhase ?? '')) reveal()
-  else {
-    window.addEventListener('continuum:intro-ready', reveal, { once: true })
-    intro = window.setTimeout(reveal, 4200)
-  }
+  // one frame in the resting pose first, so the entrance has something to transition from
+  intro = requestAnimationFrame(() => { risen.value = true })
 })
 onUnmounted(() => {
   unregister?.()
   stopTransitions?.()
   resizeObserver?.disconnect()
   window.removeEventListener('resize', measureLayout)
-  window.removeEventListener('continuum:intro-ready', reveal)
-  window.clearTimeout(intro)
+  cancelAnimationFrame(intro)
 })
 </script>
 

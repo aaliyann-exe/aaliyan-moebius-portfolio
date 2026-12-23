@@ -112,12 +112,14 @@ function lean(position: number, deltaMs: number) {
   if (!target && Math.abs(bank) < 0.01 && Math.abs(bankVel) < 0.01) bank = bankVel = 0
 }
 
+let bankWritten = ''
 function frame(_time: number, deltaMs: number) {
   const el = root.value
   if (mode.value === 'strip' && strip.value) {
     // measured in cards, so the lean matches the ribbon's
     lean(strip.value.scrollLeft / (size.value.card * 1.6 || 1), deltaMs)
-    strip.value.style.setProperty('--bank', `${bank.toFixed(2)}deg`)
+    const next = `${bank.toFixed(2)}deg`
+    if (next !== bankWritten) { bankWritten = next; strip.value.style.setProperty('--bank', next) }
     return
   }
   if (!el || mode.value !== 'ribbon' || !size.value.w) return
@@ -503,6 +505,8 @@ onUnmounted(() => {
 .card.lifted { opacity: 0; }
 /* atmospheric depth; --veil is 0 on the front card */
 .card::before {
+  --spot-x: inherit;
+  --spot-y: inherit;
   content: '';
   position: absolute;
   z-index: 1;

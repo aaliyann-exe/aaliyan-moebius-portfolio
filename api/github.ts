@@ -58,6 +58,8 @@ async function graphql(): Promise<Partial<GithubData>> {
 
 /** Public REST path: refreshes repos and pushes, and folds today's push counts into the baseline calendar. */
 async function publicRest(): Promise<Partial<GithubData>> {
+  // copied because the push counts below are folded in, and the module outlives one request
+  const weeks: GithubDay[][] = GITHUB_SNAPSHOT.weeks.map(week => week.map(day => ({ ...day })))
   const [profile, repos, events] = await Promise.all([
     rest(`/users/${USER}`), rest(`/users/${USER}/repos?per_page=100&sort=pushed`), rest(`/users/${USER}/events/public?per_page=100`),
   ]) as [any, any[], any[]]

@@ -1,6 +1,21 @@
 @import "tailwindcss";
 @import "./tokens.css";
 
+/*
+ * Variables written every frame. Non-inheriting, so a write restyles one element instead of its whole
+ * subtree; the few children and pseudo-elements that need the value opt in with `inherit`.
+ */
+@property --sec-enter { syntax: '*'; inherits: false; }
+@property --sec-exit { syntax: '*'; inherits: false; }
+@property --wipe { syntax: '*'; inherits: false; }
+@property --bloom { syntax: '*'; inherits: false; }
+@property --spot-x { syntax: '*'; inherits: false; }
+@property --spot-y { syntax: '*'; inherits: false; }
+@property --prox-alpha { syntax: '*'; inherits: false; }
+@property --tilt-rx { syntax: '*'; inherits: false; }
+@property --tilt-ry { syntax: '*'; inherits: false; }
+@property --tilt-z { syntax: '*'; inherits: false; }
+
 @theme inline {
   --color-surface: var(--ds-surface);
   --color-elevated: var(--ds-surface-elevated);
@@ -84,6 +99,13 @@
   .spotlight-surface,
   .proximity-card {
     border-color: color-mix(in oklab, var(--ds-accent) calc(var(--prox-alpha, 0) * 100%), var(--ds-border));
+  }
+  .proximity-card::before,
+  .proximity-card::after,
+  .spotlight-surface::after {
+    --spot-x: inherit;
+    --spot-y: inherit;
+    --prox-alpha: inherit;
   }
   .proximity-card::before {
     content: '';
@@ -362,8 +384,11 @@
 }
 
 /* added by the custom cursor component while it is rendering */
-html.has-custom-cursor:not(:has(dialog:modal)),
-html.has-custom-cursor:not(:has(dialog:modal)) * { cursor: none !important; }
+/* Never key this off :has(): on the root it restyles the whole document for every DOM change.
+   A modal <dialog> sits above the custom cursor, so it keeps the native one. */
+html.has-custom-cursor,
+html.has-custom-cursor :not(dialog, dialog *) { cursor: none !important; }
+html.has-custom-cursor dialog { cursor: auto; }
 
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after {
@@ -384,6 +409,15 @@ html.has-custom-cursor:not(:has(dialog:modal)) * { cursor: none !important; }
 @media (prefers-reduced-motion: no-preference) {
   /* scaled children must not widen the page; clip (unlike hidden) keeps sticky working */
   [data-act] { position: relative; overflow-x: clip; }
+
+  [data-act] > *,
+  [data-act]::before,
+  [data-act]::after {
+    --sec-enter: inherit;
+    --sec-exit: inherit;
+    --wipe: inherit;
+    --bloom: inherit;
+  }
 
   /* overlay layer for the traced edges */
   [data-act='stack'][data-fx~='enter']::after,

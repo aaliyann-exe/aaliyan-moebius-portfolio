@@ -253,86 +253,6 @@ function rampHold(): void {
   controls.blackholeOrigin.y = state.pointer.ny
 }
 
-// ---- full-screen SVG distortion (#continuum-warp), driven from the master tick ----
-const WARP_ON = 0.35
-const WARP_WRITE_MS = 33
-const WARP_FILTER = 'url(#continuum-warp)'
-const warp = {
-  hold: 0,
-  pulse: 0,
-  seq: 0,
-  ice: false,
-  on: false,
-  lastWrite: -1e9,
-  noise: null as SVGFETurbulenceElement | null,
-  map: null as SVGFEDisplacementMapElement | null,
-  targets: [] as HTMLElement[],
-  kind: '',
-}
-
-function setWarpFilter(on: boolean): void {
-  if (on) {
-    warp.targets = Array.from(document.querySelectorAll<HTMLElement>('#main-content, [data-loop-clone]'))
-    for (const el of warp.targets) el.style.filter = WARP_FILTER
-  } else {
-    for (const el of warp.targets) el.style.filter = ''
-    warp.targets = []
-  }
-  warp.on = on
-}
-
-function resetWarp(): void {
-  warp.hold = warp.pulse = 0
-  warp.seq = state.particleControls.shockwaveSeq
-  if (warp.on) setWarpFilter(false)
-}
-
-function updateWarp(time: number, deltaMs: number): void {
-  const controls = state.particleControls
-  if (state.isReducedMotion) {
-    if (warp.on || warp.hold || warp.pulse) resetWarp()
-    return
-  }
-  const ice = document.documentElement.dataset.theme === 'light'
-  // a new shockwave: ordinary click = short burst, charged release = strong pulse
-  if (controls.shockwaveSeq !== warp.seq) {
-    warp.seq = controls.shockwaveSeq
-    const charge = Math.max(0, controls.shockwavePower - 1)
-    warp.pulse = Math.max(warp.pulse, ice ? 7 + 12 * charge : 9 + 17 * charge)
-  }
-  const target = controls.blackholeActive ? (ice ? 2 + 9 : 3 + 15) * controls.blackholeStrength : 0
-  warp.hold += (target - warp.hold) * (1 - Math.exp(-deltaMs / 120))
-  warp.pulse *= Math.exp(-deltaMs / (ice ? 200 : 260))
-  if (warp.hold < 0.02) warp.hold = 0
-  if (warp.pulse < 0.02) warp.pulse = 0
-  const scale = warp.hold + warp.pulse
-  const active = scale > WARP_ON
-  if (active !== warp.on) setWarpFilter(active)
-  if (!active) return
-  const now = time * 1000
-  if (now - warp.lastWrite < WARP_WRITE_MS) return
-  warp.lastWrite = now
-  if (!warp.noise?.isConnected || !warp.map?.isConnected) {
-    warp.noise = document.getElementById('continuum-warp-noise') as SVGFETurbulenceElement | null
-    warp.map = document.getElementById('continuum-warp-map') as SVGFEDisplacementMapElement | null
-    if (!warp.noise || !warp.map) return
-    warp.kind = ''
-  }
-  const kind = ice ? 'ice' : 'fire'
-  if (warp.kind !== kind) {
-    warp.kind = kind
-    warp.noise.setAttribute('type', ice ? 'turbulence' : 'fractalNoise')
-    warp.noise.setAttribute('numOctaves', ice ? '3' : '2')
-  }
-  const t = now / 1000
-  // fire: tall, slowly drifting columns of heat; ice: fine, sharp, static facets
-  warp.noise.setAttribute('baseFrequency', ice
-    ? `${(0.032 + 0.002 * Math.sin(t * 1.3)).toFixed(4)} ${(0.036 + 0.002 * Math.cos(t * 1.1)).toFixed(4)}`
-    : `${(0.007 + 0.002 * Math.sin(t * 2.1)).toFixed(4)} ${(0.016 + 0.005 * Math.sin(t * 3.4)).toFixed(4)}`)
-  warp.noise.setAttribute('seed', String(ice ? 7 : 2 + (Math.floor(t * 9) % 6)))
-  warp.map.setAttribute('scale', scale.toFixed(2))
-}
-
 /** Re-reads loop length and act offsets. */
 export function measure(): void {
   scrollDirty = true
@@ -388,7 +308,6 @@ function tick(time: number, deltaMs: number): void {
   lenis?.raf(time * 1000)
   readScroll(deltaMs)
   rampHold()
-  updateWarp(time, deltaMs)
   readCallbacks.forEach((fn) => fn(time, deltaMs))
   callbacks.forEach((fn) => fn(time, deltaMs))
 }
@@ -545,7 +464,6 @@ export function initMasterTicker(): void {
   state.isReducedMotion = reducedQuery.matches
   state.isCoarsePointer = coarseQuery.matches
   createLenis()
-  warp.seq = state.particleControls.shockwaveSeq
   measure()
   lastY = window.scrollY
   tickerStart = performance.now()
@@ -554,7 +472,6 @@ export function initMasterTicker(): void {
   teardown = () => {
     sleepLoop()
     lenisToken++
-    resetWarp()
     window.clearTimeout(pending)
     if (resizeRaf) cancelAnimationFrame(resizeRaf)
     resizeObserver.disconnect()
