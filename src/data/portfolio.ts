@@ -176,7 +176,7 @@ export const FLAGSHIP_PROJECTS: readonly FlagshipProject[] = [
     slug: 'zeen-crochet',
     title: 'Zeen Crochet',
     year: '2025',
-    role: 'Solo, built for a client',
+    role: 'Solo, personal project',
     blurb: 'A photo catalogue where customers can ask Zeen for a custom crochet piece.',
     caseStudy: {
       problem: 'Zeen makes crochet pieces to order. Customers used to get a folder of photos and a series of messages explaining what was available.',

@@ -109,7 +109,7 @@ Six projects. Projects 01–03 are personal; 04–06 are client work at Sideline
 - Links: Live site: https://coding-survival-roadmap.vercel.app · Source: https://github.com/aaliyann-exe/coding-survival-roadmap
 
 ### 02 — Zeen Crochet
-- Year: 2025 · Role: Solo, built for a client
+- Year: 2025 · Role: Solo, personal project
 - Blurb: A photo catalogue where customers can ask Zeen for a custom crochet piece.
 - Problem: Zeen makes crochet pieces to order. Customers used to get a folder of photos and a series of messages explaining what was available.
 - Part: I worked alone. This was my first project for someone else.
